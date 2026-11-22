@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { BRAND_LINE, FAQ, homeJsonLd, isIndexable, llmsTxt, robotsTxt, sitemapXml, withRobotsHeader } from "../src/seo.ts";
+import { BRAND_LINE, FAQ, homeJsonLd, isIndexable, llmsTxt, robotsTxt, siteVerificationFile, sitemapXml, withRobotsHeader } from "../src/seo.ts";
 import { PRICES } from "../src/plans.ts";
 
 const O = "https://x.test";
@@ -106,4 +106,10 @@ test("what customer data is kept is stated the way the privacy notice states it"
     assert.match(text, /push address/);
     assert.doesNotMatch(text, /only (the|customer data is an) optional first name/i);
   }
+});
+
+test("Google Search Console's verification file is served at its exact path", () => {
+  assert.equal(siteVerificationFile("/google6c36e82202683811.html"), "google-site-verification: google6c36e82202683811.html");
+  assert.equal(siteVerificationFile("/google0000000000000000.html"), null);
+  assert.equal(siteVerificationFile("/"), null);
 });
