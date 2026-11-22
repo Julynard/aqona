@@ -512,3 +512,32 @@ test("display view: numbers only, latest Notify first, waiting in order", () => 
   assert.deepEqual(v.calling, [b.num], "done leaves Now calling");
   assert.equal(v.type, "display");
 });
+
+test("display settings: numbers only by default; first names only when switched on", () => {
+  let n = 0;
+  const core = new QueueCore();
+  const join = (name: string) => { const r = core.join({ name }, { now: 1_000 + n, newId: () => "d".repeat(11) + n++ }); if ("error" in r) throw new Error(r.error); return r.ticket; };
+  const a = join("Zed Secret"), b = join("  Maria Clara  "), c = join("");
+  core.act("buzz", a.id, 2_000);
+  const plain = core.displayView();
+  assert.equal(plain.names, undefined);
+  assert.equal(plain.off, false);
+  assert.equal(plain.qr, true);
+  assert.ok(core.setSettings({ displayNames: true }, 3_000).ok);
+  const named = core.displayView();
+  assert.deepEqual(named.names, { [a.num]: "Zed", [b.num]: "Maria" });
+  assert.ok(!JSON.stringify(named).includes("Secret"));
+  assert.equal(c.num in (named.names ?? {}), false);
+});
+
+test("display settings: screen off shows nothing; QR can be hidden; bad values refused", () => {
+  const core = new QueueCore();
+  core.join({ name: "Ana" }, { now: 1_000, newId: () => "e".repeat(12) });
+  assert.ok(core.setSettings({ displayQr: false }, 2_000).ok);
+  assert.equal(core.displayView().qr, false);
+  assert.ok(core.setSettings({ displayOn: false, displayNames: true }, 2_000).ok);
+  const v = core.displayView();
+  assert.equal(v.off, true);
+  assert.deepEqual([v.calling, v.preparing, v.names], [[], [], undefined]);
+  assert.equal(core.setSettings({ displayNames: "yes" }, 2_000).ok, false);
+});

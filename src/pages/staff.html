@@ -136,6 +136,7 @@
   .check{display:flex;flex-wrap:wrap;align-items:center;gap:10px;font-size:15px;min-height:44px}
   .check input[type=checkbox]{width:22px;height:22px;accent-color:var(--accent)}
   .check .field{height:44px;font-size:15px}
+  .dispset .check{align-items:flex-start;flex-wrap:nowrap}.dispset .check input{margin-top:2px;flex:none}
 
   /* Team */
   .teamsec{padding:22px;display:flex;flex-direction:column;gap:10px}
@@ -318,11 +319,20 @@
         <div style="flex:1 1 320px;display:flex;flex-direction:column;gap:12px">
           <div style="font-size:14px;font-weight:700">Open this link on a TV or tablet at the counter</div>
           <div style="font-size:18px;font-weight:800;word-break:break-all">__JOIN__/display</div>
-          <div class="muted" style="font-size:14px;line-height:1.5">It shows the numbers being called and the ones still preparing, plus your QR so new customers can join. Ticket numbers only, never names. It updates by itself; tap "Tap to turn on sound" on the TV once for a chime when a number is called.</div>
+          <div class="muted" style="font-size:14px;line-height:1.5">It shows the numbers being called and the ones still preparing, plus your QR so new customers can join. Ticket numbers only unless you switch on first names below. It updates by itself; tap "Tap to turn on sound" on the TV once for a chime when a number is called.</div>
           <div class="row" style="margin-top:6px">
             <a class="btn acc" href="__BASE__/display" target="_blank" rel="noopener">Open display screen</a>
             <button class="btn" type="button" id="copyDisplay" onclick="copyDisplayLink()">Copy link</button>
           </div>
+        </div>
+      </div>
+      <div class="card dispset hide" id="dispSet" style="margin-top:20px;max-width:820px">
+        <div class="sec" style="gap:14px">
+          <h2>Screen settings</h2>
+          <label class="check"><input type="checkbox" id="dispOn" onchange="saveDisplay()"><span><b>Show the display screen</b><br><span class="muted">Turn off to hide it without changing the link.</span></span></label>
+          <label class="check"><input type="checkbox" id="dispNames" onchange="saveDisplay()"><span><b>Show first names</b><br><span class="muted">Off: ticket numbers only (better for privacy). On: the first word of the name the customer typed.</span></span></label>
+          <label class="check"><input type="checkbox" id="dispQr" onchange="saveDisplay()"><span><b>Show the QR to join</b><br><span class="muted">New customers can scan it from the TV.</span></span></label>
+          <span class="msg" id="dispMsg" role="status"></span>
         </div>
       </div>
       <div class="muted" style="margin-top:14px">Tip: on most TVs and laptops, press F11 (or use the browser's full-screen option) to hide the address bar.</div>
@@ -1087,11 +1097,28 @@ function render(d){
         (isOpen ? notifyBtn(t.id, q) + '<button class="act" onclick="act(\'done\',' + q + ')">Done</button>' : '') +
         '</td></tr>';
   }).join('');
-  if (!settingsShown && d.settings) { showSettings(d.settings); settingsShown = true; }
+  if (!settingsShown && d.settings) { showSettings(d.settings); showDisplaySettings(d.settings); settingsShown = true; }
   showNextReset(d);
 }
 
 // ---------- settings ----------
+// Display screen settings (owner): saved as soon as a box is ticked.
+function showDisplaySettings(s){
+  if (!CAN_MANAGE || !s) return;
+  $('dispSet').classList.remove('hide');
+  $('dispOn').checked = s.displayOn !== false; $('dispNames').checked = !!s.displayNames; $('dispQr').checked = s.displayQr !== false;
+}
+async function saveDisplay(){
+  const msg = $('dispMsg'); msg.className = 'msg'; msg.textContent = 'Saving…';
+  try {
+    const r = await fetch(BASE + '/api/settings', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ displayOn: $('dispOn').checked, displayNames: $('dispNames').checked, displayQr: $('dispQr').checked }) });
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.error || 'Could not save');
+    msg.className = 'msg good'; msg.textContent = 'Saved. The TV updates by itself.';
+    if (state) state.settings = d.settings;
+  } catch(e) { msg.className = 'msg bad'; msg.textContent = e.message; showDisplaySettings(state && state.settings); }
+}
 function showSettings(s){
   $('qname').value = s.queueName || '';
   $('autoReset').checked = s.autoReset; $('resetTime').value = s.resetTime; $('timeZone').value = s.timeZone;
