@@ -87,6 +87,11 @@ for (const p of ["/", "/login", "/privacy", "/about", "/sw.js", "/icon.svg", "/m
   check(`GET ${p} -> 200`, r.status === 200, String(r.status));
 }
 check("unknown path -> 404", (await site("/nope")).status === 404);
+// ---------- search engines ----------
+for (const p of ["/robots.txt", "/sitemap.xml"]) check(`GET ${p} -> 200`, (await site(p)).status === 200);
+check("sitemap lists the privacy notice", (await (await site("/sitemap.xml")).text()).includes(B + "/privacy"));
+for (const p of ["/login", "/q/does-not-exist-zz"]) check(`${p} is noindex`, (await site(p)).headers.get("X-Robots-Tag") === "noindex");
+for (const p of ["/", "/privacy"]) check(`${p} may be indexed`, (await site(p)).headers.get("X-Robots-Tag") === null);
 check("unknown queue -> 404", (await site("/q/does-not-exist-zz")).status === 404);
 check("dashboard needs log-in", (await site("/app")).headers.get("location") === "/login?next=/app");
 check("old staff page -> log-in", (await site("/staff")).headers.get("location") === "/login");
