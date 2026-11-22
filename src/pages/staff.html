@@ -191,6 +191,25 @@
   .mini .big{font-family:Anton,Impact,sans-serif;line-height:.95}
   .mini .pill{margin-top:10px;display:inline-block;padding:4px 8px;color:#fff;font-size:11px;font-weight:800}
   .mini.ready{color:#fff;border-color:var(--ink)}
+  /* Reports (paid shops) */
+  .rephead{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-end;gap:14px}
+  .repsel{font:inherit;font-size:14px;font-weight:700;min-height:44px;padding:0 12px;border:2px solid var(--ink);border-radius:6px;background:#fff;color:var(--ink)}
+  .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));margin-top:20px}
+  .stat{padding:18px 20px;border-right:1px dashed #CBD0D6}.stat:last-child{border-right:0}
+  .stat .k{font-size:12px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--mute)}
+  .stat .v{font-family:Anton,Impact,sans-serif;font-size:40px;margin-top:4px;line-height:1.1}
+  .stat .s{font-size:13px;color:var(--soft)}
+  .repgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:18px;margin-top:18px}
+  .repcard{padding:20px;display:flex;flex-direction:column;gap:12px}
+  .bars{height:220px;display:flex;gap:6px;align-items:flex-end}
+  .bar1{flex:1;min-width:0;height:100%;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:6px}
+  .bar1 i{display:block;width:70%;min-height:2px;background:var(--paper);border:2px solid var(--ink);border-radius:4px 4px 0 0}
+  .bar1.top i{background:var(--accent)}
+  .bar1 b{font-size:12px}.bar1 span{font-size:12px;color:var(--soft);white-space:nowrap}
+  .heat{display:flex;gap:4px}
+  .heat div{flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;gap:6px}
+  .heat i{display:block;width:100%;height:44px;border-radius:4px;border:1px solid var(--line)}
+  .heat span{font-size:11px;color:var(--soft)}
   /* Your plan (paid shops) */
   .plangrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:22px;align-items:start;margin-top:20px}
   .plancard{background:var(--paper);border:3px solid var(--ink);border-radius:6px;padding:26px;display:flex;flex-direction:column;gap:16px}
@@ -394,6 +413,23 @@
       </div>
     </section>
 
+    <!-- Reports (owner of a paid shop; Free shops get the upgrade modal) -->
+    <section data-tab="reports" class="hide">
+      <div class="rephead">
+        <div><h1>Reports</h1><div class="sub" id="repSub">Last 7 days · all counters</div></div>
+        <div class="row">
+          <select id="repSpan" class="repsel" aria-label="Period" onchange="loadReports()"><option value="7">Last 7 days</option><option value="30">Last 30 days</option></select>
+          <select id="repQueue" class="repsel" aria-label="Counter" onchange="loadReports()"><option value="">All counters</option></select>
+        </div>
+      </div>
+      <div class="card stats" id="repStats" aria-live="polite"></div>
+      <div class="repgrid">
+        <section class="card repcard"><b>Customers per day</b><div class="bars" id="repBars"></div></section>
+        <section class="card repcard"><b>Busiest hours</b><div class="heat" id="repHeat"></div><div class="muted" style="font-size:14px" id="repPeak"></div></section>
+      </div>
+      <div class="muted" style="margin-top:12px">Today counts as it happens. Each day closes at your daily reset. Times are in your counter's time zone.</div>
+    </section>
+
     <!-- Your plan (paid shops; Free shops get the upgrade modal instead) -->
     <section data-tab="plan" class="hide">
       <div><div class="row"><h1>Your plan</h1><span class="tag" id="ypTag">Pro</span></div>
@@ -529,7 +565,7 @@ $('upg').addEventListener('click', e => { if (e.target === $('upg')) closeUpgrad
 
 // ---------- Branding (owner of a paid shop) ----------
 // Paid features that are built: their own tab instead of the "on its way" page.
-const BUILT = { branding: true };
+const BUILT = { branding: true, reports: true };
 let BR = null; // { accent, paper, logo, accents, papers } as saved; pick = what's chosen on screen
 let pick = { accent: null, paper: null };
 const AQO = { accent: '#0B6FB8', paper: '#CFE4F5' };
@@ -601,6 +637,44 @@ async function removeLogo(){
   ['dragleave', 'drop'].forEach(t => d.addEventListener(t, () => d.classList.remove('over')));
   d.addEventListener('drop', e => { e.preventDefault(); uploadLogo(e.dataTransfer.files[0]); });
 })();
+
+// ---------- Reports (owner of a paid shop) ----------
+const fmtN = n => n.toLocaleString('en-PH');
+async function loadReports(){
+  if (!TEAM_WS || !CAN_MANAGE) return;
+  const span = $('repSpan').value, queueId = $('repQueue').value;
+  let r;
+  try { r = await teamApi('/reports?workspaceId=' + encodeURIComponent(TEAM_WS) + '&days=' + span + (queueId ? '&queueId=' + encodeURIComponent(queueId) : '')); }
+  catch(e) { $('repStats').innerHTML = '<div class="stat"><div class="s">' + esc(e.message) + '</div></div>'; return; }
+  // Counter picker: only worth showing with more than one counter.
+  const sel = $('repQueue');
+  if (sel.options.length !== r.queues.length + 1) sel.innerHTML = '<option value="">All counters</option>' + r.queues.map(q => '<option value="' + esc(q.id) + '">' + esc(q.name.split(' · ')[1] || q.name) + '</option>').join('');
+  sel.value = r.queueId || '';
+  sel.classList.toggle('hide', r.queues.length < 2);
+  const qName = r.queueId ? (sel.options[sel.selectedIndex] || {}).text : 'all counters';
+  $('repSub').textContent = 'Last ' + r.span + ' days · ' + qName;
+  const stat = (k, v, sub) => '<div class="stat"><div class="k">' + k + '</div><div class="v">' + v + '</div><div class="s">' + sub + '</div></div>';
+  $('repStats').innerHTML =
+    stat('Customers', fmtN(r.customers), fmtN(r.perDay) + ' a day') +
+    stat('Average wait', r.avgWaitMin == null ? '–' : r.avgWaitMin + ' min', 'from ticket to Notify') +
+    stat('No-shows', r.noShowPct == null ? '–' : r.noShowPct + '%', fmtN(r.noShows) + ' of ' + fmtN(r.customers)) +
+    stat('Busiest day', r.busiest ? r.busiest.weekday : '–', r.busiest ? fmtN(r.busiest.customers) + ' customers' : 'No customers yet');
+  const max = Math.max(1, ...r.days.map(d => d.customers));
+  const many = r.days.length > 7;
+  $('repBars').innerHTML = r.days.map((d, i) => {
+    const label = many ? (i % 5 === 0 || i === r.days.length - 1 ? String(+d.date.slice(8)) : '') : d.weekday;
+    return '<div class="bar1' + (r.busiest && d.date === r.busiest.date ? ' top' : '') + '" title="' + esc(d.weekday + ' ' + d.date + ': ' + d.customers + ' customers') + '">' +
+      (many ? '' : '<b>' + d.customers + '</b>') + '<i style="height:' + Math.round(d.customers / max * 100) + '%' + (d.customers ? '' : ';border:0;border-bottom:2px solid #CBD0D6;border-radius:0') + '"></i><span>' + label + '</span></div>';
+  }).join('');
+  // Hours with customers, padded to at least 10am–9pm so a quiet report still reads as a day.
+  const used = r.hours.map((h, i) => h ? i : -1).filter(i => i >= 0);
+  const from = Math.min(10, ...used), to = Math.max(21, ...used);
+  const hmax = Math.max(1, ...r.hours);
+  const hl = h => (h % 12 || 12) + (h < 12 ? 'am' : 'pm');
+  $('repHeat').innerHTML = Array.from({ length: to - from + 1 }, (_, k) => from + k).map(h =>
+    '<div title="' + hl(h) + ': ' + r.hours[h] + ' customers"><i style="background:rgba(11,111,184,' + (0.08 + 0.82 * r.hours[h] / hmax).toFixed(2) + ')"></i><span>' + (to - from > 13 && h % 2 ? '' : hl(h)) + '</span></div>').join('');
+  $('repPeak').textContent = r.peaks.length ? 'Most customers come at ' + r.peaks.join(' and ') + '. Plan more staff then.' : 'No customers in these days yet. Numbers show up here as people take a number.';
+}
 
 // ---------- Your plan (paid shops) ----------
 async function renderPlan(){
@@ -749,10 +823,11 @@ function go(key){
   if (tab === 'team') loadTeam();
   if (tab === 'plan') renderPlan();
   if (tab === 'branding' && CAN_MANAGE) loadBranding();
+  if (tab === 'reports' && CAN_MANAGE) loadReports();
   const lk = (LOCKED[tab] && !(BUILT[tab] && CAN_MANAGE)) ? LOCKED[tab] : SOON[tab];
   document.querySelectorAll('main > section').forEach(s => s.classList.toggle('hide', s.dataset.tab !== (lk ? 'locked' : tab)));
   if (lk) { $('lockedTitle').textContent = lk[0]; $('lockedHead').textContent = lk[1]; $('lockedBody').textContent = lk[2];
-    $('lockedTag').textContent = SOON[tab] ? 'Free on every plan · on its way' : BUILT[tab] ? 'In your plan · the owner sets it' : 'In your plan · on its way'; }
+    $('lockedTag').textContent = SOON[tab] ? 'Free on every plan · on its way' : BUILT[tab] ? 'In your plan · for the owner' : 'In your plan · on its way'; }
   renderNav();
   $('acct').open = false;
 }

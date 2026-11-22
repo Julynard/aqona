@@ -7,9 +7,12 @@ import { QueueCore, isAction, MAX_TICKETS_PER_DAY, pushPayload, queueGate } from
 import type { Meta, Ticket } from "./queue-core.ts";
 import { sendPush } from "./push.ts";
 import type { VapidKeys } from "./push.ts";
+import { mergeDay } from "./reports.ts";
+import type { DaySummary } from "./reports.ts";
 
 const POLL_ONLINE_MS = 25_000; // phone counts as "page open" if it polled this recently (fallback mode)
 const MAX_BODY = 10_000;
+const DAYS_KEPT = 400; // Reports go back about a year
 
 const json = (obj: unknown, status = 200): Response => new Response(JSON.stringify(obj), { status, headers: { "Content-Type": "application/json" } });
 
@@ -38,6 +41,8 @@ export class QueueDO extends DurableObject<Env> {
     this.sql = ctx.storage.sql;
     this.sql.exec("CREATE TABLE IF NOT EXISTS tickets (id TEXT PRIMARY KEY, data TEXT NOT NULL)");
     this.sql.exec("CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT NOT NULL)");
+    // One row per past day (shop's local date), for Reports. Kept for about a year.
+    this.sql.exec("CREATE TABLE IF NOT EXISTS days (date TEXT PRIMARY KEY, data TEXT NOT NULL)");
     const tickets = this.sql.exec<{ data: string }>("SELECT data FROM tickets").toArray().map((r) => JSON.parse(r.data) as Ticket);
     const metaRow = this.sql.exec<{ v: string }>("SELECT v FROM meta WHERE k = 'state'").toArray()[0];
     this.core = new QueueCore({ tickets, meta: metaRow ? (JSON.parse(metaRow.v) as Meta) : {} });
@@ -62,6 +67,13 @@ export class QueueDO extends DurableObject<Env> {
     for (const id of c.del) this.sql.exec("DELETE FROM tickets WHERE id = ?", id);
     for (const t of c.put) this.sql.exec("INSERT OR REPLACE INTO tickets (id, data) VALUES (?, ?)", t.id, JSON.stringify(t));
     if (c.meta) this.sql.exec("INSERT OR REPLACE INTO meta (k, v) VALUES ('state', ?)", JSON.stringify(c.meta));
+    for (const d of c.days) {
+      // Two resets on one date (e.g. "Start new day now" at noon) add up into one day.
+      const old = this.sql.exec<{ data: string }>("SELECT data FROM days WHERE date = ?", d.date).toArray()[0];
+      const day = old ? mergeDay(JSON.parse(old.data) as DaySummary, d) : d;
+      this.sql.exec("INSERT OR REPLACE INTO days (date, data) VALUES (?, ?)", d.date, JSON.stringify(day));
+    }
+    if (c.days.length) this.sql.exec("DELETE FROM days WHERE date < ?", new Date(Date.now() - DAYS_KEPT * 86_400_000).toISOString().slice(0, 10));
   }
 
   /** One alarm covers both the daily reset and the earliest claim deadline. */
@@ -179,6 +191,13 @@ export class QueueDO extends DurableObject<Env> {
     }
 
     if (p === "/api/state") return json(this.staffState());
+
+    // Reports (the Worker checks the owner and the plan): saved days since `from` plus today so far.
+    if (p === "/internal/report") {
+      const from = url.searchParams.get("from") ?? "0000-00-00";
+      const days = this.sql.exec<{ data: string }>("SELECT data FROM days WHERE date >= ? ORDER BY date", from).toArray().map((r) => JSON.parse(r.data) as DaySummary);
+      return json({ days, today: this.core.today(now), timeZone: this.core.meta.settings.timeZone });
+    }
 
     // For the join page: queue name, people waiting, and the wait a new customer can expect.
     if (p === "/api/info") return json(this.#queueInfo());
