@@ -5,7 +5,7 @@ import type { Auth, SessionInfo } from "./auth.ts";
 import { uniqueSlug, randomSuffix } from "./slug.ts";
 import { isPlan, limitsFor } from "./plans.ts";
 import { createQueue, deleteQueueRow, memberRole, queuesOf, roleIn, slugTaken } from "./queues.ts";
-import { acceptProblem, addMember, createInvite, inviteById, inviteProblem, invitesForEmail, invitesOf, membersOf, normEmail, removeMember, seatsLeft, setInviteStatus } from "./team.ts";
+import { acceptProblem, addMember, createInvite, homeCountersOf, inviteById, inviteKey, inviteProblem, invitesForEmail, invitesOf, membersOf, moveInviteHome, normEmail, removeMember, seatsLeft, setHomeCounter, setInviteStatus } from "./team.ts";
 import { allows, isSuperadmin } from "./access.ts";
 import type { QueueRow } from "./queues.ts";
 import { buildReport, localDate } from "./reports.ts";
@@ -78,10 +78,12 @@ export async function handleAppApi(request: Request, env: Env, auth: Auth, sessi
   let m: RegExpMatchArray | null;
 
   if (p === "/api/app/me" && request.method === "GET") {
-    const workspaces = await Promise.all((await workspacesOf(env.DB, userId)).map(async (w) => ({
-      id: w.id, name: w.name, role: w.role, plan: w.plan ?? "free", limits: limitsFor(w.plan),
-      queues: (await queuesOf(env.DB, w.id)).map((q) => ({ id: q.id, slug: q.slug, name: q.name })),
-    })));
+    const workspaces = await Promise.all((await workspacesOf(env.DB, userId)).map(async (w) => {
+      const queues = (await queuesOf(env.DB, w.id)).map((q) => ({ id: q.id, slug: q.slug, name: q.name }));
+      // The counter this person opens to (staff in shops with several counters); null = the first one.
+      const home = (await homeCountersOf(env.DB, w.id)).get(userId) ?? null;
+      return { id: w.id, name: w.name, role: w.role, plan: w.plan ?? "free", limits: limitsFor(w.plan), queues, home: queues.some((q) => q.id === home) ? home : null };
+    }));
     // Invites waiting for this email, so invited staff join a shop instead of making their own.
     const invites = (await invitesForEmail(env.DB, session.user.email, Date.now()))
       .filter((i) => !workspaces.some((w) => w.id === i.organizationId)).map((i) => ({ id: i.id, shop: i.shop }));
@@ -132,10 +134,12 @@ export async function handleAppApi(request: Request, env: Env, auth: Auth, sessi
     const workspaceId = new URL(request.url).searchParams.get("workspaceId") ?? "";
     if (!(await ownerOf(workspaceId))) return json({ error: "Only the owner can see the team." }, 403);
     const t = await teamOf(workspaceId);
+    const homes = await homeCountersOf(env.DB, workspaceId);
     return json({
       plan: t.plan, limits: t.limits, seatsLeft: t.seatsLeft,
-      members: t.members.map((m) => ({ userId: m.userId, name: m.name, email: m.email, role: m.role, joined: m.createdAt, you: m.userId === userId })),
-      invites: t.invites.map((i) => ({ id: i.id, email: i.email, createdAt: i.createdAt, expiresAt: i.expiresAt, link: inviteLink(i.id) })),
+      queues: (await queuesOf(env.DB, workspaceId)).map((q) => ({ id: q.id, name: q.name })),
+      members: t.members.map((m) => ({ userId: m.userId, name: m.name, email: m.email, role: m.role, joined: m.createdAt, you: m.userId === userId, counterId: homes.get(m.userId) ?? null })),
+      invites: t.invites.map((i) => ({ id: i.id, email: i.email, createdAt: i.createdAt, expiresAt: i.expiresAt, link: inviteLink(i.id), counterId: homes.get(inviteKey(i.id)) ?? null })),
     });
   }
 
@@ -146,7 +150,10 @@ export async function handleAppApi(request: Request, env: Env, auth: Auth, sessi
     const t = await teamOf(workspaceId);
     const problem = inviteProblem(email, { ownEmail: session.user.email, memberEmails: t.members.map((m) => m.email), liveInviteEmails: t.invites.map((i) => i.email), seatsLeft: t.seatsLeft });
     if (problem) return json({ error: problem }, t.seatsLeft === 0 && !problem.startsWith("Enter") ? 402 : 400);
+    const counterId = typeof body.counterId === "string" && body.counterId ? body.counterId : null;
+    if (counterId && !(await queuesOf(env.DB, workspaceId)).some((q) => q.id === counterId)) return json({ error: "No such counter." }, 400);
     const inv = await createInvite(env.DB, workspaceId, email, userId, Date.now());
+    if (counterId) await setHomeCounter(env.DB, workspaceId, inviteKey(inv.id), counterId);
     return json({ id: inv.id, email: inv.email, link: inviteLink(inv.id), expiresAt: inv.expiresAt });
   }
 
@@ -154,6 +161,7 @@ export async function handleAppApi(request: Request, env: Env, auth: Auth, sessi
     const inv = await inviteById(env.DB, m[1]!);
     if (!inv || !(await ownerOf(inv.organizationId))) return json({ error: "Only the owner can cancel this invite." }, 403);
     if (inv.status === "pending") await setInviteStatus(env.DB, inv.id, "canceled");
+    await setHomeCounter(env.DB, inv.organizationId, inviteKey(inv.id), null);
     return json({ ok: true });
   }
 
@@ -167,7 +175,11 @@ export async function handleAppApi(request: Request, env: Env, auth: Auth, sessi
     if (problem) return json({ error: problem }, 400);
     if (!already) await addMember(env.DB, inv!.organizationId, userId, now);
     if (inv!.status === "pending") await setInviteStatus(env.DB, inv!.id, "accepted");
-    const q = (await queuesOf(env.DB, inv!.organizationId))[0];
+    await moveInviteHome(env.DB, inv!.organizationId, inv!.id, userId);
+    // Land on the counter the owner picked for this invite, else the first one.
+    const queues = await queuesOf(env.DB, inv!.organizationId);
+    const home = (await homeCountersOf(env.DB, inv!.organizationId)).get(userId);
+    const q = queues.find((x) => x.id === home) ?? queues[0];
     return json({ ok: true, workspaceId: inv!.organizationId, slug: q ? q.slug : null });
   }
 
@@ -177,7 +189,28 @@ export async function handleAppApi(request: Request, env: Env, auth: Auth, sessi
     if (!(await ownerOf(workspaceId))) return json({ error: "Only the owner can remove staff." }, 403);
     if (target === userId) return json({ error: "You can't remove yourself." }, 400);
     if (!(await removeMember(env.DB, workspaceId, target))) return json({ error: "That person isn't staff on this team." }, 404);
+    await setHomeCounter(env.DB, workspaceId, target, null);
     return json({ ok: true });
+  }
+
+  // Which counter a staff member (or an invited person) opens to. counterId null = the first counter.
+  if (p === "/api/app/home-counter" && request.method === "POST") {
+    const workspaceId = typeof body.workspaceId === "string" ? body.workspaceId : "";
+    if (!(await ownerOf(workspaceId))) return json({ error: "Only the owner can do this." }, 403);
+    const counterId = typeof body.counterId === "string" && body.counterId ? body.counterId : null;
+    if (counterId && !(await queuesOf(env.DB, workspaceId)).some((q) => q.id === counterId)) return json({ error: "No such counter." }, 400);
+    let who = "";
+    if (typeof body.userId === "string" && body.userId) {
+      const m = (await membersOf(env.DB, workspaceId)).find((x) => x.userId === body.userId);
+      if (!m || m.role === "owner") return json({ error: "That person isn't staff on this team." }, 404);
+      who = m.userId;
+    } else if (typeof body.inviteId === "string") {
+      const inv = await inviteById(env.DB, body.inviteId);
+      if (!inv || inv.organizationId !== workspaceId || inv.status !== "pending") return json({ error: "That invite isn't open any more." }, 404);
+      who = inviteKey(inv.id);
+    } else return json({ error: "bad request" }, 400);
+    await setHomeCounter(env.DB, workspaceId, who, counterId);
+    return json({ ok: true, counterId });
   }
 
   // ---------- branding (owner of a paid shop) ----------

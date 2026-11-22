@@ -96,3 +96,27 @@ export async function removeMember(db: D1Database, workspaceId: string, userId: 
   const r = await db.prepare('delete from "member" where "organizationId" = ? and "userId" = ? and role != ?').bind(workspaceId, userId, "owner").run();
   return r.meta.changes > 0;
 }
+
+// ---------- home counter: where a staff member (or invited person) lands ----------
+export const inviteKey = (inviteId: string): string => "invite:" + inviteId;
+
+/** Home counters in a workspace: user id or "invite:<id>" -> queue id. */
+export async function homeCountersOf(db: D1Database, workspaceId: string): Promise<Map<string, string>> {
+  const r = await db.prepare('select who, queue_id as queueId from "home_counter" where organization_id = ?').bind(workspaceId).all<{ who: string; queueId: string }>();
+  return new Map(r.results.map((x) => [x.who, x.queueId]));
+}
+
+/** null clears it (they land on the first counter). */
+export async function setHomeCounter(db: D1Database, workspaceId: string, who: string, queueId: string | null): Promise<void> {
+  if (!queueId) { await db.prepare('delete from "home_counter" where organization_id = ? and who = ?').bind(workspaceId, who).run(); return; }
+  await db.prepare('insert into "home_counter" (organization_id, who, queue_id) values (?, ?, ?) on conflict (organization_id, who) do update set queue_id = excluded.queue_id')
+    .bind(workspaceId, who, queueId).run();
+}
+
+/** When an invite is accepted, its counter becomes the new staff member's. */
+export async function moveInviteHome(db: D1Database, workspaceId: string, inviteId: string, userId: string): Promise<void> {
+  await db.batch([
+    db.prepare('insert or replace into "home_counter" (organization_id, who, queue_id) select organization_id, ?, queue_id from "home_counter" where organization_id = ? and who = ?').bind(userId, workspaceId, inviteKey(inviteId)),
+    db.prepare('delete from "home_counter" where organization_id = ? and who = ?').bind(workspaceId, inviteKey(inviteId)),
+  ]);
+}

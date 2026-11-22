@@ -348,10 +348,11 @@
 
     <!-- Team (not built yet) -->
     <section data-tab="team" class="hide">
-      <div><h1>Team</h1><div class="sub">Staff run the counter: they notify customers and mark orders done. Only the owner adds or removes staff.</div></div>
+      <div><h1>Team</h1><div class="sub">Staff run the counter: they notify customers and mark orders done. Only the owner adds or removes staff.<span id="teamPick" class="hide"> Pick which counter each person opens to.</span></div></div>
       <form class="card teamsec hide" id="teamInvite" style="margin-top:20px" onsubmit="teamInvite(event)">
         <label for="teamEmail" style="font-size:16px;font-weight:800">Invite staff</label>
         <div class="row" style="flex-wrap:nowrap"><input id="teamEmail" class="field" type="email" placeholder="name@example.com" autocomplete="off" style="flex:1">
+          <select id="teamCounter" class="repsel hide" aria-label="Counter they open to"></select>
           <button class="btn ink" id="teamBtn">Invite</button></div>
         <div class="msg" id="teamMsg" role="status"></div>
         <div class="muted" id="teamSeats"></div>
@@ -826,23 +827,31 @@ async function loadTeam(){
   $('teamInvite').classList.toggle('hide', full);
   $('teamFull').classList.toggle('hide', !full);
   $('teamFullHead').textContent = 'Your team is full: ' + staff + ' of ' + seats + ' staff on ' + planName + '.';
-  $('teamSeats').textContent = 'They sign in with that email (Google or a code) and go straight to this counter. ' +
+  $('teamSeats').textContent = 'They sign in with that email (Google or a code) and go straight to ' + ((t.queues || []).length > 1 ? 'the counter you pick' : 'this counter') + '. ' +
     (seats === null ? 'Unlimited staff on ' + planName + '.' : staff + ' of ' + seats + ' staff seats used on ' + planName + '.');
+  // Shops with several counters: pick the counter each person opens to (they can still switch).
+  const many = (t.queues || []).length > 1;
+  $('teamPick').classList.toggle('hide', !many);
+  $('teamCounter').classList.toggle('hide', !many);
+  if (many) $('teamCounter').innerHTML = t.queues.map(q => '<option value="' + esc(q.id) + '"' + '>' + esc(cname(q)) + '</option>').join('');
+  if (many && ME_HERE) { const cur = ME_HERE.queues.find(q => BASE === '/q/' + q.slug); if (cur) $('teamCounter').value = cur.id; }
+  const pick = (kind, id, current) => !many ? '' : '<select class="repsel" style="min-height:40px;font-size:13px" aria-label="Counter they open to" onchange="setHome(\'' + kind + '\',\'' + esc(id) + '\',this.value)">' +
+    t.queues.map(q => '<option value="' + esc(q.id) + '"' + ((current || t.queues[0].id) === q.id ? ' selected' : '') + '>' + esc(cname(q)) + '</option>').join('') + '</select>';
   const row = (who, sub, badge, extra) => '<div class="teamrow"><div class="who2"><b>' + who + '</b><span>' + sub + '</span></div><div class="row" style="flex-wrap:nowrap">' + extra + badge + '</div></div>';
   const menu = (label, note, action) => '<details class="rowmenu"><summary aria-label="More options" title="More options">' + DOTS + '</summary><div class="menu">' +
     '<button type="button" onclick="' + action + '">' + label + '</button><div class="note">' + note + '</div></div></details>';
   $('teamList').innerHTML = '<div class="muted" style="padding:14px 22px 0;font-size:12px;font-weight:800;letter-spacing:.1em;text-transform:uppercase">People</div>' +
-    t.members.map(m => row(esc(m.name || m.email) + (m.you ? ' (you)' : ''), esc(m.email), m.role === 'owner' ? '<span class="rbadge owner">Owner</span>' : '<span class="rbadge staff">Staff</span>',
-      m.role === 'owner' || m.you ? '' : menu('Remove from team', 'They can no longer run this counter.', "removeStaff('" + esc(m.userId) + "','" + esc((m.name || m.email).replace(/'/g, '')) + "')"))).join('') +
+    t.members.map(m => row(esc(m.name || m.email) + (m.you ? ' (you)' : ''), esc(m.email) + (m.role === 'owner' && many ? ' · all counters' : ''), m.role === 'owner' ? '<span class="rbadge owner">Owner</span>' : '<span class="rbadge staff">Staff</span>',
+      m.role === 'owner' || m.you ? '' : pick('user', m.userId, m.counterId) + menu('Remove from team', 'They can no longer run this counter.', "removeStaff('" + esc(m.userId) + "','" + esc((m.name || m.email).replace(/'/g, '')) + "')"))).join('') +
     t.invites.map(i => row(esc(i.email), '<span id="inv-' + esc(i.id) + '">Invited · link works until ' + new Date(i.expiresAt).toLocaleDateString([], { day: 'numeric', month: 'short' }) + '</span>', '<span class="rbadge">Invited</span>',
-      '<button class="iconbtn" type="button" title="Copy invite link" aria-label="Copy invite link for ' + esc(i.email) + '" onclick="copyInvite(\'' + esc(i.id) + '\',\'' + esc(i.link) + '\')">' + COPY_ICON + '</button>' +
+      pick('invite', i.id, i.counterId) + '<button class="iconbtn" type="button" title="Copy invite link" aria-label="Copy invite link for ' + esc(i.email) + '" onclick="copyInvite(\'' + esc(i.id) + '\',\'' + esc(i.link) + '\')">' + COPY_ICON + '</button>' +
       menu('Cancel invite', 'The link stops working.', "cancelInvite('" + esc(i.id) + "')"))).join('');
 }
 async function teamInvite(e){
   e.preventDefault();
   const msg = $('teamMsg'); msg.className = 'msg'; msg.textContent = ''; $('teamBtn').disabled = true;
   try {
-    const d = await teamApi('/invites', { method: 'POST', body: JSON.stringify({ workspaceId: TEAM_WS, email: $('teamEmail').value }) });
+    const d = await teamApi('/invites', { method: 'POST', body: JSON.stringify({ workspaceId: TEAM_WS, email: $('teamEmail').value, counterId: $('teamCounter').classList.contains('hide') ? null : $('teamCounter').value }) });
     $('teamEmail').value = '';
     try { await navigator.clipboard.writeText(d.link); msg.textContent = 'Invite ready for ' + d.email + '. The link is copied: send it by Messenger or WhatsApp.'; }
     catch(_) { msg.textContent = 'Invite ready for ' + d.email + '. Copy the link from the list and send it.'; }
@@ -850,6 +859,10 @@ async function teamInvite(e){
     await loadTeam();
   } catch(err) { msg.className = 'msg bad'; msg.textContent = err.message; }
   $('teamBtn').disabled = false;
+}
+async function setHome(kind, id, counterId){
+  try { await teamApi('/home-counter', { method: 'POST', body: JSON.stringify({ workspaceId: TEAM_WS, [kind === 'user' ? 'userId' : 'inviteId']: id, counterId }) }); }
+  catch(e) { alert(e.message); loadTeam(); }
 }
 async function copyInvite(id, link){
   const el = $('inv-' + id); const back = el.textContent;
@@ -946,7 +959,8 @@ fetch('/api/app/me', {cache:'no-store'}).then(r => r.ok ? r.json() : null).then(
   applyPlan(PLAN, me.superadmin, here && (here.role === 'owner' || me.superadmin) ? here.id : '');
   go(PENDING || tab); PENDING = '';
   const links = me.workspaces.map(w => {
-    const q = w.queues[0], here = q && BASE === '/q/' + q.slug;
+    // Staff land on the counter the owner picked for them; this shop's row shows the counter that's open now.
+    const q = w.queues.find(x => BASE === '/q/' + x.slug) || w.queues.find(x => x.id === w.home) || w.queues[0], here = q && BASE === '/q/' + q.slug;
     const href = w.role === 'owner' ? '/app?shop=' + encodeURIComponent(w.id) + '#home' : (q ? '/q/' + q.slug + '/staff' : '#');
     return '<a href="' + esc(href) + '"' + (here ? ' aria-current="true"' : '') + '><span><b style="display:block">' + esc(w.name) + '</b>' +
       '<span style="font-size:12px;font-weight:500">' + esc(q ? (q.name.split(' · ')[1] || 'Counter 1') : 'No counter') + '</span></span>' +

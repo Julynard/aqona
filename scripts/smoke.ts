@@ -357,6 +357,22 @@ const c2id = ((await c2.json()) as { id: string }).id;
 const rep3 = await (await site("/api/app/reports?workspaceId=" + WS, cookieA)).json() as ReportJson;
 check("reports list every counter for the picker", rep3.queues.length === 2);
 check("reports for one counter count only that counter", ((await (await site("/api/app/reports?workspaceId=" + WS + "&queueId=" + c2id, cookieA)).json()) as ReportJson).customers === 0);
+// ---------- home counter: which counter each staff member opens to ----------
+interface TeamJson2 { queues: { id: string }[]; members: { userId: string; email: string; counterId: string | null }[]; invites: { id: string; email: string; counterId: string | null }[] }
+const q1id = (await (await site("/api/app/me", cookieA)).json() as { workspaces: { queues: { id: string }[] }[] }).workspaces[0]!.queues[0]!.id;
+check("invite to a counter that isn't this shop's -> 400", (await site("/api/app/invites", cookieA, { method: "POST", body: JSON.stringify({ workspaceId: WS, email: emailB, counterId: "nope" }) })).status === 400);
+const invH = await (await site("/api/app/invites", cookieA, { method: "POST", body: JSON.stringify({ workspaceId: WS, email: emailB, counterId: c2id }) })).json() as { id: string };
+const team2 = await (await site("/api/app/team?workspaceId=" + WS, cookieA)).json() as TeamJson2;
+check("team lists the counters and the invite's counter", team2.queues.length === 2 && team2.invites.find((i) => i.id === invH.id)?.counterId === c2id);
+check("another shop's owner can't pick counters (403)", (await site("/api/app/home-counter", cookieB, { method: "POST", body: JSON.stringify({ workspaceId: WS, inviteId: invH.id, counterId: q1id }) })).status === 403);
+const acc2 = await (await site(`/api/app/invites/${invH.id}/accept`, cookieB, { method: "POST", body: "{}" })).json() as { slug: string };
+const meHB = await (await site("/api/app/me", cookieB)).json() as { workspaces: { id: string; home: string | null; queues: { id: string; slug: string }[] }[] };
+const wsB = meHB.workspaces.find((w) => w.id === WS)!;
+check("accepting lands on the picked counter", wsB.home === c2id && acc2.slug === wsB.queues.find((q) => q.id === c2id)!.slug, JSON.stringify(acc2));
+check("owner moves B to the first counter", (await site("/api/app/home-counter", cookieA, { method: "POST", body: JSON.stringify({ workspaceId: WS, userId: bId, counterId: q1id }) })).ok);
+check("B now opens to the first counter", ((await (await site("/api/app/me", cookieB)).json()) as typeof meHB).workspaces.find((w) => w.id === WS)!.home === q1id);
+check("the owner has no home counter to pick (404)", (await site("/api/app/home-counter", cookieA, { method: "POST", body: JSON.stringify({ workspaceId: WS, userId: team2.members.find((m) => m.email !== emailB)!.userId, counterId: q1id }) })).status === 404);
+check("owner removes B again", (await site("/api/app/members/remove", cookieA, { method: "POST", body: JSON.stringify({ workspaceId: WS, userId: bId }) })).ok);
 check("reports for an unknown counter -> 404", (await site("/api/app/reports?workspaceId=" + WS + "&queueId=nope", cookieA)).status === 404);
 // ---------- activity log (paid plans) ----------
 interface LogJson { rows: { what: string; who: string; num: number | null; counter: string }[]; dates: string[]; date: string }
