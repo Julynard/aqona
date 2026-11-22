@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { QueueCore, MAX_TICKETS_PER_DAY, isPushEndpoint, pushPayload, queueGate } from "../src/queue-core.ts";
+import { QueueCore, MAX_TICKETS_PER_DAY, isPushEndpoint, pushPayload, queueGate, wifiQr, wifiInfo } from "../src/queue-core.ts";
 import type { Settings, Ticket } from "../src/queue-core.ts";
 
 let counter = 0;
@@ -540,4 +540,28 @@ test("display settings: screen off shows nothing; QR can be hidden; bad values r
   assert.equal(v.off, true);
   assert.deepEqual([v.calling, v.preparing, v.names], [[], [], undefined]);
   assert.equal(core.setSettings({ displayNames: "yes" }, 2_000).ok, false);
+});
+
+test("Wi-Fi QR text: the format phone cameras read, with special characters escaped", () => {
+  assert.equal(wifiQr("AnasMilkTea-Guest", "milktea123"), "WIFI:T:WPA;S:AnasMilkTea-Guest;P:milktea123;;");
+  assert.equal(wifiQr("Ana's; Tea", "p:a\"s,s\\"), String.raw`WIFI:T:WPA;S:Ana's\; Tea;P:p\:a\"s\,s\\;;`);
+  assert.equal(wifiQr("Open Cafe", null), "WIFI:T:nopass;S:Open Cafe;;");
+});
+
+test("Wi-Fi settings: checked, shown on the display, and on the poster only if the password stays the same", () => {
+  const core = new QueueCore();
+  assert.equal(core.displayView().wifi, undefined);
+  assert.equal(core.setSettings({ wifiOn: true }, 1).ok, false); // needs a name
+  assert.equal(core.setSettings({ wifiOn: true, wifiSsid: "Guest", wifiPass: "short" }, 1).ok, false); // WPA needs 8+
+  assert.equal(core.setSettings({ wifiSsid: "x".repeat(33) }, 1).ok, false);
+  assert.ok(core.setSettings({ wifiOn: true, wifiSsid: " Guest ", wifiPass: "milktea123" }, 1).ok);
+  assert.deepEqual(core.displayView().wifi, { ssid: "Guest", pass: "milktea123", qr: "WIFI:T:WPA;S:Guest;P:milktea123;;" });
+  assert.ok(wifiInfo(core.meta.settings, true));
+  assert.ok(core.setSettings({ wifiStable: false }, 1).ok);
+  assert.equal(wifiInfo(core.meta.settings, true), null); // not printed
+  assert.ok(core.displayView().wifi); // still on the display screen
+  assert.ok(core.setSettings({ wifiOpen: true, wifiPass: "" }, 1).ok);
+  assert.equal(core.displayView().wifi!.pass, null);
+  assert.ok(core.setSettings({ wifiOn: false }, 1).ok);
+  assert.equal(core.displayView().wifi, undefined);
 });

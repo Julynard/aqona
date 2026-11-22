@@ -45,6 +45,16 @@ export interface Settings {
   displayOn: boolean;
   displayNames: boolean;
   displayQr: boolean;
+  /**
+   * Free Wi-Fi for customers without mobile data: a Wi-Fi QR on the display screen and (if the password
+   * never changes) on the printed poster. Anyone who scans it sees the password: meant for a guest network.
+   */
+  wifiOn: boolean;
+  wifiSsid: string;
+  wifiPass: string;
+  wifiOpen: boolean;
+  /** The password stays the same, so it can go on the printed poster. Off: the display screen only. */
+  wifiStable: boolean;
 }
 
 export interface Meta {
@@ -90,6 +100,23 @@ export interface DisplayView {
   qr: boolean;
   /** First names by ticket number, only when the owner switched names on (numbers only by default). */
   names?: Record<number, string>;
+  /** Free Wi-Fi for customers, when the owner turned it on. */
+  wifi?: WifiInfo;
+}
+
+export interface WifiInfo { ssid: string; pass: string | null; qr: string }
+
+/** The text of a Wi-Fi QR code (the format phone cameras understand). pass null = open network. */
+export function wifiQr(ssid: string, pass: string | null): string {
+  const e = (v: string) => v.replace(/([\\;,:"])/g, "\\$1");
+  return pass == null ? `WIFI:T:nopass;S:${e(ssid)};;` : `WIFI:T:WPA;S:${e(ssid)};P:${e(pass)};;`;
+}
+
+/** The shop's Wi-Fi as shown to customers, or null when it's off. `printed`: only if the password never changes. */
+export function wifiInfo(s: Settings, printed = false): WifiInfo | null {
+  if (!s.wifiOn || !s.wifiSsid || (printed && !s.wifiStable)) return null;
+  const pass = s.wifiOpen ? null : s.wifiPass;
+  return { ssid: s.wifiSsid, pass, qr: wifiQr(s.wifiSsid, pass) };
 }
 
 /** A customer's first name for the TV: the first word, at most 12 letters. Never the full name. */
@@ -141,6 +168,7 @@ export const DEFAULT_SETTINGS: Readonly<Settings> = Object.freeze({
   autoReset: true, resetTime: "00:00", timeZone: "Asia/Manila", queueName: "", claimMinutes: 5,
   nearbyOnly: false, shopLat: null, shopLng: null,
   displayOn: true, displayNames: false, displayQr: true,
+  wifiOn: false, wifiSsid: "", wifiPass: "", wifiOpen: false, wifiStable: true,
 });
 /** "Near the shop": within this many metres of the shop's saved location... */
 export const NEARBY_M = 300;
@@ -439,7 +467,7 @@ export class QueueCore {
 
   /** Validate and apply settings, then work out the next reset time. A refused change applies nothing. */
   setSettings(
-    input: { autoReset?: unknown; resetTime?: unknown; timeZone?: unknown; queueName?: unknown; claimMinutes?: unknown; nearbyOnly?: unknown; shopLat?: unknown; shopLng?: unknown; displayOn?: unknown; displayNames?: unknown; displayQr?: unknown },
+    input: { autoReset?: unknown; resetTime?: unknown; timeZone?: unknown; queueName?: unknown; claimMinutes?: unknown; nearbyOnly?: unknown; shopLat?: unknown; shopLng?: unknown; displayOn?: unknown; displayNames?: unknown; displayQr?: unknown; wifiOn?: unknown; wifiSsid?: unknown; wifiPass?: unknown; wifiOpen?: unknown; wifiStable?: unknown },
     now: number,
   ): SettingsResult {
     const s: Settings = { ...this.meta.settings };
@@ -481,6 +509,21 @@ export class QueueCore {
       if (typeof input[k] !== "boolean") return { ok: false, error: `${k} must be true or false` };
       s[k] = input[k];
     }
+    for (const k of ["wifiOn", "wifiOpen", "wifiStable"] as const) {
+      if (input[k] === undefined) continue;
+      if (typeof input[k] !== "boolean") return { ok: false, error: `${k} must be true or false` };
+      s[k] = input[k];
+    }
+    if (input.wifiSsid !== undefined) {
+      if (typeof input.wifiSsid !== "string" || input.wifiSsid.trim().length > 32) return { ok: false, error: "The Wi-Fi name can be up to 32 characters" };
+      s.wifiSsid = input.wifiSsid.trim();
+    }
+    if (input.wifiPass !== undefined) {
+      if (typeof input.wifiPass !== "string" || input.wifiPass.length > 63) return { ok: false, error: "The Wi-Fi password can be up to 63 characters" };
+      s.wifiPass = input.wifiPass;
+    }
+    if (s.wifiOn && !s.wifiSsid) return { ok: false, error: "Enter the Wi-Fi name" };
+    if (s.wifiOn && !s.wifiOpen && s.wifiPass.length < 8) return { ok: false, error: "Wi-Fi passwords have at least 8 characters (or tick \"No password\")" };
     if (s.nearbyOnly && (s.shopLat == null || s.shopLng == null)) return { ok: false, error: "Set the shop's location first" };
     this.meta.settings = s;
     this.#touchMeta();
@@ -525,6 +568,8 @@ export class QueueCore {
     const set = this.meta.settings;
     if (!set.displayOn) return { type: "display", queueName: set.queueName, calling: [], preparing: [], waitMin: null, off: true, qr: false };
     const view: DisplayView = { type: "display", queueName: set.queueName, calling, preparing, waitMin: this.waitMinutes(preparing.length + 1), off: false, qr: set.displayQr };
+    const wifi = wifiInfo(set);
+    if (wifi) view.wifi = wifi;
     if (set.displayNames) {
       view.names = {};
       for (const t of all) if (t.name && (t.status === "buzzing" || t.status === "coming" || t.status === "waiting")) view.names[t.num] = firstName(t.name);

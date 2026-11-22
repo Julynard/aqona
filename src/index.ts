@@ -21,7 +21,8 @@ import { allows, canManage, classifyQueuePath } from "./access.ts";
 import type { Role } from "./access.ts";
 import { findQueueBySlug, renameQueue, roleIn } from "./queues.ts";
 import type { QueueRow } from "./queues.ts";
-import type { CustomerView, PublicTicket } from "./queue-core.ts";
+import type { CustomerView, PublicTicket, Settings } from "./queue-core.ts";
+import { wifiInfo } from "./queue-core.ts";
 import { safeJson, fill, escHtml, safeNext } from "./html.ts";
 import { guardJoin } from "./join-guard.ts";
 import { inviteById, isLive } from "./team.ts";
@@ -182,7 +183,10 @@ async function queueRoute(request: Request, env: Env, row: QueueRow, forward: st
     const info = await internal<QueueInfo>("/api/info");
     if (!info) return notFound();
     const b = await brand();
-    return html(fill(POSTER_HTML, { JOIN: origin + base, QUEUE_NAME: escHtml(info.queueName), BRAND_CSS: brandCss(b), LOGO: escHtml(b.logo) }));
+    // Free Wi-Fi goes on the printed poster only when its password never changes.
+    const st = await internal<{ settings: Settings }>("/api/state");
+    const wifi = st ? wifiInfo({ ...st.settings }, true) : null;
+    return html(fill(POSTER_HTML, { JOIN: origin + base, QUEUE_NAME: escHtml(info.queueName), BRAND_CSS: brandCss(b), LOGO: escHtml(b.logo), WIFI: safeJson(wifi) }));
   }
   if ((m = forward.match(/^\/manifest\/([a-f0-9]{12})\.json$/))) {
     return send(manifest(`${base}/t/${m[1]}`, `${base}/`), "application/manifest+json");

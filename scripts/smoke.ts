@@ -201,6 +201,15 @@ check("owner turns the display off", (await post("/api/settings", { displayOn: f
 const djo = await (await fetch(B + Q + "/api/display")).json() as { off: boolean; calling: number[]; preparing: number[] };
 check("a turned-off display shows no numbers", djo.off === true && djo.calling.length === 0 && djo.preparing.length === 0);
 check("owner turns the display back on", (await post("/api/settings", { displayOn: true })).ok);
+// ---------- free Wi-Fi ----------
+check("Wi-Fi needs a password of 8+ characters", (await post("/api/settings", { wifiOn: true, wifiSsid: "Guest", wifiPass: "short" })).status === 400);
+check("owner turns on free Wi-Fi", (await post("/api/settings", { wifiOn: true, wifiSsid: "Smoke-Guest", wifiPass: "milktea123", wifiStable: true })).ok);
+const dw = await (await fetch(B + Q + "/api/display")).json() as { wifi?: { qr: string } };
+check("display shows the Wi-Fi QR", dw.wifi?.qr === "WIFI:T:WPA;S:Smoke-Guest;P:milktea123;;");
+check("poster shows the Wi-Fi QR", (await pageText("/qr")).includes("WIFI:T:WPA;S:Smoke-Guest"));
+check("the join page never shows the Wi-Fi password", !(await pageText("")).includes("milktea123"));
+check("password that changes: display only, not the printed poster", (await post("/api/settings", { wifiStable: false })).ok && !(await pageText("/qr")).includes("Smoke-Guest") && !!((await (await fetch(B + Q + "/api/display")).json()) as { wifi?: unknown }).wifi);
+check("owner turns free Wi-Fi off", (await post("/api/settings", { wifiOn: false })).ok && !((await (await fetch(B + Q + "/api/display")).json()) as { wifi?: unknown }).wifi);
 await post("/api/buzz/" + zed.id);
 const afterBuzz = await tv.next<Msg>((m) => !!(m as unknown as { calling?: number[] }).calling?.includes(zed.num)) as unknown as { calling: number[] };
 check("Notify moves the number to Now calling (live)", afterBuzz.calling[0] === zed.num);

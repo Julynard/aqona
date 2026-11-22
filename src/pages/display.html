@@ -59,6 +59,9 @@
   }
   .tk .n{flex-direction:column}.tk .n small{font-family:Inter,system-ui,sans-serif;font-weight:800;font-size:1.6vw;line-height:1.2;margin-top:.3vw;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .grid3 div small{display:block;font-family:Inter,system-ui,sans-serif;font-weight:700;font-size:1vw;line-height:1.2;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:0 .4vw}
+  .wifibox{display:flex;align-items:center;gap:1.2vw;background:#fff;border-radius:12px;box-shadow:0 24px 60px rgba(0,0,0,.35);padding:1vw 1.4vw}
+  .wifibox #wqr{flex:none;width:6.5vw;height:6.5vw}.wifibox #wqr canvas,.wifibox #wqr img{width:100%!important;height:100%!important}
+  .wifibox b{font-size:1.3vw}.wifibox div{font-size:1vw;line-height:1.35;color:#33506E}.wifibox div span{color:#0A2A4A;font-weight:800}
   .offnote{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1vw;background:#0A2A4A;color:#fff;text-align:center;font-size:2vw;z-index:30}
   .offnote b{font-family:Anton,Impact,sans-serif;font-weight:400;font-size:6vw}
   .join .logo{height:2.4vw;width:auto;max-width:8vw;object-fit:contain;align-self:center;border-radius:4px;background:#fff}
@@ -75,6 +78,10 @@
       <div class="head"><h2 class="anton">Preparing</h2><span id="count"></span></div>
       <div class="grid3" id="preparing"></div>
       <div class="wait hide" id="wait"></div>
+    </section>
+    <section class="wifibox hide" id="wifiBox" aria-label="Free Wi-Fi">
+      <div id="wqr" role="img" aria-label="Wi-Fi QR code"></div>
+      <div><b>Free Wi-Fi</b><br>No mobile data? Scan this first.<br>Network <span id="wSsid"></span><br><span id="wPassRow">Password <span id="wPass"></span></span></div>
     </section>
     <section class="join">
       <div class="qr" id="qr" role="img" aria-label="QR code to take a number"></div>
@@ -116,13 +123,21 @@ async function keepAwake(){ try { if ('wakeLock' in navigator && document.visibi
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && !lock) keepAwake(); });
 keepAwake();
 
-let shown = [];
+let shown = [], wifiShown = '';
 function render(v){
   if (!v || v.type !== 'display') return;
   if (v.queueName) $('shop').textContent = v.queueName;
   // Owner's display settings: screen off, QR hidden, first names (numbers only unless switched on).
   $('offNote').classList.toggle('hide', !v.off);
   document.querySelector('.join').classList.toggle('hide', v.qr === false);
+  // Free Wi-Fi box (owner's Settings); the QR is redrawn only when the network changes.
+  $('wifiBox').classList.toggle('hide', !v.wifi);
+  if (v.wifi && v.wifi.qr !== wifiShown) {
+    wifiShown = v.wifi.qr;
+    $('wSsid').textContent = v.wifi.ssid;
+    $('wPassRow').innerHTML = v.wifi.pass ? 'Password <span>' + esc(v.wifi.pass) + '</span>' : 'Open network';
+    $('wqr').innerHTML = ''; new QRCode($('wqr'), { text: v.wifi.qr, width: 240, height: 240, colorDark: '#0A2A4A', colorLight: '#FFFFFF' });
+  }
   const nm = n => v.names && v.names[n] ? '<small>' + esc(v.names[n]) + '</small>' : '';
   const calling = v.calling.slice(0, 4);
   const fresh = calling.filter(n => !shown.includes(n));
