@@ -100,7 +100,8 @@
 
   @media (prefers-reduced-motion:reduce){*{animation:none!important}}
   @media (max-height:700px){.place .n{font-size:180px!important}.readybox h1{font-size:56px}.clock{font-size:84px}}
-</style></head><body>
+  .shoplogo{height:20px;width:auto;max-width:64px;object-fit:contain;vertical-align:-5px;margin-right:8px;border-radius:3px;background:#fff}
+</style>__BRAND_CSS__</head><body>
 <div class="page">
 
   <div class="note hide" id="inApp" role="note">
@@ -247,6 +248,9 @@ if (!ticket && location.pathname.replace(/\/$/, '') === BASE) { try { const s = 
 const [SHOP, ...rest] = (QUEUE.queueName || '').split(' · ');
 const COUNTER = rest.join(' · ');
 setAll('.shop', SHOP || '');
+// The shop's logo (Branding, paid plans), before the shop name.
+const LOGO = '__LOGO__';
+if (LOGO) document.querySelectorAll('.shop').forEach(el => { const img = new Image(); img.src = LOGO; img.alt = ''; img.className = 'shoplogo'; el.prepend(img); });
 setAll('.counter', COUNTER);
 
 // ---------- opened inside Facebook / Instagram / Google app etc. ----------

@@ -172,6 +172,25 @@
   .upg .note{padding:10px 14px;background:var(--hi);border:2px solid var(--ink);border-radius:6px;font-size:14px;font-weight:600}
   .linkbtn{min-height:44px;padding:0;border:0;background:none;color:var(--ink);font-size:13px;font-weight:700;text-decoration:underline}
   @media (max-width:560px){.ticks{grid-template-columns:1fr}.upg h2{font-size:34px}.upg .maxline{flex-direction:column;align-items:flex-start}}
+  /* Branding (paid shops) */
+  .brandgrid{display:flex;flex-wrap:wrap;gap:32px;padding:24px;margin-top:20px;max-width:980px}
+  .brandform{flex:1 1 380px;display:flex;flex-direction:column;gap:20px;min-width:0}
+  .brandform h2{margin:0 0 8px;font-size:15px}
+  .drop{min-height:96px;border:2px dashed #9AA6B2;border-radius:8px;display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:12px;padding:12px;color:var(--soft);font-weight:700}
+  .drop.over{border-color:var(--accent);background:var(--paper)}
+  .drop img{height:64px;max-width:160px;object-fit:contain;border-radius:6px;background:#fff;border:1px solid var(--line)}
+  .swatches{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+  .sw{width:44px;height:44px;border-radius:8px;border:1px solid #CBD0D6;padding:0}
+  .sw[aria-pressed=true]{border:3px solid var(--ink);box-shadow:inset 0 0 0 3px #fff}
+  .swcustom{display:inline-flex;align-items:center;gap:8px;font-size:13px;font-weight:700;min-height:44px}
+  .swcustom input{width:44px;height:44px;padding:0;border:1px solid #CBD0D6;border-radius:8px;background:#fff;cursor:pointer}
+  .brandprev{flex:0 0 250px;display:flex;flex-direction:column;gap:12px}
+  .mini{border:3px solid var(--ink);border-radius:6px;padding:16px;background:#CFE4F5;color:var(--ink)}
+  .mini .h{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:11px;font-weight:800}
+  .mini .h img{height:18px;max-width:56px;object-fit:contain;vertical-align:-4px;margin-right:6px;border-radius:3px;background:#fff}
+  .mini .big{font-family:Anton,Impact,sans-serif;line-height:.95}
+  .mini .pill{margin-top:10px;display:inline-block;padding:4px 8px;color:#fff;font-size:11px;font-weight:800}
+  .mini.ready{color:#fff;border-color:var(--ink)}
   /* Your plan (paid shops) */
   .plangrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:22px;align-items:start;margin-top:20px}
   .plancard{background:var(--paper);border:3px solid var(--ink);border-radius:6px;padding:26px;display:flex;flex-direction:column;gap:16px}
@@ -341,6 +360,40 @@
       </form>
     </section>
 
+    <!-- Branding (owner of a paid shop; Free shops get the upgrade modal) -->
+    <section data-tab="branding" class="hide">
+      <div><h1>Branding</h1><div class="sub">Your colours and logo on the customer ticket, the QR poster and the display screen.</div></div>
+      <div class="card brandgrid">
+        <form class="brandform" onsubmit="saveBranding(event)">
+          <div>
+            <h2 id="logoLabel">Logo</h2>
+            <div class="drop" id="drop" aria-labelledby="logoLabel">
+              <img id="logoImg" class="hide" alt="Your logo">
+              <span id="dropText">Drop your logo here or</span>
+              <label class="btn" style="min-height:44px;cursor:pointer">Choose file<input type="file" id="logoFile" accept="image/png,image/jpeg,image/webp" class="hide" onchange="uploadLogo(this.files[0])"></label>
+              <button type="button" class="btn hide" id="logoRemove" style="min-height:44px" onclick="removeLogo()">Remove</button>
+            </div>
+            <div class="muted" style="margin-top:6px">PNG, JPG or WebP, up to 512 KB. A square logo looks best.</div>
+          </div>
+          <div role="group" aria-labelledby="accLabel"><h2 id="accLabel">Main colour</h2><div class="swatches" id="accSw"></div></div>
+          <div role="group" aria-labelledby="papLabel"><h2 id="papLabel">Ticket paper</h2><div class="swatches" id="papSw"></div></div>
+          <div class="muted" style="font-size:14px">Status colours (Waiting, Notified, Done…) stay the same so customers are never confused.</div>
+          <div class="row">
+            <button type="submit" class="btn acc" id="brandSave">Save branding</button>
+            <button type="button" class="linkbtn" onclick="resetBranding()">Use Aqona's colours</button>
+            <span class="msg" id="brandMsg" role="status"></span>
+          </div>
+        </form>
+        <div class="brandprev" aria-label="Preview">
+          <b>Preview</b>
+          <div class="mini" id="prevTicket"><div class="h"><span id="prevShop"></span><span>No. 027</span></div>
+            <div class="big" style="font-size:22px;margin-top:10px">You're</div><div class="big" style="font-size:96px">4<span style="font-size:26px">th</span></div><div class="big" style="font-size:22px">in line</div>
+            <div class="pill" id="prevPill">About 16 minutes</div></div>
+          <div class="mini ready" id="prevReady"><div class="big" style="font-size:30px">Your order<br>is ready.</div><div style="font-size:12px;font-weight:800;margin-top:6px">Come to the counter.</div></div>
+        </div>
+      </div>
+    </section>
+
     <!-- Your plan (paid shops; Free shops get the upgrade modal instead) -->
     <section data-tab="plan" class="hide">
       <div><div class="row"><h1>Your plan</h1><span class="tag" id="ypTag">Pro</span></div>
@@ -473,6 +526,81 @@ function openUpgrade(key){
 function closeUpgrade(){ $('upg').close(); }
 // A tap on the dimmed backdrop closes it (the click lands on the dialog element itself).
 $('upg').addEventListener('click', e => { if (e.target === $('upg')) closeUpgrade(); });
+
+// ---------- Branding (owner of a paid shop) ----------
+// Paid features that are built: their own tab instead of the "on its way" page.
+const BUILT = { branding: true };
+let BR = null; // { accent, paper, logo, accents, papers } as saved; pick = what's chosen on screen
+let pick = { accent: null, paper: null };
+const AQO = { accent: '#0B6FB8', paper: '#CFE4F5' };
+function lum(hex){ return [1,3,5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255).map(c => c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4).reduce((a, c, i) => a + c * [0.2126, 0.7152, 0.0722][i], 0); }
+function ratio(a, b){ const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); }
+// Same rules as the server: white text on the main colour, ink text on the paper.
+const accentBad = h => ratio(h, '#FFFFFF') < 4.5 ? 'That main colour is too light: white text on it would be hard to read. Pick a darker colour.' : '';
+const paperBad = h => ratio(h, '#0A2A4A') < 7 ? 'That ticket paper colour is too dark: the ticket text would be hard to read. Pick a lighter colour.' : '';
+async function loadBranding(){
+  if (!TEAM_WS || !CAN_MANAGE) return;
+  try { BR = await teamApi('/branding?workspaceId=' + encodeURIComponent(TEAM_WS)); } catch(e) { $('brandMsg').className = 'msg bad'; $('brandMsg').textContent = e.message; return; }
+  pick = { accent: BR.accent || AQO.accent, paper: BR.paper || AQO.paper };
+  $('brandMsg').textContent = '';
+  renderBranding();
+}
+function swatches(el, list, current, kind){
+  const custom = !list.includes(current);
+  el.innerHTML = list.map(h => '<button type="button" class="sw" style="background:' + h + '" aria-pressed="' + (h === current) + '" aria-label="' + (kind === 'accent' ? 'Main colour ' : 'Ticket paper ') + h + '" onclick="pickColour(\'' + kind + '\',\'' + h + '\')"></button>').join('') +
+    '<label class="swcustom"><input type="color" value="' + current.toLowerCase() + '" oninput="pickColour(\'' + kind + '\', this.value.toUpperCase())"' + (custom ? ' style="border:3px solid #0A2A4A"' : '') + '>Custom</label>';
+}
+function pickColour(kind, hex){ pick[kind] = hex; renderBranding(true); }
+function renderBranding(keepMsg){
+  if (!BR) return;
+  swatches($('accSw'), BR.accents, pick.accent, 'accent');
+  swatches($('papSw'), BR.papers, pick.paper, 'paper');
+  const shop = ME_HERE ? ME_HERE.name : 'Your shop';
+  $('prevShop').innerHTML = (BR.logo ? '<img src="' + esc(BR.logo) + '" alt="">' : '') + esc(shop);
+  $('prevTicket').style.background = pick.paper;
+  $('prevPill').style.background = pick.accent;
+  $('prevReady').style.background = pick.accent;
+  $('logoImg').classList.toggle('hide', !BR.logo); if (BR.logo) $('logoImg').src = BR.logo;
+  $('logoRemove').classList.toggle('hide', !BR.logo);
+  $('dropText').textContent = BR.logo ? 'Change your logo:' : 'Drop your logo here or';
+  const problem = accentBad(pick.accent) || paperBad(pick.paper);
+  $('brandSave').disabled = !!problem;
+  if (problem) { $('brandMsg').className = 'msg bad'; $('brandMsg').textContent = problem; }
+  else if (!keepMsg || $('brandMsg').classList.contains('bad')) $('brandMsg').textContent = '';
+}
+async function saveBranding(e){
+  e.preventDefault();
+  const msg = $('brandMsg');
+  // Aqona's own colours are saved as "none", so a later change to Aqona's look carries over.
+  const body = { workspaceId: TEAM_WS, accent: pick.accent === AQO.accent ? null : pick.accent, paper: pick.paper === AQO.paper ? null : pick.paper };
+  try { const d = await teamApi('/branding', { method: 'POST', body: JSON.stringify(body) }); BR.accent = d.accent; BR.paper = d.paper; msg.className = 'msg good'; msg.textContent = 'Saved. Customers see it on their next page load.'; }
+  catch(err) { msg.className = 'msg bad'; msg.textContent = err.message; }
+}
+function resetBranding(){ pick = { ...AQO }; renderBranding(); $('brandMsg').className = 'msg'; $('brandMsg').textContent = 'Aqona colours picked. Save to use them.'; }
+async function uploadLogo(file){
+  const msg = $('brandMsg');
+  if (!file) return;
+  if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type)) { msg.className = 'msg bad'; msg.textContent = 'Use a PNG, JPG or WebP image.'; return; }
+  if (file.size > 512 * 1024) { msg.className = 'msg bad'; msg.textContent = 'That logo is too big. Use an image under 512 KB.'; return; }
+  msg.className = 'msg'; msg.textContent = 'Uploading…';
+  try {
+    const r = await fetch('/api/app/branding/logo?workspaceId=' + encodeURIComponent(TEAM_WS), { method: 'PUT', headers: { 'Content-Type': file.type }, body: file });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(d.message || d.error || 'Could not upload the logo.');
+    BR.logo = d.logo; renderBranding(); msg.className = 'msg good'; msg.textContent = 'Logo saved.';
+  } catch(err) { msg.className = 'msg bad'; msg.textContent = err.message; }
+  $('logoFile').value = '';
+}
+async function removeLogo(){
+  try { const d = await teamApi('/branding', { method: 'POST', body: JSON.stringify({ workspaceId: TEAM_WS, accent: BR.accent, paper: BR.paper, removeLogo: true }) }); BR.logo = d.logo; renderBranding(); $('brandMsg').className = 'msg good'; $('brandMsg').textContent = 'Logo removed.'; }
+  catch(err) { $('brandMsg').className = 'msg bad'; $('brandMsg').textContent = err.message; }
+}
+(() => {
+  const d = $('drop');
+  ['dragenter', 'dragover'].forEach(t => d.addEventListener(t, e => { e.preventDefault(); d.classList.add('over'); }));
+  ['dragleave', 'drop'].forEach(t => d.addEventListener(t, () => d.classList.remove('over')));
+  d.addEventListener('drop', e => { e.preventDefault(); uploadLogo(e.dataTransfer.files[0]); });
+})();
 
 // ---------- Your plan (paid shops) ----------
 async function renderPlan(){
@@ -620,10 +748,11 @@ function go(key){
   if (location.hash.slice(1) !== tab) history.replaceState(null, '', '#' + tab);
   if (tab === 'team') loadTeam();
   if (tab === 'plan') renderPlan();
-  const lk = LOCKED[tab] || SOON[tab];
+  if (tab === 'branding' && CAN_MANAGE) loadBranding();
+  const lk = (LOCKED[tab] && !(BUILT[tab] && CAN_MANAGE)) ? LOCKED[tab] : SOON[tab];
   document.querySelectorAll('main > section').forEach(s => s.classList.toggle('hide', s.dataset.tab !== (lk ? 'locked' : tab)));
   if (lk) { $('lockedTitle').textContent = lk[0]; $('lockedHead').textContent = lk[1]; $('lockedBody').textContent = lk[2];
-    $('lockedTag').textContent = SOON[tab] ? 'Free on every plan · on its way' : 'In your plan · on its way'; }
+    $('lockedTag').textContent = SOON[tab] ? 'Free on every plan · on its way' : BUILT[tab] ? 'In your plan · the owner sets it' : 'In your plan · on its way'; }
   renderNav();
   $('acct').open = false;
 }

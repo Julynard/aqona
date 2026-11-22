@@ -28,6 +28,8 @@
     { "name": "JOIN_LIMIT", "namespace_id": "1001", "simple": { "limit": 10, "period": 60 } },
     { "name": "WS_LIMIT", "namespace_id": "1002", "simple": { "limit": 60, "period": 60 } }
   ],
+  // Shop logos (Branding, paid plans). Create once: npx wrangler r2 bucket create aqona-logos
+  "r2_buckets": [{ "binding": "LOGOS", "bucket_name": "aqona-logos" }],
   // The free plan only allows SQLite-backed Durable Objects.
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["QueueDO"] }],
   "vars": {

@@ -3,6 +3,7 @@
 //   npm run smoke -- http://host:port
 // It signs up throwaway accounts with email codes read from the LOCAL database, so it only works
 // against `wrangler dev` (EMAIL_MODE=console). Never point it at the live site.
+import { execFileSync } from "node:child_process";
 import { devLogin } from "./dev-login.ts";
 
 interface TicketJson { id: string; num: number; name: string; status: string }
@@ -321,6 +322,37 @@ check("a new day gives a new code (old one refused)", (await getJson<{ joinCode:
 check("owner turns nearby-only off", (await post("/api/settings", { nearbyOnly: false })).ok && (await nearErr({})) === "200:ok");
 
 staff.close();
+
+// ---------- branding (paid plans) ----------
+// Plans are switched by Aqona's own people; here straight in the local database.
+const setPlan = (plan: string) => execFileSync("npx", ["wrangler", "d1", "execute", "aqona", "--local", "--command",
+  `update "organization" set plan = '${plan}' where id = '${WS.replace(/'/g, "")}'`], { stdio: "ignore" });
+const brandPost = (body: Record<string, unknown>, cookie = cookieA) => site("/api/app/branding", cookie, { method: "POST", body: JSON.stringify({ workspaceId: WS, ...body }) });
+const putLogo = (bytes: Uint8Array, type: string) => fetch(B + "/api/app/branding/logo?workspaceId=" + WS, { method: "PUT", headers: { "Content-Type": type, Origin: B, Cookie: cookieA }, body: bytes });
+const PNG = Uint8Array.from(atob("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="), (c) => c.charCodeAt(0));
+check("branding on Free -> 402", (await brandPost({ accent: "#0F766E", paper: "#D3EFEA" })).status === 402);
+check("logo upload on Free -> 402", (await putLogo(PNG, "image/png")).status === 402);
+check("another shop's owner can't see the branding (403)", (await site("/api/app/branding?workspaceId=" + WS, cookieB)).status === 403);
+setPlan("pro");
+check("too light a main colour is refused", (await brandPost({ accent: "#FFE58A", paper: "#D3EFEA" })).status === 400);
+check("a broken colour is refused", (await brandPost({ accent: "#0F766E;}", paper: "#D3EFEA" })).status === 400);
+check("owner saves branding on Pro", (await brandPost({ accent: "#0F766E", paper: "#D3EFEA" })).ok);
+check("customer page uses the shop's colours", (await pageText("")).includes("--accent:#0F766E;--paper:#D3EFEA"));
+check("display screen uses the shop's colours", (await pageText("/display")).includes("--accent:#0F766E"));
+check("poster uses the shop's colours", (await pageText("/qr")).includes("--accent:#0F766E"));
+check("SVG logo refused (415)", (await putLogo(new TextEncoder().encode("<svg/>"), "image/svg+xml")).status === 415);
+check("logo over 512 KB refused (413)", (await putLogo(new Uint8Array(512 * 1024 + 1), "image/png")).status === 413);
+const up = await putLogo(PNG, "image/png");
+const logo = ((await up.json()) as { logo?: string }).logo ?? "";
+check("owner uploads a logo", up.ok && logo.startsWith("/logo/"), logo);
+const lr = await fetch(B + logo);
+check("logo is served as an image, cached for good", lr.ok && lr.headers.get("Content-Type") === "image/png" && (lr.headers.get("Cache-Control") ?? "").includes("immutable"));
+check("customer page shows the logo", (await pageText("")).includes(logo));
+check("owner removes the logo", ((await (await brandPost({ accent: "#0F766E", paper: "#D3EFEA", removeLogo: true })).json()) as { logo: string }).logo === "");
+check("removed logo is gone (404)", (await fetch(B + logo)).status === 404);
+check("odd logo addresses -> 404", (await fetch(B + "/logo/../wrangler.jsonc")).status === 404 && (await fetch(B + "/logo/x")).status === 404);
+setPlan("free");
+check("back on Free, the shop's colours stop showing", !(await pageText("")).includes("--accent:#0F766E"));
 
 // ---------- deleting ----------
 const meA = await (await site("/api/app/me", cookieA)).json() as { workspaces: { queues: { id: string }[] }[] };

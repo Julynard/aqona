@@ -57,7 +57,8 @@
     .prep h2{font-size:8vw}.prep .head span{font-size:3.4vw}.grid3 div{font-size:7vw}.wait,.calling .foot,.empty,.join .s,.join .shop{font-size:3.4vw}
     .qr{width:22vw;height:22vw}.join .t{font-size:6vw}
   }
-</style></head><body>
+  .join .logo{height:2.4vw;width:auto;max-width:8vw;object-fit:contain;align-self:center;border-radius:4px;background:#fff}
+</style>__BRAND_CSS__</head><body>
 <div class="screen">
   <section class="calling" aria-live="polite">
     <div class="head"><h1 class="anton">Now calling</h1><span>Please come to the counter</span></div>
@@ -74,7 +75,7 @@
     <section class="join">
       <div class="qr" id="qr" role="img" aria-label="QR code to take a number"></div>
       <div><div class="t">Scan to join</div><div class="s">No app. No sign-up. Get buzzed.</div>
-        <div class="shop"><span id="shop">__QUEUE_NAME__</span><small>by <span class="wm"><b>aqo</b>na</span></small></div></div>
+        <div class="shop"><img class="logo hide" id="logo" src="" alt=""><span id="shop">__QUEUE_NAME__</span><small>by <span class="wm"><b>aqo</b>na</span></small></div></div>
     </section>
   </div>
 </div>
@@ -82,6 +83,8 @@
 <button class="sound" id="soundBtn" type="button">Tap to turn on sound</button>
 <script>
 const JOIN = '__JOIN__';
+const LOGO = '__LOGO__';
+if (LOGO) { document.getElementById('logo').src = LOGO; document.getElementById('logo').classList.remove('hide'); }
 const BASE = '__BASE__';
 const $ = id => document.getElementById(id);
 const pad = n => String(n).padStart(3, '0');
