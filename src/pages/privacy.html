@@ -16,20 +16,29 @@
   h2{font-size:20px;margin:32px 0 6px}
   p,li{font-size:16px;color:var(--soft)}
   main{padding-bottom:64px}
+  .meta{font-size:14px;color:var(--soft);margin:0 0 8px}
+  /* Placeholder still to fill in before launch. */
+  .ph{background:#FFE58A;color:var(--ink);padding:0 4px;border-radius:3px;font-weight:600}
+  .foot{border-top:1px solid var(--line);margin-top:40px;padding-top:16px;display:flex;flex-wrap:wrap;gap:4px 22px;font-size:15px;font-weight:600}
+  .foot a{min-height:44px;display:inline-flex;align-items:center}
 </style></head><body>
 <header><div class="wrap"><a class="brand" href="/"><b>aqo</b>na</a></div></header>
 <main class="wrap">
   <h1>Privacy notice</h1>
-  <p>Aqona helps shops tell customers when it's their turn. We collect as little as we can. This notice explains what we keep, why, and how to delete it.</p>
+  <p class="meta">Effective <span class="ph">[EFFECTIVE DATE]</span></p>
+  <p>Aqona helps shops tell customers when it's their turn. We collect as little as we can. This notice explains what we keep, why, how long, and what you can ask us to do with it. It follows the Philippine Data Privacy Act of 2012 (Republic Act No. 10173).</p>
+
+  <h2>Who we are</h2>
+  <p>Aqona is run by <span class="ph">[OPERATOR NAME]</span>, <span class="ph">[BUSINESS ADDRESS]</span> ("we"). We decide how owner and staff account data is used. For customers in a queue, the shop decides what its queue is for, and we handle the data on the shop's behalf.</p>
 
   <h2>Customers in a queue</h2>
   <ul>
     <li>Customers never sign up and never give a phone number or email.</li>
     <li>A first name is optional, so staff can call it out.</li>
+    <li>We keep each ticket's number, status and times (taken, called, claim deadline) to run the queue and estimate the wait.</li>
     <li>If the customer allows alerts, we keep their browser's push address so we can notify that phone.</li>
     <li>Some shops only take numbers from phones at the shop. There, the page asks for the phone's location once, when the customer taps "Take a number". We compare it with the shop's location and never save it. Customers who prefer not to share it can use a code from the staff instead.</li>
-    <li>To keep out bots, Cloudflare Turnstile checks the browser when a customer takes a number.</li>
-    <li>All of this is deleted when the queue starts a new day (every night by default), or earlier if the shop removes the ticket.</li>
+    <li>To keep out bots, Cloudflare Turnstile checks the browser when a customer takes a number, and the phone's network address is used to limit how many numbers one phone can take in a minute.</li>
   </ul>
 
   <h2>Shop owners and staff</h2>
@@ -38,6 +47,24 @@
     <li>If you sign in with Google, the link between your Google account and Aqona (we never see your Google password).</li>
     <li>Your sessions (device and network address), to keep you logged in and to stop abuse.</li>
     <li>Your workspace and queue names, and each queue's settings, including the shop's location if you turn on "Only people at the shop".</li>
+    <li>The email addresses of staff you invite, so they can join your team.</li>
+  </ul>
+
+  <h2>Why we may use it</h2>
+  <ul>
+    <li><b>To give you the service you asked for:</b> running the queue for a customer who takes a number, and running the account for an owner or staff member (see our <a href="/terms">Terms</a>).</li>
+    <li><b>With your permission:</b> the optional first name, alerts on your phone and the location check. Your browser asks first, and you can say no.</li>
+    <li><b>To keep Aqona safe:</b> bot checks, limits and log-in protection, so no one can flood a shop's queue or break into an account.</li>
+  </ul>
+  <p>We do not sell data, show customers' data to other shops, or send marketing messages.</p>
+
+  <h2>How long we keep it</h2>
+  <ul>
+    <li><b>Customer tickets</b> (with the first name and push address) are deleted when the queue starts a new day. That is midnight by default; the shop can change the time, or start each day by hand. A shop can also remove a ticket sooner.</li>
+    <li><b>Log-in codes</b> stop working after 10 minutes.</li>
+    <li><b>Sessions</b> are kept until you log out or they expire.</li>
+    <li><b>Owner and staff accounts</b> are kept until they are deleted.</li>
+    <li><b>Technical logs</b> of requests are kept by Cloudflare for a few days, so we can fix problems.</li>
   </ul>
 
   <h2>Who processes this data</h2>
@@ -45,13 +72,40 @@
     <li><b>Cloudflare</b> hosts Aqona and stores its data.</li>
     <li><b>Google</b>, only if you choose "Continue with Google".</li>
     <li><b>Better Auth Infrastructure</b> may receive log-in events (such as time, device and network address) to protect accounts from abuse and to help us look after the service.</li>
+    <li>The <b>push service of the customer's browser</b> (for example Google for Chrome, Apple for Safari) delivers alerts. Each alert is encrypted, so the push service can't read it.</li>
   </ul>
-  <p>We do not sell data, show customers' data to other shops, or send marketing messages.</p>
+  <p>These providers run servers outside the Philippines, so your data may be stored or handled abroad. We only use them for the purposes above.</p>
+
+  <h2>How we protect it</h2>
+  <ul>
+    <li>Everything travels over an encrypted connection (HTTPS).</li>
+    <li>We store no passwords: you log in with Google or a one-time code.</li>
+    <li>Only signed-in members of a shop's team can see its queue and customers' names. The optional display screen at the counter shows ticket numbers only.</li>
+    <li>Each queue's tickets are kept apart from every other queue's.</li>
+  </ul>
+
+  <h2>Your rights</h2>
+  <p>Under the Data Privacy Act you have the right to:</p>
+  <ul>
+    <li>be told how your data is used (this notice);</li>
+    <li>see the data we have about you, and get a copy in a common format;</li>
+    <li>have wrong data corrected;</li>
+    <li>object to how we use it, or withdraw your permission;</li>
+    <li>have it blocked or deleted;</li>
+    <li>be paid damages if you are harmed by wrong or unlawful use of it;</li>
+    <li>complain to the <a href="https://privacy.gov.ph" rel="noopener">National Privacy Commission</a>.</li>
+  </ul>
+  <p>To use any of these, email <span class="ph">[PRIVACY EMAIL]</span>. Customers can also ask the shop's staff to remove their ticket straight away.</p>
 
   <h2>Deleting your data</h2>
   <p>Owners can delete a queue, or their whole account, from <a href="/app">their dashboard</a>. Deleting your account removes your workspace, every queue in it, and all their tickets straight away.</p>
 
-  <h2>Questions</h2>
-  <p>This notice follows the Philippine Data Privacy Act of 2012. For questions or requests about your data, contact the Aqona team.</p>
+  <h2>Changes to this notice</h2>
+  <p>When we change this notice, we update the date at the top. For a big change, we tell owners before it takes effect.</p>
+
+  <h2>Contact and Data Protection Officer</h2>
+  <p>Data Protection Officer: <span class="ph">[DPO NAME]</span><br>Email: <span class="ph">[PRIVACY EMAIL]</span><br>Address: <span class="ph">[BUSINESS ADDRESS]</span></p>
+
+  <nav class="foot" aria-label="Legal"><a href="/terms">Terms</a><a href="/">Home</a></nav>
 </main>
 </body></html>
