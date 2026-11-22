@@ -41,6 +41,10 @@ export interface Settings {
   /** The shop's location, set from a staff phone at the counter. Never shown to customers. */
   shopLat: number | null;
   shopLng: number | null;
+  /** Display screen (TV): shown at all, first names next to numbers (off = numbers only), the join QR. */
+  displayOn: boolean;
+  displayNames: boolean;
+  displayQr: boolean;
 }
 
 export interface Meta {
@@ -81,7 +85,15 @@ export interface DisplayView {
   calling: number[];   // notified or on the way, most recently notified first
   preparing: number[]; // waiting, next in line first
   waitMin: number | null;
+  /** The owner turned the screen off: show a plain "turned off" notice instead. */
+  off: boolean;
+  qr: boolean;
+  /** First names by ticket number, only when the owner switched names on (numbers only by default). */
+  names?: Record<number, string>;
 }
+
+/** A customer's first name for the TV: the first word, at most 12 letters. Never the full name. */
+export const firstName = (name: string): string => [...(name.trim().split(/\s+/)[0] ?? "")].slice(0, 12).join("");
 
 /** What a customer's phone is told about its ticket (WebSocket and polling use the same shape). */
 export interface CustomerView {
@@ -128,6 +140,7 @@ export function isPushEndpoint(endpoint: unknown): endpoint is string {
 export const DEFAULT_SETTINGS: Readonly<Settings> = Object.freeze({
   autoReset: true, resetTime: "00:00", timeZone: "Asia/Manila", queueName: "", claimMinutes: 5,
   nearbyOnly: false, shopLat: null, shopLng: null,
+  displayOn: true, displayNames: false, displayQr: true,
 });
 /** "Near the shop": within this many metres of the shop's saved location... */
 export const NEARBY_M = 300;
@@ -426,7 +439,7 @@ export class QueueCore {
 
   /** Validate and apply settings, then work out the next reset time. A refused change applies nothing. */
   setSettings(
-    input: { autoReset?: unknown; resetTime?: unknown; timeZone?: unknown; queueName?: unknown; claimMinutes?: unknown; nearbyOnly?: unknown; shopLat?: unknown; shopLng?: unknown },
+    input: { autoReset?: unknown; resetTime?: unknown; timeZone?: unknown; queueName?: unknown; claimMinutes?: unknown; nearbyOnly?: unknown; shopLat?: unknown; shopLng?: unknown; displayOn?: unknown; displayNames?: unknown; displayQr?: unknown },
     now: number,
   ): SettingsResult {
     const s: Settings = { ...this.meta.settings };
@@ -462,6 +475,11 @@ export class QueueCore {
     if (input.nearbyOnly !== undefined) {
       if (typeof input.nearbyOnly !== "boolean") return { ok: false, error: "nearbyOnly must be true or false" };
       s.nearbyOnly = input.nearbyOnly;
+    }
+    for (const k of ["displayOn", "displayNames", "displayQr"] as const) {
+      if (input[k] === undefined) continue;
+      if (typeof input[k] !== "boolean") return { ok: false, error: `${k} must be true or false` };
+      s[k] = input[k];
     }
     if (s.nearbyOnly && (s.shopLat == null || s.shopLng == null)) return { ok: false, error: "Set the shop's location first" };
     this.meta.settings = s;
@@ -504,7 +522,14 @@ export class QueueCore {
     const calledAt = (t: Ticket) => t.claimBy ?? t.calledAt ?? 0; // every Notify restarts claimBy, so a repeat call moves to the front
     const calling = all.filter((t) => t.status === "buzzing" || t.status === "coming").sort((a, b) => calledAt(b) - calledAt(a)).map((t) => t.num);
     const preparing = all.filter((t) => t.status === "waiting").sort((a, b) => a.num - b.num).map((t) => t.num);
-    return { type: "display", queueName: this.meta.settings.queueName, calling, preparing, waitMin: this.waitMinutes(preparing.length + 1) };
+    const set = this.meta.settings;
+    if (!set.displayOn) return { type: "display", queueName: set.queueName, calling: [], preparing: [], waitMin: null, off: true, qr: false };
+    const view: DisplayView = { type: "display", queueName: set.queueName, calling, preparing, waitMin: this.waitMinutes(preparing.length + 1), off: false, qr: set.displayQr };
+    if (set.displayNames) {
+      view.names = {};
+      for (const t of all) if (t.name && (t.status === "buzzing" || t.status === "coming" || t.status === "waiting")) view.names[t.num] = firstName(t.name);
+    }
+    return view;
   }
 
   publicTicket(t: Ticket): PublicTicket { return { id: t.id, num: t.num, name: t.name, status: t.status, createdAt: t.createdAt }; }

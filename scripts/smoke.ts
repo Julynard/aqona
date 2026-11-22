@@ -193,6 +193,14 @@ const afterJoin = await tv.next<Msg>((m) => (m as unknown as { type: string; pre
 check("a new ticket shows under Preparing", afterJoin.preparing.includes(zed.num));
 const dj = await (await site(Q + "/api/display")).text();
 check("display never shows names", !dj.includes("Zed Secret") && dj.includes('"type":"display"'));
+check("only the owner changes display settings (403)", (await site(Q + "/api/settings", cookieB, { method: "POST", body: JSON.stringify({ displayNames: true }) })).status === 403);
+check("owner switches first names on for the display", (await post("/api/settings", { displayNames: true })).ok);
+const djn = await (await fetch(B + Q + "/api/display")).text();
+check("display shows first names only, never the full name", djn.includes('"Zed"') && !djn.includes("Secret"), djn.slice(0, 200));
+check("owner turns the display off", (await post("/api/settings", { displayOn: false, displayNames: false })).ok);
+const djo = await (await fetch(B + Q + "/api/display")).json() as { off: boolean; calling: number[]; preparing: number[] };
+check("a turned-off display shows no numbers", djo.off === true && djo.calling.length === 0 && djo.preparing.length === 0);
+check("owner turns the display back on", (await post("/api/settings", { displayOn: true })).ok);
 await post("/api/buzz/" + zed.id);
 const afterBuzz = await tv.next<Msg>((m) => !!(m as unknown as { calling?: number[] }).calling?.includes(zed.num)) as unknown as { calling: number[] };
 check("Notify moves the number to Now calling (live)", afterBuzz.calling[0] === zed.num);
