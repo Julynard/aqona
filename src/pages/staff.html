@@ -121,6 +121,26 @@
   .act:disabled{opacity:.7;cursor:progress}
   .act+.act{margin-left:8px}
   td.empty{text-align:center!important;color:var(--mute);padding:40px 20px}
+  /* tablets (portrait) and narrow windows: the Phone column folds into a dot next to the name, so Notify/Done always fit */
+  .live{display:none;width:8px;height:8px;border-radius:50%;margin-right:6px;vertical-align:1px}
+  @media (max-width:1100px){table{min-width:0}.colphone{display:none}.live{display:inline-block}.act{padding:0 12px}}
+  /* kiosk mode: a tablet at the counter shows only the list (no top bar, no sidebar), with bigger buttons */
+  .kioskbtn{min-height:40px;font-size:14px}
+  .kioskbar{display:none}
+  body.kiosk .topbar,body.kiosk nav,body.kiosk .titlerow,body.kiosk main > section:not([data-tab=queue]){display:none!important}
+  body.kiosk .app{min-height:100vh}
+  body.kiosk main{padding:16px 20px;gap:14px}
+  body.kiosk .kioskbar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px}
+  .kioskbar .kname{font-family:Anton,Impact,sans-serif;font-size:40px;line-height:1}
+  .kioskbar .kwait{font-size:16px;color:var(--soft)}.kioskbar .kwait b{color:var(--ink);font-size:22px}
+  .kioskbar .kclock{font-family:Anton,Impact,sans-serif;font-size:28px}
+  body.kiosk .card{margin-top:0!important}
+  body.kiosk table{font-size:17px;min-width:0}
+  body.kiosk td{padding:14px 8px}
+  body.kiosk td.num{font-size:42px}
+  body.kiosk .colphone{display:none}body.kiosk .live{display:inline-block}
+  body.kiosk .act{min-height:56px;font-size:17px;padding:0 20px}
+  body.kiosk .act svg{width:20px;height:20px}
 
   /* QR */
   .qrcard{padding:28px;display:flex;flex-wrap:wrap;gap:32px;align-items:center}
@@ -299,12 +319,17 @@
     <section data-tab="queue">
       <div class="titlerow">
         <div><h1>Counter</h1><div class="sub" id="queueSub"></div><div class="sub hide" id="joinCodeLine">Today's code for customers without location: <b id="joinCodeVal"></b></div></div>
-        <span class="conn off" id="conn"><span class="dot"></span><span id="connText">Connecting…</span></span>
+        <div class="row"><span class="conn off" id="conn"><span class="dot"></span><span id="connText">Connecting…</span></span>
+          <button type="button" class="btn kioskbtn" onclick="go('kiosk')" title="Only the list, full screen, for a tablet at the counter">Kiosk mode</button></div>
+      </div>
+      <div class="kioskbar" aria-label="Kiosk mode">
+        <div><div class="kname" id="kName">Counter</div><div class="kwait"><b id="kOpen">0</b> waiting or called</div></div>
+        <div class="row"><span class="kclock" id="kClock"></span><button type="button" class="btn" onclick="exitKiosk()">Exit kiosk</button></div>
       </div>
       <div class="card" style="overflow:hidden;margin-top:20px">
         <div class="tablewrap">
           <table>
-            <thead><tr><th>No.</th><th>Customer</th><th>Phone</th><th>Status</th><th>Actions</th></tr></thead>
+            <thead><tr><th>No.</th><th>Customer</th><th class="colphone">Phone</th><th>Status</th><th>Actions</th></tr></thead>
             <tbody id="list"><tr><td colspan="5" class="empty">Waiting for customers to scan…</td></tr></tbody>
           </table>
         </div>
@@ -590,6 +615,7 @@ const groups = () => [
 ];
 // PLAN_KNOWN: /api/app/me has answered. Until then a locked tab can't be told apart from a paid one.
 let state = null, settingsShown = false, tab = 'queue', PLAN = 'free', PLAN_KNOWN = false, ME_HERE = null, PENDING = '';
+let KIOSK = false, kioskLock = null, kioskTimer = null; // kiosk mode (#kiosk)
 
 // ---------- upgrade modal (Pro by default; Max for the limits only Max lifts) ----------
 const TICK = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#166534" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>';
@@ -949,6 +975,8 @@ function renderNav(){
 function go(key){
   // Free shops: Pro items and the plan chip open the upgrade modal over the current page.
   // Before the plan is known, wait (the /api/app/me answer calls go again).
+  if (key === 'kiosk') { if (!KIOSK) enterKiosk(); document.querySelectorAll('main > section').forEach(s => s.classList.toggle('hide', s.dataset.tab !== 'queue')); tab = 'queue'; if (location.hash !== '#kiosk') history.replaceState(null, '', '#kiosk'); return; }
+  if (KIOSK) { KIOSK = false; document.body.classList.remove('kiosk'); clearInterval(kioskTimer); try { if (kioskLock) kioskLock.release(); } catch(e) {} kioskLock = null; }
   // "#max" (from Home when every counter is used): the Max version of the upgrade pop-up.
   if (key === 'max') { if (!PLAN_KNOWN) PENDING = 'max'; else openUpgrade('max'); key = tab; }
   if (LOCKED[key] || key === 'plan') {
@@ -984,7 +1012,7 @@ fetch('/api/app/me', {cache:'no-store'}).then(r => r.ok ? r.json() : null).then(
   TEAM_WS = here ? here.id : '';
   renderCounters();
   applyPlan(PLAN, me.superadmin, here && (here.role === 'owner' || me.superadmin) ? here.id : '');
-  go(PENDING || tab); PENDING = '';
+  go(KIOSK ? 'kiosk' : (PENDING || tab)); PENDING = '';
   const links = me.workspaces.map(w => {
     // Staff land on the counter the owner picked for them; this shop's row shows the counter that's open now.
     const q = w.queues.find(x => BASE === '/q/' + x.slug) || w.queues.find(x => x.id === w.home) || w.queues[0], here = q && BASE === '/q/' + q.slug;
@@ -1086,6 +1114,33 @@ async function signOut(){
 const time12 = hhmm => { const [h, m] = hhmm.split(':').map(Number); return ((h % 12) || 12) + ':' + String(m).padStart(2, '0') + (h < 12 ? ' AM' : ' PM'); };
 const clock = ms => new Date(ms).toLocaleTimeString([], { hour:'numeric', minute:'2-digit' });
 
+// Active tickets always on top: called (Notified / On the way) first, then waiting in line order
+// (next in line first), then no-shows, then done at the bottom (latest first).
+const RANK = { buzzing: 0, coming: 0, waiting: 1, noshow: 2, done: 3 };
+function sortForCounter(rows){
+  return [...rows].sort((a, b) => (RANK[a.status] ?? 1) - (RANK[b.status] ?? 1) || ((RANK[a.status] ?? 1) <= 1 ? a.num - b.num : b.num - a.num));
+}
+
+// ---------- kiosk mode (#kiosk): only the list, full screen, screen kept on ----------
+function enterKiosk(){
+  KIOSK = true;
+  document.body.classList.add('kiosk');
+  try { if (document.documentElement.requestFullscreen && !document.fullscreenElement) document.documentElement.requestFullscreen().catch(() => {}); } catch(e) {}
+  (async () => { try { if ('wakeLock' in navigator) kioskLock = await navigator.wakeLock.request('screen'); } catch(e) {} })();
+  const tick = () => { $('kClock').textContent = new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }); };
+  tick(); clearInterval(kioskTimer); kioskTimer = setInterval(tick, 15000);
+}
+function exitKiosk(){
+  KIOSK = false;
+  document.body.classList.remove('kiosk');
+  clearInterval(kioskTimer);
+  try { if (kioskLock) kioskLock.release(); } catch(e) {} kioskLock = null;
+  try { if (document.fullscreenElement) document.exitFullscreen(); } catch(e) {}
+  go('queue');
+}
+// The screen lock is dropped when the tab is hidden; take it again on return.
+document.addEventListener('visibilitychange', async () => { if (KIOSK && document.visibilityState === 'visible') { try { kioskLock = await navigator.wakeLock.request('screen'); } catch(e) {} } });
+
 function render(d){
   state = d;
   const rows = d.tickets || [];
@@ -1100,14 +1155,16 @@ function render(d){
   $('joinCodeVal').textContent = d.joinCode || '';
   renderNav();
 
+  $('kOpen').textContent = open;
+  $('kName').textContent = counter.join(' · ') || shop || 'Counter';
   const el = $('list');
   if (!rows.length) el.innerHTML = '<tr><td colspan="5" class="empty">Waiting for customers to scan…</td></tr>';
-  else el.innerHTML = rows.map(t => {
+  else el.innerHTML = sortForCounter(rows).map(t => {
     const p = PILLS[t.status] || PILLS.waiting, isOpen = t.status !== 'done', q = "'" + t.id + "'";
     return '<tr class="' + (isOpen ? '' : 'closed') + '">' +
       '<td class="num">' + pad(t.num) + '</td>' +
-      '<td><div style="font-weight:700">' + (t.name ? esc(t.name) : 'No name') + '</div><div class="small">Joined ' + clock(t.createdAt) + '</div></td>' +
-      '<td><div class="phone"><span class="dot" style="background:' + (t.online ? '#16A34A' : '#CBD0D6') + '"></span>' + (t.online ? 'Page open' : 'Page closed') + '</div>' +
+      '<td><div style="font-weight:700"><span class="live" title="' + (t.online ? 'Page open' : 'Page closed') + '" style="background:' + (t.online ? '#16A34A' : '#CBD0D6') + '"></span>' + (t.name ? esc(t.name) : 'No name') + '</div><div class="small">Joined ' + clock(t.createdAt) + '</div></td>' +
+      '<td class="colphone"><div class="phone"><span class="dot" style="background:' + (t.online ? '#16A34A' : '#CBD0D6') + '"></span>' + (t.online ? 'Page open' : 'Page closed') + '</div>' +
         '<div class="small">' + (t.push ? 'Lock-screen alerts on' : 'No lock-screen alerts') + '</div></td>' +
       '<td><span class="pill" style="background:' + p.bg + ';color:' + p.fg + '">' + p.label + '</span></td>' +
       '<td style="white-space:nowrap">' +
