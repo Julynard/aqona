@@ -36,6 +36,12 @@
   }
   /* Small screens only: show the whole sheet smaller. Never when printing (the page is narrower than 794px). */
   @media screen and (max-width:793px){.sheet{zoom:.45;margin:12px auto}}
+  /* Free Wi-Fi (Settings): a small second QR under the steps; the big QR shrinks to make room */
+  .sheet.haswifi{gap:18px}.sheet.haswifi .qrframe{width:330px;height:330px}.sheet.haswifi #qr canvas,.sheet.haswifi #qr img{width:280px!important;height:280px!important}
+  .wifi{display:flex;align-items:center;gap:22px;width:100%;padding:16px 20px;border:2px dashed #9AA6B2;border-radius:16px;text-align:left}
+  .wifi #wqr canvas,.wifi #wqr img{width:118px!important;height:118px!important;display:block}
+  .wifi b{font-size:20px}.wifi .w{font-size:15px;color:var(--soft);margin-top:4px;line-height:1.4}.wifi .kv{margin-top:8px;font-size:15px}.wifi .kv span{color:var(--soft)}
+  @media print{.sheet.haswifi .qrframe{width:min(330px,31vh);height:min(330px,31vh)}}
   .badge img{width:100%;height:100%;object-fit:contain;border-radius:14px;background:#fff}
 </style>__BRAND_CSS__</head><body>
 <button class="print" onclick="print()">Print</button>
@@ -56,12 +62,27 @@
     <div class="step"><i class="sg">3</i><b>Allow alerts</b><span>We buzz you, even locked</span></div>
   </div>
 
+  <div class="wifi" id="wifiBox" hidden>
+    <div id="wqr" role="img" aria-label="Wi-Fi QR code"></div>
+    <div><b>Free Wi-Fi</b><div class="w">No mobile data? Scan this small code first to get online, then scan the big one.</div>
+      <div class="kv"><span>Network</span> <b id="wSsid" style="font-size:15px"></b></div><div class="kv" id="wPassRow"><span>Password</span> <b id="wPass" style="font-size:15px"></b></div></div>
+  </div>
+
   <div class="foot">
     <div style="font-size:16px;color:var(--soft)">No app · No sign-up · No phone number</div>
     <div class="sg" style="font-size:22px;letter-spacing:-.02em"><span class="aqo" style="color:var(--accent)">aqo</span>na <span style="font-family:Inter,sans-serif;font-weight:400;font-size:16px;color:var(--mute)">· Ako na!</span></div>
   </div>
 </div>
 <script>
+// Free Wi-Fi (only when the owner turned it on and the password never changes).
+const WIFI = __WIFI__;
+if (WIFI) {
+  document.querySelector('.sheet').classList.add('haswifi');
+  document.getElementById('wifiBox').hidden = false;
+  document.getElementById('wSsid').textContent = WIFI.ssid;
+  if (WIFI.pass) document.getElementById('wPass').textContent = WIFI.pass; else document.getElementById('wPassRow').textContent = 'Open network, no password';
+  new QRCode(document.getElementById('wqr'), { text: WIFI.qr, width: 236, height: 236, colorDark: '#0F1115', colorLight: '#FFFFFF' });
+}
 new QRCode(document.getElementById('qr'), { text: '__JOIN__', width: 680, height: 680, colorDark: '#0F1115', colorLight: '#FFFFFF' });
 // Badge: initials of the shop name (the part before " · ").
 const shop = document.getElementById('shop').textContent.split(' · ')[0];

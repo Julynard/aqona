@@ -383,6 +383,23 @@
           <div class="muted">Shown on the customer ticket and the poster. Put " · " before a counter name to show it on the right. The join address stays the same, so printed QR codes keep working.</div>
         </div>
         <div class="sec" style="gap:12px">
+          <h2>Free Wi-Fi</h2>
+          <label class="check"><input type="checkbox" id="wifiOn" onchange="wifiForm()">Show free Wi-Fi to customers</label>
+          <div class="muted">Adds a Wi-Fi QR code so customers without mobile data can get online and join the queue. Off: your poster stays as it is.</div>
+          <div id="wifiFields" class="hide" style="display:flex;flex-direction:column;gap:10px">
+            <div class="note" style="padding:10px 14px;background:var(--hi);border:2px solid var(--ink);border-radius:6px;font-size:14px;font-weight:600">Use a guest network, never your main one. Anyone who scans the code can see the password.</div>
+            <label for="wifiSsid" class="flabel">Wi-Fi name</label>
+            <input id="wifiSsid" class="field" maxlength="32" autocomplete="off" style="max-width:420px" oninput="wifiForm()">
+            <label for="wifiPass" class="flabel">Password</label>
+            <div class="row" style="flex-wrap:nowrap;max-width:420px"><input id="wifiPass" class="field" type="password" maxlength="63" autocomplete="off" style="flex:1" oninput="wifiForm()">
+              <button type="button" class="btn" style="min-height:44px" id="wifiShow" onclick="const p=$('wifiPass');p.type=p.type==='password'?'text':'password';this.textContent=p.type==='password'?'Show':'Hide'">Show</button></div>
+            <label class="check"><input type="checkbox" id="wifiOpen" onchange="wifiForm()">No password (open network)</label>
+            <label class="check"><input type="checkbox" id="wifiStable" onchange="wifiForm()">The password stays the same</label>
+            <div class="muted">Untick this if your Wi-Fi password changes often. A printed code would stop working, so it only shows on the display screen, where you can update it any time.</div>
+            <div class="muted" id="wifiWhere" style="font-size:14px"></div>
+          </div>
+        </div>
+        <div class="sec" style="gap:12px">
           <h2>Daily reset</h2>
           <label class="check"><input type="checkbox" id="autoReset">Start a new day automatically at <input type="time" id="resetTime" class="field" required></label>
           <label for="timeZone" class="flabel">Time zone</label>
@@ -1119,7 +1136,17 @@ async function saveDisplay(){
     if (state) state.settings = d.settings;
   } catch(e) { msg.className = 'msg bad'; msg.textContent = e.message; showDisplaySettings(state && state.settings); }
 }
+// Free Wi-Fi fields: shown when it's on; the line under them says where the code appears.
+function wifiForm(){
+  const on = $('wifiOn').checked, open = $('wifiOpen').checked, stable = $('wifiStable').checked;
+  $('wifiFields').classList.toggle('hide', !on);
+  $('wifiPass').disabled = open;
+  $('wifiWhere').innerHTML = '<b>Printed poster:</b> ' + (stable ? 'shown' : 'not shown (the password changes)') + ' · <b>Display screen:</b> shown · <a href="' + BASE + '/qr" target="_blank" rel="noopener">See the poster</a>';
+}
 function showSettings(s){
+  $('wifiOn').checked = !!s.wifiOn; $('wifiSsid').value = s.wifiSsid || ''; $('wifiPass').value = s.wifiPass || '';
+  $('wifiOpen').checked = !!s.wifiOpen; $('wifiStable').checked = s.wifiStable !== false;
+  wifiForm();
   $('qname').value = s.queueName || '';
   $('autoReset').checked = s.autoReset; $('resetTime').value = s.resetTime; $('timeZone').value = s.timeZone;
   $('claimMinutes').value = s.claimMinutes;
@@ -1157,6 +1184,7 @@ async function saveSettings(e){
     queueName: $('qname').value, autoReset: $('autoReset').checked, resetTime: $('resetTime').value,
     timeZone: $('timeZone').value.trim() || 'Asia/Manila', claimMinutes: Number($('claimMinutes').value),
     nearbyOnly: $('nearbyOnly').checked,
+    wifiOn: $('wifiOn').checked, wifiSsid: $('wifiSsid').value, wifiPass: $('wifiPass').value, wifiOpen: $('wifiOpen').checked, wifiStable: $('wifiStable').checked,
   };
   $('settingsMsg').textContent = 'Saving…';
   try {
