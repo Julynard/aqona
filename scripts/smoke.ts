@@ -100,7 +100,7 @@ const ld = homePage.match(/<script type="application\/ld\+json">([\s\S]*?)<\/scr
 check("home page: structured data parses", (() => { try { JSON.parse(ld); return true; } catch { return false; } })());
 check("sitemap lists the privacy notice", (await (await site("/sitemap.xml")).text()).includes(B + "/privacy"));
 for (const p of ["/login", "/q/does-not-exist-zz"]) check(`${p} is noindex`, (await site(p)).headers.get("X-Robots-Tag") === "noindex");
-for (const p of ["/", "/privacy"]) check(`${p} may be indexed`, (await site(p)).headers.get("X-Robots-Tag") === null);
+for (const p of ["/", "/about", "/privacy"]) check(`${p} may be indexed`, (await site(p)).headers.get("X-Robots-Tag") === null);
 check("unknown queue -> 404", (await site("/q/does-not-exist-zz")).status === 404);
 check("dashboard needs log-in", (await site("/app")).headers.get("location") === "/login?next=/app");
 check("old staff page -> log-in", (await site("/staff")).headers.get("location") === "/login");

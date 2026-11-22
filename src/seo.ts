@@ -5,7 +5,7 @@ import { FREE_LIMITS, MAX_LIMITS, PRICES, PRO_LIMITS } from "./plans.ts";
 import type { Limits } from "./plans.ts";
 
 /** The only paths search engines may index. Everything else (app, login, queues, tickets, invites, API) gets noindex. */
-const INDEXABLE: ReadonlySet<string> = new Set(["/", "/privacy", "/llms.txt", "/og.png", "/icon.svg", "/robots.txt", "/sitemap.xml"]);
+const INDEXABLE: ReadonlySet<string> = new Set(["/", "/about", "/privacy", "/llms.txt", "/og.png", "/icon.svg", "/robots.txt", "/sitemap.xml"]);
 
 export const isIndexable = (path: string): boolean => INDEXABLE.has(path);
 
@@ -18,7 +18,7 @@ export const robotsTxt = (origin: string): string =>
 
 export const sitemapXml = (origin: string): string =>
   `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n` +
-  ["/", "/privacy"].map((p) => `  <url><loc>${origin}${p}</loc></url>\n`).join("") +
+  ["/", "/about", "/privacy"].map((p) => `  <url><loc>${origin}${p}</loc></url>\n`).join("") +
   `</urlset>\n`;
 
 /** The same response with `X-Robots-Tag: noindex` when `path` isn't public (WebSocket upgrades untouched). */
@@ -41,7 +41,7 @@ export const FAQ: readonly { q: string; a: string }[] = [
   { q: "Do alerts work on iPhone?", a: "Yes, while the page is open. For alerts on a locked iPhone, the customer adds the ticket to their Home Screen first; the page shows how." },
   { q: "What if our internet goes down?", a: "Staff need a connection to notify. Customers can still see their number, so calling it out works as a backup." },
   { q: "Is it really free?", a: "Yes. The Free plan has no time limit and needs no card. Pro (₱299 a month) and Max (₱999 a month) add counters, staff, branding and reports." },
-  { q: "What do you store?", a: "Your name and email, and your queue names. For customers, only the optional first name, cleared every night." },
+  { q: "What do you store?", a: "Your name and email, and your queue names. For customers, the optional first name and, if they allow alerts, their phone's push address. Both are deleted every night." },
 ];
 
 const peso = (n: number): string => "₱" + n.toLocaleString("en-US");
@@ -106,7 +106,7 @@ Milk tea and coffee shops, food stalls and food parks, restaurants, bakeries, cl
 - Max, ${peso(PRICES.max.month)} a month or ${peso(PRICES.max.year)} a year: ${PLAN_LINES.max}. Paid plans are coming soon.
 
 ## Privacy
-Customers never sign up and never give a phone number; Aqona sends no SMS. The only customer data is an optional first name, cleared every night. Shop owners and staff sign in with an account; there are no passwords.
+Customers never sign up and never give a phone number; Aqona sends no SMS. Customer data is an optional first name and, if alerts are allowed, the phone's push address; both are deleted when the queue starts a new day (every night by default). Shop owners and staff sign in with an account; there are no passwords.
 
 ## Limits
 - Customers need their own phone with mobile data or Wi-Fi. Shops can still call the number out loud for anyone without one.
@@ -115,6 +115,7 @@ Customers never sign up and never give a phone number; Aqona sends no SMS. The o
 
 ## Links
 - [Home](${origin}/): what Aqona does, plans and FAQ
+- [About](${origin}/about): why Aqona exists, the name, and what we promise
 - [Sign up or sign in](${origin}/login): free, takes about a minute
 - [Privacy notice](${origin}/privacy)
 `;

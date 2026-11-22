@@ -15,15 +15,15 @@ test("robots.txt allows crawling, blocks only the API, and points to the sitemap
   assert.doesNotMatch(r, /Disallow: \/(q|t|app|login|invite)/);
 });
 
-test("the sitemap lists only the home page and the privacy notice, as absolute URLs", () => {
+test("the sitemap lists only the home, about and privacy pages, as absolute URLs", () => {
   const s = sitemapXml(O);
   assert.ok(s.startsWith("<?xml"));
-  assert.deepEqual([...s.matchAll(/<loc>([^<]*)<\/loc>/g)].map((m) => m[1]), ["https://x.test/", "https://x.test/privacy"]);
+  assert.deepEqual([...s.matchAll(/<loc>([^<]*)<\/loc>/g)].map((m) => m[1]), ["https://x.test/", "https://x.test/about", "https://x.test/privacy"]);
   assert.doesNotMatch(s, /https:\/\/[^<]*\/\//);
 });
 
 test("only the public site is indexable", () => {
-  for (const p of ["/", "/privacy", "/llms.txt", "/og.png", "/icon.svg", "/robots.txt", "/sitemap.xml"]) assert.equal(isIndexable(p), true, p);
+  for (const p of ["/", "/privacy", "/about", "/llms.txt", "/og.png", "/icon.svg", "/robots.txt", "/sitemap.xml"]) assert.equal(isIndexable(p), true, p);
   for (const p of ["/app", "/login", "/start", "/invite/abc", "/q/anas", "/q/anas/qr", "/q/anas/display", "/q/anas/staff",
     "/t/abcdef123456", "/manifest/x.json", "/api/auth/session", "/nope", "/privacy/"]) assert.equal(isIndexable(p), false, p);
 });
@@ -79,7 +79,7 @@ test("llms.txt gives AI tools the facts and the links", () => {
   const t = llmsTxt(O);
   assert.ok(t.startsWith("# Aqona\n"));
   assert.ok(t.includes("> " + BRAND_LINE));
-  for (const s of ["₱299", "₱999", "coming soon", O + "/", O + "/privacy", O + "/login"]) assert.ok(t.includes(s), s);
+  for (const s of ["₱299", "₱999", "coming soon", O + "/", O + "/about", O + "/privacy", O + "/login"]) assert.ok(t.includes(s), s);
 });
 
 test("the home page head has a canonical URL, a link preview card and the structured data", () => {
@@ -97,4 +97,13 @@ test("the home page head has a canonical URL, a link preview card and the struct
   assert.match(title, /Ako na!/);
   assert.ok(title.length <= 60, title);
   assert.equal(HOME.match(/<meta name="description" content="([^"]*)">/)![1], BRAND_LINE);
+});
+
+test("what customer data is kept is stated the way the privacy notice states it", () => {
+  // privacy.html: an optional first name and, if alerts are allowed, the browser's push address; deleted at the new day.
+  const stored = FAQ.find((f) => f.q === "What do you store?")!.a;
+  for (const text of [stored, llmsTxt(O)]) {
+    assert.match(text, /push address/);
+    assert.doesNotMatch(text, /only (the|customer data is an) optional first name/i);
+  }
 });
