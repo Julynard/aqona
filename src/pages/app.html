@@ -355,7 +355,8 @@ function renderShell(){
     '<div class="group"><div class="gtitle">Your counter</div>' +
       link('home', 'Home', '#home') + link('counter', 'Counter', staffUrl + '#queue', '<span class="count" id="navCount">0</span>') +
       link('qr', 'QR &amp; poster', staffUrl + '#qr') + link('display', 'Display screen', staffUrl + '#display') + '</div>' +
-    (owner ? '<div class="group"><div class="gtitle">Manage</div>' + link('team', 'Team', staffUrl + '#team') + link('settings', 'Settings', staffUrl + '#settings') + '</div>' : '') +
+    (owner ? '<div class="group"><div class="gtitle">Manage</div>' + link('team', 'Team', staffUrl + '#team') + link('settings', 'Settings', staffUrl + '#settings') +
+      (lock ? '' : link('plan', 'Your plan', staffUrl + '#plan')) + '</div>' : '') +
     '<div class="group"><div class="gtitle">Pro</div>' + link('branding', 'Branding', staffUrl + '#branding', lock) +
       link('reports', 'Reports', staffUrl + '#reports', lock) + link('log', 'Activity log', staffUrl + '#log', lock) + '</div>';
   $('planChip').href = q ? staffUrl + '#plan' : '/#pricing';
