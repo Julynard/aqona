@@ -55,12 +55,6 @@
   .shopsw summary{list-style:none;cursor:pointer;min-height:52px;padding:0 12px;border:2px solid var(--ink);border-radius:6px;background:var(--paper);display:flex;align-items:center;justify-content:space-between;gap:10px}
   .shopsw summary::-webkit-details-marker{display:none}
   .shopsw summary b{display:block;font-size:14px;line-height:1.2}.shopsw summary span{font-size:12px}
-  /* counter switcher (sidebar bottom, above the shop switcher) */
-  .ctrsw summary{background:#fff;min-height:48px}
-  .ctrsw summary .cnm{display:flex;align-items:center;gap:8px;min-width:0}
-  .ctrsw summary .cnm b{display:inline;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  .ctrsw .menu .add{color:var(--accent);font-weight:800;justify-content:flex-start}
-  .ctrsw .menu .add span{color:var(--mute);font-weight:600}
   .shopsw .menu{position:absolute;left:0;bottom:calc(100% + 8px);width:320px;background:#fff;border:2px solid var(--ink);border-radius:8px;box-shadow:0 14px 30px rgba(10,42,74,.14);padding:6px;display:flex;flex-direction:column;z-index:15}
     .phoneonly{display:flex!important}
   .menu .who{padding:10px 12px 12px;font-size:13px;color:var(--soft);border-bottom:1px solid var(--line);margin-bottom:4px}
@@ -81,6 +75,19 @@
   .item .lbl{flex:1}
   .item[aria-current=page]{background:var(--paper);font-weight:800}
   .item[aria-current=page] .bar{background:var(--ink)}
+  /* counters (under the Counter item): + to add one, and every counter in this shop */
+  .itemrow{display:flex;align-items:center;gap:2px}
+  .itemrow .item{flex:1;min-width:0}
+  .addctr{position:relative;flex:none;width:40px;height:40px;padding:0;border:0;border-radius:8px;background:transparent;color:var(--accent);display:flex;align-items:center;justify-content:center;cursor:pointer}
+  .addctr:hover{background:var(--ground)}
+  .addctr svg{width:20px;height:20px}
+  .addctr::after{content:attr(data-tip);position:absolute;left:50%;bottom:calc(100% + 6px);transform:translateX(-50%);padding:6px 10px;border-radius:6px;background:var(--ink);color:#fff;font-size:12px;font-weight:700;white-space:nowrap;pointer-events:none;opacity:0;transition:opacity .12s;z-index:30}
+  .addctr:hover::after,.addctr:focus-visible::after{opacity:1}
+  .subctrs{display:flex;flex-direction:column;gap:2px;margin:2px 0 4px 16px;border-left:2px solid var(--line)}
+  .subctr{min-height:40px;margin-left:-2px;padding:0 10px 0 12px;border-left:2px solid transparent;border-radius:0 8px 8px 0;font-size:14px;font-weight:600;color:var(--soft);text-decoration:none;display:flex;align-items:center;justify-content:space-between;gap:8px}
+  .subctr .lbl{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .subctr:hover{background:var(--ground);color:var(--ink)}
+  .subctr[aria-current]{border-left-color:var(--ink);color:var(--ink);font-weight:800}
   .count{font-size:12px;font-weight:800;padding:2px 8px;border-radius:999px;background:var(--hi);color:var(--ink)}
   .navfoot{margin-top:auto;display:flex;flex-direction:column;gap:10px;padding:0 4px}
   .avatar{width:30px;height:30px;border-radius:50%;background:var(--ink);color:#fff;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:800;flex:none}
@@ -266,7 +273,7 @@
     nav{max-width:none;min-width:0;width:100%;flex-basis:100%;border-right:0;border-bottom:1px solid var(--line);padding:14px;gap:10px}
           .groups{flex-direction:row;gap:4px;overflow-x:auto;padding-bottom:4px}
     .group{flex-direction:row;gap:4px}
-    .gtitle,.navfoot{display:none}
+    .gtitle,.navfoot,.subctrs{display:none}
     .item{white-space:nowrap}
     .topbar{gap:10px;padding:0 14px}
     .acct .nm,.planchip{display:none}
@@ -304,11 +311,6 @@
     <div class="groups" id="groups"></div>
     <div class="navfoot">
       <div class="usage" id="usage"></div>
-      <details class="shopsw ctrsw hide" id="ctrsw">
-        <summary aria-label="Switch counter"><span class="cnm"><b id="ctrName">Counter 1</b><span class="count" id="ctrCount">0</span></span>
-          <svg class="caret" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></summary>
-        <div class="menu" id="ctrMenu"></div>
-      </details>
       <details class="shopsw" id="shopsw">
         <summary aria-label="Switch shop"><span><b id="qShop">Your shop</b><span id="qCounter"></span></span>
           <svg class="caret" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></summary>
@@ -793,33 +795,41 @@ async function loadLog(){
     : '<tr><td colspan="5" class="muted" style="padding:20px 16px">Nothing happened on this day yet.</td></tr>';
 }
 
-// ---------- counter switcher (sidebar bottom): every counter in this shop, and adding one ----------
+// ---------- counters in the sidebar (under "Counter"): every counter in this shop, and + to add one ----------
 const cname = q => q.name.split(' · ')[1] || q.name;
-function renderCounters(){
-  if (!ME_HERE) return;
-  const qs = ME_HERE.queues, here = qs.find(q => BASE === '/q/' + q.slug);
-  // Staff with one counter have nothing to switch to; owners always get it (to add a counter).
-  $('ctrsw').classList.toggle('hide', !CAN_MANAGE && qs.length < 2);
-  if (here) $('ctrName').textContent = cname(here);
-  const keep = ['queue', 'qr', 'display', 'settings'].includes(tab) ? tab : 'queue';
-  const cap = ME_HERE.limits ? ME_HERE.limits.queues : 1;
-  $('ctrMenu').innerHTML = '<div class="mtitle">Counters</div>' + qs.map(q =>
-    '<a href="/q/' + esc(q.slug) + '/staff#' + keep + '"' + (q === here ? ' aria-current="true"' : '') + '><span>' + esc(cname(q)) + '</span><span class="count" id="cw-' + esc(q.id) + '">…</span></a>').join('') +
-    (CAN_MANAGE ? '<button type="button" class="add" onclick="addCounterHere()">+ Add a counter&nbsp;<span>(' + qs.length + ' of ' + cap + ')</span></button>' : '');
-}
-// Waiting counts are fetched when the menu opens (one small request per counter).
-$('ctrsw').addEventListener('toggle', () => {
-  if (!$('ctrsw').open || !ME_HERE) return;
+const openCount = tickets => tickets.filter(t => t.status !== 'done' && t.status !== 'noshow').length;
+let CTR_WAIT = {}, ctrWaitAt = 0;
+// Other counters' waiting counts: one small request each, on load and when the page is shown again (at most once a minute).
+// This counter uses the live count. Never fetch from renderNav: it runs on every queue change.
+function loadCounterCounts(){
+  if (!ME_HERE || ME_HERE.queues.length < 2 || Date.now() - ctrWaitAt < 60000) return;
+  ctrWaitAt = Date.now();
   ME_HERE.queues.forEach(async q => {
+    if (BASE === '/q/' + q.slug) return;
     try {
       const d = await (await fetch('/q/' + q.slug + '/api/state', { cache: 'no-store' })).json();
-      const el = $('cw-' + q.id);
-      if (el) el.textContent = (d.tickets || []).filter(t => t.status !== 'done' && t.status !== 'noshow').length + ' waiting';
+      CTR_WAIT[q.id] = openCount(d.tickets || []);
+      renderNav();
     } catch(e) {}
   });
-});
+}
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') loadCounterCounts(); });
+const PLUS = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>';
+// The Counter item plus (owners) the + button beside it, and (2+ counters) the list of counters under it.
+function counterRow(btn, open){
+  if (!ME_HERE) return btn;
+  const qs = ME_HERE.queues, cap = ME_HERE.limits ? ME_HERE.limits.queues : 1;
+  const keep = ['queue', 'qr', 'display', 'settings'].includes(tab) ? tab : 'queue';
+  const tip = 'Add a counter (' + qs.length + ' of ' + cap + ')';
+  const add = CAN_MANAGE ? '<button type="button" class="addctr" onclick="addCounterHere()" aria-label="' + tip + '" data-tip="' + tip + '">' + PLUS + '</button>' : '';
+  const list = qs.length < 2 ? '' : '<div class="subctrs">' + qs.map(q => {
+    const here = BASE === '/q/' + q.slug, n = here ? open : CTR_WAIT[q.id];
+    return '<a class="subctr" href="' + (here ? '#queue' : '/q/' + esc(q.slug) + '/staff#' + keep) + '"' + (here ? ' aria-current="true"' : '') + '>' +
+      '<span class="lbl">' + esc(cname(q)) + '</span><span class="count" aria-label="' + (n == null ? 'loading' : n + ' waiting') + '">' + (n == null ? '…' : n) + '</span></a>';
+  }).join('') + '</div>';
+  return add ? '<div class="itemrow">' + btn + add + '</div>' + list : btn + list;
+}
 async function addCounterHere(){
-  $('ctrsw').open = false;
   const qs = ME_HERE.queues, cap = ME_HERE.limits ? ME_HERE.limits.queues : 1;
   if (qs.length >= cap) { if (PLAN === 'max') alert('Max has up to ' + cap + ' counters. Message Aqona if you need more.'); else openUpgrade(PLAN === 'free' ? 'morecounters' : 'counters'); return; }
   const name = (prompt('Name of the new counter (for example: Drive-thru, Counter 2):') || '').trim();
@@ -969,13 +979,18 @@ function applyPlan(plan, superadmin, workspaceId){
 
 // ---------- sidebar + tabs (tab kept in the address, so a refresh stays put) ----------
 function renderNav(){
-  const open = state ? state.tickets.filter(t => t.status !== 'done' && t.status !== 'noshow').length : 0;
-  $('ctrCount').textContent = open;
+  const open = state ? openCount(state.tickets) : 0;
+  // 2+ counters: the item reads "Counters" and each counter shows its own count in the list under it.
+  const many = !!ME_HERE && ME_HERE.queues.length > 1;
+  const item = ([key, label, locked]) => {
+    if (key === 'home') return '<a class="item" href="/app#home"><span class="bar"></span><span class="lbl">' + label + '</span></a>';
+    const btn = '<button class="item" onclick="go(\'' + key + '\')"' + (tab === key ? ' aria-current="page"' : '') + '>' +
+      '<span class="bar"></span><span class="lbl">' + (key === 'queue' && many ? 'Counters' : label) + '</span>' +
+      (locked && PLAN === 'free' ? LOCK : '') + (key === 'queue' && !many ? '<span class="count">' + open + '</span>' : '') + '</button>';
+    return key === 'queue' ? counterRow(btn, open) : btn;
+  };
   $('groups').innerHTML = groups().map(([title, items]) =>
-    '<div class="group"><div class="gtitle">' + title + '</div>' + items.map(([key, label, locked]) =>
-      (key === 'home' ? '<a class="item" href="/app#home">' : '<button class="item" onclick="go(\'' + key + '\')"' + (tab === key ? ' aria-current="page"' : '') + '>') +
-      '<span class="bar"></span><span class="lbl">' + label + '</span>' +
-      (locked && PLAN === 'free' ? LOCK : '') + (key === 'queue' ? '<span class="count">' + open + '</span>' : '') + (key === 'home' ? '</a>' : '</button>')).join('') + '</div>').join('');
+    '<div class="group"><div class="gtitle">' + title + '</div>' + items.map(item).join('') + '</div>').join('');
 }
 function go(key){
   // Free shops: Pro items and the plan chip open the upgrade modal over the current page.
@@ -1004,8 +1019,8 @@ function go(key){
   $('acct').open = false;
 }
 window.addEventListener('hashchange', () => go(location.hash.slice(1)));
-document.addEventListener('click', e => { for (const d of [$('acct'), $('shopsw'), $('ctrsw'), $('planMenu'), ...document.querySelectorAll('.rowmenu[open]')]) if (d.open && !d.contains(e.target)) d.open = false; });
-document.addEventListener('keydown', e => { if (e.key === 'Escape') { $('acct').open = false; $('shopsw').open = false; $('ctrsw').open = false; $('planMenu').open = false; } });
+document.addEventListener('click', e => { for (const d of [$('acct'), $('shopsw'), $('planMenu'), ...document.querySelectorAll('.rowmenu[open]')]) if (d.open && !d.contains(e.target)) d.open = false; });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') { $('acct').open = false; $('shopsw').open = false; $('planMenu').open = false; } });
 fetch('/api/app/me', {cache:'no-store'}).then(r => r.ok ? r.json() : null).then(me => {
   if (!me || !me.workspaces) return;
   const here = me.workspaces.find(w => w.queues.some(q => BASE === '/q/' + q.slug));
@@ -1015,7 +1030,7 @@ fetch('/api/app/me', {cache:'no-store'}).then(r => r.ok ? r.json() : null).then(
   TICKET_LIMIT = here && here.limits ? here.limits.softTicketsPerDay : null;
   renderUsage();
   TEAM_WS = here ? here.id : '';
-  renderCounters();
+  loadCounterCounts();
   applyPlan(PLAN, me.superadmin, here && (here.role === 'owner' || me.superadmin) ? here.id : '');
   go(KIOSK ? 'kiosk' : (PENDING || tab)); PENDING = '';
   const links = me.workspaces.map(w => {
