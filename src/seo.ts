@@ -21,6 +21,15 @@ export const sitemapXml = (origin: string): string =>
   ["/", "/about", "/privacy"].map((p) => `  <url><loc>${origin}${p}</loc></url>\n`).join("") +
   `</urlset>\n`;
 
+/** Search Console ownership files (Google's "HTML file" method). The file must stay up to stay verified. */
+const VERIFY_FILES: readonly string[] = ["google6c36e82202683811.html"];
+
+/** The verification file's text for `path`, or null if `path` isn't one. */
+export function siteVerificationFile(path: string): string | null {
+  const name = path.slice(1);
+  return VERIFY_FILES.includes(name) ? `google-site-verification: ${name}` : null;
+}
+
 /** The same response with `X-Robots-Tag: noindex` when `path` isn't public (WebSocket upgrades untouched). */
 export function withRobotsHeader(res: Response, path: string): Response {
   if (res.status === 101 || isIndexable(path)) return res;
