@@ -627,8 +627,8 @@ let KIOSK = false, kioskLock = null, kioskTimer = null; // kiosk mode (#kiosk)
 // ---------- upgrade modal (Pro by default; Max for the limits only Max lifts) ----------
 const TICK = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#166534" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>';
 const PLANS_INFO = {
-  pro: { name: 'Pro', price: '₱299', year: '₱2,990', ticks: ['Up to 5 counters', 'Owner + 5 staff', 'Unlimited tickets', 'Your colours and logo', 'Reports', 'Activity log'] },
-  max: { name: 'Max', price: '₱999', year: '₱9,990', ticks: ['Up to 10 counters', 'Unlimited staff', 'Branches and a food-park QR', 'Priority support', 'Everything in Pro', 'Unlimited tickets'] },
+  pro: { name: 'Pro', price: '₱299', year: '₱2,990', ticks: ['Up to 5 counters', 'Owner + 5 staff', 'Up to 999 tickets a day', 'Your colours and logo', 'Reports', 'Activity log'] },
+  max: { name: 'Max', price: '₱999', year: '₱9,990', ticks: ['Up to 10 counters', 'Unlimited staff', 'Branches and a food-park QR', 'Priority support', 'Everything in Pro', 'Up to 999 tickets a day'] },
 };
 const UPGRADES = {
   branding: { plan: 'pro', kick: 'Branding', title: 'Make every ticket yours.', body: LOCKED.branding[2], hl: 'Your colours and logo' },
@@ -847,8 +847,8 @@ async function renderPlan(){
   $('ypTag').textContent = p.name; $('ypName').textContent = p.name; $('ypPrice').textContent = p.price;
   $('ypPer').textContent = '/ month · or ' + p.year + ' a year';
   $('ypSub').textContent = shop + ' is on ' + p.name + '. Everything below is included; nothing is locked.';
-  const ticks = max ? ['Up to 10 counters', 'Unlimited staff', 'Unlimited tickets', 'Branches and a food-park QR', 'Display screen for a TV', 'Your colours and logo', 'Reports', 'Activity log']
-                    : ['Up to 5 counters', 'Owner + 5 staff', 'Unlimited tickets', 'Display screen for a TV', 'Your colours and logo', 'Reports', 'Activity log'];
+  const ticks = max ? ['Up to 10 counters', 'Unlimited staff', 'Up to 999 tickets a day', 'Branches and a food-park QR', 'Display screen for a TV', 'Your colours and logo', 'Reports', 'Activity log']
+                    : ['Up to 5 counters', 'Owner + 5 staff', 'Up to 999 tickets a day', 'Display screen for a TV', 'Your colours and logo', 'Reports', 'Activity log'];
   // Paid features not built yet say so, until each one ships.
   const NOT_YET = ['Branches and a food-park QR'];
   $('ypTicks').innerHTML = ticks.map(t => '<li>' + TICK + '<span>' + esc(t) + (NOT_YET.includes(t) ? ' <span class="soon">· on its way</span>' : '') + '</span></li>').join('');

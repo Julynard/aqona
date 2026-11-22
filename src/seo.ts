@@ -2,6 +2,7 @@
 // Pure (no page imports), so Node tests can load it. `origin` never ends in "/".
 import { safeJson } from "./html.ts";
 import { FREE_LIMITS, MAX_LIMITS, PRICES, PRO_LIMITS } from "./plans.ts";
+import { MAX_TICKETS_PER_DAY } from "./queue-core.ts";
 import type { Limits } from "./plans.ts";
 
 /** The only paths search engines may index. Everything else (app, login, queues, tickets, invites, API) gets noindex. */
@@ -62,8 +63,8 @@ const counters = (l: Limits): string => `up to ${l.queues} counter${l.queues ===
 const team = (l: Limits): string => (l.people === null ? "unlimited staff" : `owner + ${l.people - 1} staff`);
 const SOON = "Coming soon: paid plans aren't on sale yet.";
 const PLAN_LINES = {
-  free: `${counters(FREE_LIMITS)}, ${team(FREE_LIMITS)}, ${FREE_LIMITS.softTicketsPerDay} tickets a day, display screen`,
-  pro: `${counters(PRO_LIMITS)}, ${team(PRO_LIMITS)}, unlimited tickets, your branding, reports, activity log`,
+  free: `${counters(FREE_LIMITS)}, ${team(FREE_LIMITS)}, ${FREE_LIMITS.softTicketsPerDay} tickets a day included (the queue keeps going on busy days), display screen`,
+  pro: `${counters(PRO_LIMITS)}, ${team(PRO_LIMITS)}, up to ${MAX_TICKETS_PER_DAY} tickets a day per counter, your branding, reports, activity log`,
   max: `${counters(MAX_LIMITS)}, ${team(MAX_LIMITS)}, branches, one QR for a whole food park`,
 };
 
@@ -106,7 +107,7 @@ Aqona replaces restaurant pagers and buzzer discs with the customer's own phone.
 ## How it works
 1. The shop prints one QR code and puts it at the counter.
 2. Customers scan it, optionally type a first name, and tap "Take a number". The ticket opens in their phone's browser.
-3. Staff tap "Notify" on the counter page. The customer's phone flashes, beeps, vibrates and, if allowed, shows a lock-screen alert.
+3. Staff tap "Notify" on the counter page. The customer's phone flashes and beeps (Android phones also vibrate) and, if alerts are allowed, shows a lock-screen alert.
 
 Customers see their number, their place in line and an estimated wait. A shop can also show "Now calling" on a TV display screen.
 
