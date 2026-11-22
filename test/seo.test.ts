@@ -2,7 +2,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { BRAND_LINE, FAQ, homeJsonLd, isIndexable, llmsTxt, robotsTxt, siteVerificationFile, sitemapXml, withRobotsHeader } from "../src/seo.ts";
-import { PRICES } from "../src/plans.ts";
+import { FREE_LIMITS, PRICES } from "../src/plans.ts";
+import { MAX_TICKETS_PER_DAY } from "../src/queue-core.ts";
 
 const O = "https://x.test";
 
@@ -52,6 +53,23 @@ test("the FAQ data matches the visible FAQ on the home page word for word", () =
 test("the pages show the prices in plans.ts", () => {
   for (const p of [PRICES.pro.month, PRICES.max.month]) assert.ok(HOME.includes("₱" + p), String(p));
   for (const p of [PRICES.pro.year, PRICES.max.year]) assert.ok(STAFF.includes("₱" + p.toLocaleString("en-US")), String(p));
+});
+
+test("ticket limits on the pages match the code: soft 300 on Free, hard cap per counter on every plan", () => {
+  assert.ok(HOME.includes(`${FREE_LIMITS.softTicketsPerDay} tickets a day included. Busy day? Your queue keeps going.`));
+  assert.ok(HOME.includes(`Up to ${MAX_TICKETS_PER_DAY} tickets a day per counter`));
+  assert.ok(STAFF.includes(`Up to ${MAX_TICKETS_PER_DAY} tickets a day`));
+  assert.ok(llmsTxt(O).includes(`up to ${MAX_TICKETS_PER_DAY} tickets a day per counter`));
+  for (const page of [HOME, STAFF, llmsTxt(O), homeJsonLd(O)]) assert.ok(!/unlimited tickets|never turned away/i.test(page));
+});
+
+test("the home page never promises vibration on every phone or alerts on any locked phone", () => {
+  // iPhones can't vibrate from a web page, and lock-screen alerts need permission (and Home Screen on iPhone).
+  for (const page of [HOME, llmsTxt(O)]) assert.ok(!/beeps and vibrates|vibrates, even when locked|sound and vibration|flashes, beeps, vibrates/i.test(page));
+});
+
+test("the Made for strip lists kinds of business, not made-up shops", () => {
+  for (const s of ["Loved by busy counters", "Shops that say", "Kanto Coffee", "Sunrise Family Clinic", "Barrio Barbers"]) assert.ok(!HOME.includes(s), s);
 });
 
 test("structured data describes the shop, the site, the app with its prices, and the FAQ", () => {

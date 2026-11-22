@@ -8,7 +8,7 @@ export const isPlan = (v: unknown): v is Plan => typeof v === "string" && (PLANS
 export interface Limits { queues: number; people: number | null; softTicketsPerDay: number | null }
 
 export const FREE_LIMITS: Readonly<Limits> = Object.freeze({ queues: 1, people: 3, softTicketsPerDay: 300 });
-// Pro: up to 5 counters, owner + 5 staff, unlimited tickets. Max: up to 10 counters, unlimited staff.
+// Pro: up to 5 counters, owner + 5 staff, up to 999 tickets a day per counter (MAX_TICKETS_PER_DAY, every plan). Max: up to 10 counters, unlimited staff.
 export const PRO_LIMITS: Readonly<Limits> = Object.freeze({ queues: 5, people: 6, softTicketsPerDay: null });
 export const MAX_LIMITS: Readonly<Limits> = Object.freeze({ queues: 10, people: null, softTicketsPerDay: null });
 
