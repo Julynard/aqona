@@ -11,6 +11,8 @@ import type { QueueRow } from "./queues.ts";
 import { buildReport, localDate } from "./reports.ts";
 import { toCsv, toRows } from "./activity.ts";
 import type { LogEvent } from "./activity.ts";
+import { onboardingWifi } from "./queue-core.ts";
+import type { WifiSettings } from "./queue-core.ts";
 import type { DaySummary } from "./reports.ts";
 import { ACCENTS, PAPERS, LOGO_MAX_BYTES, LOGO_TYPES, accentProblem, brandingFor, isPaid, logoUrl, newLogoKey, normHex, paperProblem, saveBranding } from "./branding.ts";
 
@@ -34,10 +36,11 @@ const stubFor = (env: Env, q: QueueRow) => env.QUEUE.get(env.QUEUE.idFromName(q.
 const queueCall = (env: Env, q: QueueRow, path: string, body: unknown) =>
   stubFor(env, q).fetch(new Request("https://queue" + path, { method: "POST", body: JSON.stringify(body ?? {}) }));
 
-async function newQueue(env: Env, workspaceId: string, name: string): Promise<QueueRow> {
+/** `wifi`: free Wi-Fi typed during onboarding, already checked with onboardingWifi. */
+async function newQueue(env: Env, workspaceId: string, name: string, wifi: WifiSettings | null = null): Promise<QueueRow> {
   const slug = await uniqueSlug(name, (s) => slugTaken(env.DB, s), randomSuffix);
   const row = await createQueue(env.DB, workspaceId, name, slug);
-  await queueCall(env, row, "/internal/init", { base: `/q/${slug}`, queueName: name });
+  await queueCall(env, row, "/internal/init", { base: `/q/${slug}`, queueName: name, ...(wifi ? { wifi } : {}) });
   return row;
 }
 
@@ -95,11 +98,14 @@ export async function handleAppApi(request: Request, env: Env, auth: Auth, sessi
     const yourName = cleanName(body.yourName);
     if (!businessName) return json({ error: "Please enter your business or queue name." }, 400);
     if ((await workspacesOf(env.DB, userId)).some((w) => w.role === "owner")) return json({ error: "You already have a workspace." }, 409);
+    // Optional free Wi-Fi from the "Your shop" step: refused before anything is created.
+    const wifi = onboardingWifi(body.wifi);
+    if (!wifi.ok) return json({ error: wifi.error }, 400);
     if (yourName && yourName !== session.user.name) await auth.api.updateUser({ body: { name: yourName }, headers: request.headers });
     const createOrganization = (auth.api as unknown as { createOrganization: CreateOrganization }).createOrganization;
     const org = await createOrganization({ body: { name: businessName, slug: `ws-${crypto.randomUUID()}` }, headers: request.headers });
     if (!org) return json({ error: "Could not create the workspace." }, 500);
-    const q = await newQueue(env, org.id, businessName);
+    const q = await newQueue(env, org.id, businessName, wifi.wifi);
     return json({ workspaceId: org.id, slug: q.slug });
   }
 

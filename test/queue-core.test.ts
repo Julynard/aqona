@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { QueueCore, MAX_TICKETS_PER_DAY, isPushEndpoint, pushPayload, queueGate, wifiQr, wifiInfo } from "../src/queue-core.ts";
+import { QueueCore, MAX_TICKETS_PER_DAY, isPushEndpoint, pushPayload, queueGate, wifiQr, wifiInfo, onboardingWifi } from "../src/queue-core.ts";
 import type { Settings, Ticket } from "../src/queue-core.ts";
 
 let counter = 0;
@@ -564,4 +564,24 @@ test("Wi-Fi settings: checked, shown on the display, and on the poster only if t
   assert.equal(core.displayView().wifi!.pass, null);
   assert.ok(core.setSettings({ wifiOn: false }, 1).ok);
   assert.equal(core.displayView().wifi, undefined);
+});
+
+test("Wi-Fi typed during onboarding: optional, checked like Settings", () => {
+  assert.deepEqual(onboardingWifi(undefined), { ok: true, wifi: null }); // skipped
+  assert.deepEqual(onboardingWifi(null), { ok: true, wifi: null });
+  assert.equal(onboardingWifi("yes").ok, false);
+  assert.equal(onboardingWifi({ pass: "milktea123" }).ok, false); // needs a name
+  assert.equal(onboardingWifi({ ssid: "Guest", pass: "short" }).ok, false); // WPA needs 8+
+  assert.equal(onboardingWifi({ ssid: "x".repeat(33), pass: "milktea123" }).ok, false);
+  assert.deepEqual(onboardingWifi({ ssid: " Guest ", pass: "milktea123" }),
+    { ok: true, wifi: { wifiOn: true, wifiSsid: "Guest", wifiPass: "milktea123", wifiOpen: false, wifiStable: true } });
+  const changing = onboardingWifi({ ssid: "Guest", pass: "milktea123", stable: false });
+  assert.ok(changing.ok && changing.wifi && changing.wifi.wifiStable === false); // display screen only
+  // Open network: no password kept, and always printable (nothing to change).
+  assert.deepEqual(onboardingWifi({ ssid: "Open Cafe", pass: "ignored-pass", open: true, stable: false }),
+    { ok: true, wifi: { wifiOn: true, wifiSsid: "Open Cafe", wifiPass: "", wifiOpen: true, wifiStable: true } });
+  const core = new QueueCore();
+  const ok = onboardingWifi({ ssid: "Guest", pass: "milktea123" });
+  assert.ok(ok.ok && ok.wifi && core.setSettings(ok.wifi, 1).ok); // what the new queue saves
+  assert.deepEqual(wifiInfo(core.meta.settings, true), { ssid: "Guest", pass: "milktea123", qr: "WIFI:T:WPA;S:Guest;P:milktea123;;" });
 });
