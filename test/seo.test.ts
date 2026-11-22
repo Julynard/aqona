@@ -81,3 +81,20 @@ test("llms.txt gives AI tools the facts and the links", () => {
   assert.ok(t.includes("> " + BRAND_LINE));
   for (const s of ["₱299", "₱999", "coming soon", O + "/", O + "/privacy", O + "/login"]) assert.ok(t.includes(s), s);
 });
+
+test("the home page head has a canonical URL, a link preview card and the structured data", () => {
+  for (const tag of [
+    '<link rel="canonical" href="__ORIGIN__/">',
+    '<meta property="og:image" content="__ORIGIN__/og.png">',
+    '<meta property="og:url" content="__ORIGIN__/">',
+    '<meta name="twitter:card" content="summary_large_image">',
+    '<script type="application/ld+json">__JSONLD__</script>',
+    '<meta property="og:locale" content="en_PH">',
+  ]) assert.ok(HOME.includes(tag), tag);
+  const title = HOME.match(/<title>([^<]*)<\/title>/)![1]!;
+  assert.match(title, /queue/i);
+  assert.match(title, /Philippine/);
+  assert.match(title, /Ako na!/);
+  assert.ok(title.length <= 60, title);
+  assert.equal(HOME.match(/<meta name="description" content="([^"]*)">/)![1], BRAND_LINE);
+});

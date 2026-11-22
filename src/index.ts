@@ -6,6 +6,7 @@ import POSTER_HTML from "./pages/poster.html";
 import CUSTOMER_HTML from "./pages/customer.html";
 import SW_JS from "./pages/sw.txt";
 import ICON_SVG from "./pages/icon.svg";
+import OG_PNG from "./pages/og.png";
 import HOME_HTML from "./pages/home.html";
 import LOGIN_HTML from "./pages/login.html";
 import APP_HTML from "./pages/app.html";
@@ -29,7 +30,7 @@ import { inviteById, isLive } from "./team.ts";
 import { LOGO_KEY, brandCss, brandingFor, pageBrand } from "./branding.ts";
 import { ACTOR_HEADER } from "./activity.ts";
 import { sameOrigin, withSecurityHeaders } from "./security.ts";
-import { llmsTxt, robotsTxt, sitemapXml, withRobotsHeader } from "./seo.ts";
+import { homeJsonLd, llmsTxt, robotsTxt, sitemapXml, withRobotsHeader } from "./seo.ts";
 
 interface QueueInfo { queueName: string; waiting: number; waitMin: number | null; nextNum: number; nearbyOnly: boolean }
 
@@ -64,7 +65,10 @@ async function handle(request: Request, env: Env): Promise<Response> {
   if (p.startsWith("/api/auth/")) return createAuth(env, request).handler(request);
 
   // Signed-in visitors don't see "Log in" / "Start free": they get a link to their dashboard instead.
-  if (p === "/") return (await signedIn(env, request)) ? forSignedIn(HOME_HTML) : html(HOME_HTML);
+  if (p === "/") {
+    const home = fill(HOME_HTML, { ORIGIN: origin, JSONLD: homeJsonLd(origin) });
+    return (await signedIn(env, request)) ? forSignedIn(home) : html(home);
+  }
   if (p === "/privacy") return html(PRIVACY_HTML);
   if (p === "/about") return html(ABOUT_HTML);
   // "Start free" and "Log in" are one page now; old /start links keep working.
@@ -105,6 +109,7 @@ async function handle(request: Request, env: Env): Promise<Response> {
 
   if (p === "/sw.js") return send(SW_JS, "application/javascript", { "Service-Worker-Allowed": "/", "Cache-Control": "no-cache" });
   if (p === "/icon.svg") return send(ICON_SVG, "image/svg+xml");
+  if (p === "/og.png") return send(OG_PNG, "image/png", { "Cache-Control": "public, max-age=86400" });
   if (p === "/robots.txt") return send(robotsTxt(origin), "text/plain; charset=utf-8", { "Cache-Control": "public, max-age=3600" });
   if (p === "/llms.txt") return send(llmsTxt(origin), "text/plain; charset=utf-8", { "Cache-Control": "public, max-age=3600" });
   if (p === "/sitemap.xml") return send(sitemapXml(origin), "application/xml", { "Cache-Control": "public, max-age=3600" });

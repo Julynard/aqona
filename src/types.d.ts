@@ -11,3 +11,8 @@ declare module "*.svg" {
   const content: string;
   export default content;
 }
+// Images are bundled as bytes ("Data" rule).
+declare module "*.png" {
+  const content: ArrayBuffer;
+  export default content;
+}
