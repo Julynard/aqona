@@ -5,6 +5,8 @@
 // Two customers joining "at the same time" are processed one after the other and get different numbers.
 
 import { nextResetAfter, isValidResetTime, isValidTimeZone } from "./reset-time.ts";
+import { summarizeDay } from "./reports.ts";
+import type { DaySummary } from "./reports.ts";
 
 export type TicketStatus = "waiting" | "buzzing" | "coming" | "done" | "noshow";
 export type Action = "buzz" | "ack" | "done" | "remove";
@@ -58,6 +60,8 @@ export interface Changes {
   put: Ticket[];
   del: string[];
   meta: Meta | null;
+  /** Days that just ended, to keep for Reports. */
+  days: DaySummary[];
 }
 
 export interface ListedTicket {
@@ -147,7 +151,7 @@ export function distanceM(lat1: number, lng1: number, lat2: number, lng2: number
   return 2 * 6_371_000 * Math.asin(Math.min(1, Math.sqrt(a)));
 }
 
-interface PendingChanges { put: Set<string>; del: Set<string>; clearAll: boolean; meta: boolean }
+interface PendingChanges { put: Set<string>; del: Set<string>; clearAll: boolean; meta: boolean; days: DaySummary[] }
 
 /** Lock-screen notification for a notified ticket. `base` is the queue's address prefix. */
 export function pushPayload(t: Ticket, base: string, queueName: string): { title: string; body: string; url: string; tag: string } {
@@ -196,7 +200,7 @@ export class QueueCore {
     if (!this.meta.joinCode) { this.meta.joinCode = newJoinCode(); this.#touchMeta(); }
   }
 
-  #resetChanges(): void { this.changes = { put: new Set(), del: new Set(), clearAll: false, meta: false }; }
+  #resetChanges(): void { this.changes = { put: new Set(), del: new Set(), clearAll: false, meta: false, days: [] }; }
   #touch(t: Ticket): void { this.changes.put.add(t.id); }
   #touchMeta(): void { this.changes.meta = true; }
   /** Mark meta as changed after setting a field directly (e.g. `base`). */
@@ -211,7 +215,7 @@ export class QueueCore {
       const t = this.tickets.get(id);
       if (t) put.push(t);
     }
-    return { clearAll: c.clearAll, put, del: [...c.del], meta: c.meta ? this.meta : null };
+    return { clearAll: c.clearAll, put, del: [...c.del], meta: c.meta ? this.meta : null, days: c.days };
   }
 
   /**
@@ -381,6 +385,9 @@ export class QueueCore {
 
   /** Start a new day: every ticket is cleared, numbering restarts at #1, and today's code changes. */
   reset(now: number, joinCode: string = newJoinCode()): string[] {
+    // Keep a summary of the day that ends here, for Reports.
+    const day = this.today(now);
+    if (day.customers) this.changes.days.push(day);
     const cleared = [...this.tickets.keys()];
     this.tickets.clear();
     this.meta.nextNum = 1;
@@ -392,6 +399,11 @@ export class QueueCore {
     this.changes.clearAll = true;
     this.#touchMeta();
     return cleared;
+  }
+
+  /** Today's numbers so far (customers, served, no-shows, waits, busy hours), in the shop's time zone. */
+  today(now: number): DaySummary {
+    return summarizeDay([...this.tickets.values()], this.meta.nextNum - 1, this.meta.dayStartedAt ?? now, this.meta.settings.timeZone);
   }
 
   /** Validate and apply settings, then work out the next reset time. A refused change applies nothing. */
