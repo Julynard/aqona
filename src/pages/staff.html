@@ -210,6 +210,15 @@
   .heat div{flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;gap:6px}
   .heat i{display:block;width:100%;height:44px;border-radius:4px;border:1px solid var(--line)}
   .heat span{font-size:11px;color:var(--soft)}
+  /* Activity log (paid shops) */
+  .logtable{width:100%;border-collapse:collapse;font-size:14px}
+  .logtable th{text-align:left;font-size:11px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--mute);padding:12px 16px;border-bottom:1px solid var(--line)}
+  .logtable td{padding:10px 16px;border-bottom:1px solid var(--line);vertical-align:top}
+  .logtable tr:last-child td{border-bottom:0}
+  .logtable th:last-child,.logtable td:last-child{text-align:left}
+  .logtable td{border-top:0}
+  .logtable .t{white-space:nowrap;color:var(--soft)}.logtable .n{font-family:Anton,Impact,sans-serif;font-size:18px}
+  .logwrap{margin-top:20px;overflow-x:auto}
   /* Your plan (paid shops) */
   .plangrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:22px;align-items:start;margin-top:20px}
   .plancard{background:var(--paper);border:3px solid var(--ink);border-radius:6px;padding:26px;display:flex;flex-direction:column;gap:16px}
@@ -430,6 +439,20 @@
       <div class="muted" style="margin-top:12px">Today counts as it happens. Each day closes at your daily reset. Times are in your counter's time zone.</div>
     </section>
 
+    <!-- Activity log (owner of a paid shop; Free shops get the upgrade modal) -->
+    <section data-tab="log" class="hide">
+      <div class="rephead">
+        <div><h1>Activity log</h1><div class="sub">Who did what at the counter, and when. Ticket numbers only: customer names are never kept here.</div></div>
+        <div class="row">
+          <select id="logDate" class="repsel" aria-label="Day" onchange="loadLog()"></select>
+          <select id="logQueue" class="repsel hide" aria-label="Counter" onchange="loadLog()"><option value="">All counters</option></select>
+          <a class="btn" id="logCsv" href="#" download style="min-height:44px">Download CSV</a>
+        </div>
+      </div>
+      <div class="card logwrap"><table class="logtable"><thead id="logHead"></thead><tbody id="logRows"></tbody></table></div>
+      <div class="muted" style="margin-top:12px">Kept for about a year. Times are in your counter's time zone.</div>
+    </section>
+
     <!-- Your plan (paid shops; Free shops get the upgrade modal instead) -->
     <section data-tab="plan" class="hide">
       <div><div class="row"><h1>Your plan</h1><span class="tag" id="ypTag">Pro</span></div>
@@ -565,7 +588,7 @@ $('upg').addEventListener('click', e => { if (e.target === $('upg')) closeUpgrad
 
 // ---------- Branding (owner of a paid shop) ----------
 // Paid features that are built: their own tab instead of the "on its way" page.
-const BUILT = { branding: true, reports: true };
+const BUILT = { branding: true, reports: true, log: true };
 let BR = null; // { accent, paper, logo, accents, papers } as saved; pick = what's chosen on screen
 let pick = { accent: null, paper: null };
 const AQO = { accent: '#0B6FB8', paper: '#CFE4F5' };
@@ -676,6 +699,29 @@ async function loadReports(){
   $('repPeak').textContent = r.peaks.length ? 'Most customers come at ' + r.peaks.join(' and ') + '. Plan more staff then.' : 'No customers in these days yet. Numbers show up here as people take a number.';
 }
 
+// ---------- Activity log (owner of a paid shop) ----------
+async function loadLog(){
+  if (!TEAM_WS || !CAN_MANAGE) return;
+  const date = $('logDate').value, queueId = $('logQueue').value;
+  const qs = 'workspaceId=' + encodeURIComponent(TEAM_WS) + (date ? '&date=' + date : '') + (queueId ? '&queueId=' + encodeURIComponent(queueId) : '');
+  let r;
+  try { r = await teamApi('/log?' + qs); }
+  catch(e) { $('logRows').innerHTML = '<tr><td colspan="5" class="muted">' + esc(e.message) + '</td></tr>'; return; }
+  const dayName = d => d === r.today ? 'Today' : new Date(d + 'T12:00:00Z').toLocaleDateString('en-PH', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' });
+  $('logDate').innerHTML = r.dates.map(d => '<option value="' + d + '"' + (d === r.date ? ' selected' : '') + '>' + dayName(d) + '</option>').join('');
+  const sel = $('logQueue');
+  if (sel.options.length !== r.queues.length + 1) sel.innerHTML = '<option value="">All counters</option>' + r.queues.map(q => '<option value="' + esc(q.id) + '">' + esc(q.name.split(' · ')[1] || q.name) + '</option>').join('');
+  sel.value = r.queueId || '';
+  const many = r.queues.length > 1;
+  sel.classList.toggle('hide', !many);
+  $('logHead').innerHTML = '<tr><th scope="col">Time</th>' + (many ? '<th scope="col">Counter</th>' : '') + '<th scope="col">No.</th><th scope="col">What happened</th><th scope="col">Who</th></tr>';
+  $('logCsv').href = '/api/app/log?' + 'workspaceId=' + encodeURIComponent(TEAM_WS) + '&date=' + r.date + (queueId ? '&queueId=' + encodeURIComponent(queueId) : '') + '&format=csv';
+  const time = ms => new Date(ms).toLocaleTimeString('en-PH', { hour: 'numeric', minute: '2-digit', timeZone: r.timeZone });
+  $('logRows').innerHTML = r.rows.length ? r.rows.map(x => '<tr><td class="t">' + time(x.at) + '</td>' + (many ? '<td>' + esc(x.counter) + '</td>' : '') +
+    '<td class="n">' + (x.num == null ? '' : pad(x.num)) + '</td><td>' + esc(x.what) + '</td><td>' + esc(x.who) + '</td></tr>').join('')
+    : '<tr><td colspan="5" class="muted" style="padding:20px 16px">Nothing happened on this day yet.</td></tr>';
+}
+
 // ---------- Your plan (paid shops) ----------
 async function renderPlan(){
   const p = PLANS_INFO[PLAN] || PLANS_INFO.pro, max = PLAN === 'max';
@@ -686,7 +732,7 @@ async function renderPlan(){
   const ticks = max ? ['Up to 10 counters', 'Unlimited staff', 'Unlimited tickets', 'Branches and a food-park QR', 'Display screen for a TV', 'Your colours and logo', 'Reports', 'Activity log']
                     : ['Up to 5 counters', 'Owner + 5 staff', 'Unlimited tickets', 'Display screen for a TV', 'Your colours and logo', 'Reports', 'Activity log'];
   // Paid features not built yet say so, until each one ships.
-  const NOT_YET = ['Your colours and logo', 'Reports', 'Activity log', 'Branches and a food-park QR'];
+  const NOT_YET = ['Branches and a food-park QR'];
   $('ypTicks').innerHTML = ticks.map(t => '<li>' + TICK + '<span>' + esc(t) + (NOT_YET.includes(t) ? ' <span class="soon">· on its way</span>' : '') + '</span></li>').join('');
   $('ypNext').innerHTML = max
     ? '<div><b style="font-size:17px">You\'re on our biggest plan.</b><div class="muted" style="font-size:14px;margin-top:4px">Priority support: we answer Max shops first. Need more than 10 counters? Tell us.</div></div><a class="btn" href="mailto:hello@aqona.app">Message support</a>'
@@ -824,6 +870,7 @@ function go(key){
   if (tab === 'plan') renderPlan();
   if (tab === 'branding' && CAN_MANAGE) loadBranding();
   if (tab === 'reports' && CAN_MANAGE) loadReports();
+  if (tab === 'log' && CAN_MANAGE) loadLog();
   const lk = (LOCKED[tab] && !(BUILT[tab] && CAN_MANAGE)) ? LOCKED[tab] : SOON[tab];
   document.querySelectorAll('main > section').forEach(s => s.classList.toggle('hide', s.dataset.tab !== (lk ? 'locked' : tab)));
   if (lk) { $('lockedTitle').textContent = lk[0]; $('lockedHead').textContent = lk[1]; $('lockedBody').textContent = lk[2];

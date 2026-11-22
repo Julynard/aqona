@@ -7,7 +7,9 @@ import { QueueCore, isAction, MAX_TICKETS_PER_DAY, pushPayload, queueGate } from
 import type { Meta, Ticket } from "./queue-core.ts";
 import { sendPush } from "./push.ts";
 import type { VapidKeys } from "./push.ts";
-import { mergeDay } from "./reports.ts";
+import { localDate, mergeDay } from "./reports.ts";
+import { ACTIONS_LOGGED, ACTOR_HEADER, decodeActor } from "./activity.ts";
+import type { EventKind, LogEvent } from "./activity.ts";
 import type { DaySummary } from "./reports.ts";
 
 const POLL_ONLINE_MS = 25_000; // phone counts as "page open" if it polled this recently (fallback mode)
@@ -43,6 +45,9 @@ export class QueueDO extends DurableObject<Env> {
     this.sql.exec("CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT NOT NULL)");
     // One row per past day (shop's local date), for Reports. Kept for about a year.
     this.sql.exec("CREATE TABLE IF NOT EXISTS days (date TEXT PRIMARY KEY, data TEXT NOT NULL)");
+    // Activity log: who did what, by the shop's local date. Ticket numbers only, never names.
+    this.sql.exec("CREATE TABLE IF NOT EXISTS events (at INTEGER NOT NULL, date TEXT NOT NULL, kind TEXT NOT NULL, num INTEGER, actor TEXT NOT NULL DEFAULT '')");
+    this.sql.exec("CREATE INDEX IF NOT EXISTS events_date ON events (date, at)");
     const tickets = this.sql.exec<{ data: string }>("SELECT data FROM tickets").toArray().map((r) => JSON.parse(r.data) as Ticket);
     const metaRow = this.sql.exec<{ v: string }>("SELECT v FROM meta WHERE k = 'state'").toArray()[0];
     this.core = new QueueCore({ tickets, meta: metaRow ? (JSON.parse(metaRow.v) as Meta) : {} });
@@ -74,6 +79,12 @@ export class QueueDO extends DurableObject<Env> {
       this.sql.exec("INSERT OR REPLACE INTO days (date, data) VALUES (?, ?)", d.date, JSON.stringify(day));
     }
     if (c.days.length) this.sql.exec("DELETE FROM days WHERE date < ?", new Date(Date.now() - DAYS_KEPT * 86_400_000).toISOString().slice(0, 10));
+  }
+
+  /** Add a line to the Activity log. */
+  #log(kind: EventKind, num: number | null, actor = "", at = Date.now()): void {
+    if (this.deleted) return;
+    this.sql.exec("INSERT INTO events (at, date, kind, num, actor) VALUES (?, ?, ?, ?, ?)", at, localDate(at, this.core.meta.settings.timeZone), kind, num, actor);
   }
 
   /** One alarm covers both the daily reset and the earliest claim deadline. */
@@ -128,14 +139,17 @@ export class QueueDO extends DurableObject<Env> {
   /** After claim timers ran out: save, then tell the phones and staff screens. */
   #applyExpiry(expiredIds: string[]): void {
     if (!expiredIds.length) return;
+    for (const id of expiredIds) this.#log("noshow", this.core.tickets.get(id)?.num ?? null);
     this.#save();
     this.#notifyCustomers();
     this.#broadcastStaff();
   }
 
   /** After a reset: tell every waiting phone, then close their connections. */
-  #applyReset(clearedIds: string[] | null): void {
+  #applyReset(clearedIds: string[] | null, actor = ""): void {
     if (!clearedIds) { this.#save(); return; }
+    this.#log(actor ? "newday" : "autoreset", null, actor);
+    this.sql.exec("DELETE FROM events WHERE at < ?", Date.now() - DAYS_KEPT * 86_400_000);
     this.#save();
     for (const id of clearedIds) {
       for (const ws of this.ctx.getWebSockets("t:" + id)) {
@@ -182,6 +196,7 @@ export class QueueDO extends DurableObject<Env> {
     const url = new URL(request.url);
     const p = url.pathname;
     const post = request.method === "POST";
+    const actor = decodeActor(request.headers.get(ACTOR_HEADER));
     let m: RegExpMatchArray | null;
 
     if (p === "/ws/staff") return this.#acceptSocket(request, "staff", () => this.staffState());
@@ -191,6 +206,14 @@ export class QueueDO extends DurableObject<Env> {
     }
 
     if (p === "/api/state") return json(this.staffState());
+
+    // Activity log for one local date (the Worker checks the owner and the plan), plus the dates that have one.
+    if (p === "/internal/log") {
+      const date = url.searchParams.get("date") ?? localDate(now, this.core.meta.settings.timeZone);
+      const events = this.sql.exec<{ at: number; kind: string; num: number | null; actor: string }>("SELECT at, kind, num, actor FROM events WHERE date = ? ORDER BY at DESC LIMIT 5000", date).toArray() as unknown as LogEvent[];
+      const dates = this.sql.exec<{ date: string }>("SELECT DISTINCT date FROM events ORDER BY date DESC LIMIT 90").toArray().map((r) => r.date);
+      return json({ events, dates, timeZone: this.core.meta.settings.timeZone });
+    }
 
     // Reports (the Worker checks the owner and the plan): saved days since `from` plus today so far.
     if (p === "/internal/report") {
@@ -211,7 +234,7 @@ export class QueueDO extends DurableObject<Env> {
       const r = this.core.join(body, { now, newId });
       if ("error" in r) return r.error === "full" ? json({ error: "full" }, 429) : json({ error: "nearby" }, 403);
       this.#save();
-      if (r.created) { this.#broadcastStaff(); this.#notifyCustomers(); }
+      if (r.created) { this.#log("join", r.ticket.num, "", now); this.#broadcastStaff(); this.#notifyCustomers(); }
       return json(this.core.publicTicket(r.ticket));
     }
 
@@ -242,6 +265,7 @@ export class QueueDO extends DurableObject<Env> {
       const action = m[1]!;
       const id = m[2]!;
       const r = this.core.act(action, id, now);
+      if (r.ok && (r.changed || action === "buzz") && r.ticket) this.#log(ACTIONS_LOGGED[action]!, r.ticket.num, action === "ack" ? "" : actor, now);
       if (r.ok) {
         this.#save();
         if (r.changed) this.#notifyCustomers();
@@ -255,7 +279,7 @@ export class QueueDO extends DurableObject<Env> {
     }
 
     if (p === "/api/reset" && post) {
-      this.#applyReset(this.core.reset(now));
+      this.#applyReset(this.core.reset(now), actor || "Staff");
       await this.#syncAlarm();
       return json({ ok: true });
     }
@@ -265,6 +289,7 @@ export class QueueDO extends DurableObject<Env> {
       if (!body) return json({ error: "bad request" }, 400);
       const r = this.core.setSettings(body, now);
       if (!r.ok) return json(r, 400);
+      this.#log("settings", null, actor, now);
       this.#save();
       await this.#syncAlarm();
       this.#broadcastStaff();
