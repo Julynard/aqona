@@ -43,6 +43,8 @@
   @media (max-width:880px) and (min-width:736px){.hero-cards{zoom:.58}}
   @media (max-width:640px){.hero-poster{display:none!important}.hero-cards{flex-wrap:wrap!important;gap:20px!important}}
   a:focus-visible{outline:3px solid #0B6FB8;outline-offset:2px}
+  /* Menu links glide to their section; skipped for people who ask for less motion. */
+  @media (prefers-reduced-motion:no-preference){html{scroll-behavior:smooth}}
   /* Pricing: Monthly / Yearly switch. Buttons swap the text of every element with data-month / data-year. */
   .billing{align-self:flex-start;display:inline-flex;gap:4px;padding:4px;background:#FFFFFF;border:2px solid #0A2A4A;border-radius:999px}
   .billing button{font:inherit;font-size:15px;font-weight:800;min-height:44px;padding:0 18px;border:0;border-radius:999px;background:transparent;color:#0A2A4A;cursor:pointer;display:inline-flex;align-items:center;gap:8px}
