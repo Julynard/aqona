@@ -27,6 +27,7 @@ import { guardJoin } from "./join-guard.ts";
 import { inviteById, isLive } from "./team.ts";
 import { LOGO_KEY, brandCss, brandingFor, pageBrand } from "./branding.ts";
 import { ACTOR_HEADER } from "./activity.ts";
+import { sameOrigin, withSecurityHeaders } from "./security.ts";
 
 interface QueueInfo { queueName: string; waiting: number; waitMin: number | null; nextNum: number; nearbyOnly: boolean }
 
@@ -39,86 +40,99 @@ const notFound = (): Response => html("<!doctype html><meta charset=utf-8><title
 
 const isPage = (forward: string): boolean => !forward.startsWith("/api/") && !forward.startsWith("/ws/");
 
+const crossSite = (): Response => json({ error: "This request didn't come from an Aqona page." }, 403);
+const isUpgrade = (request: Request): boolean => request.headers.get("Upgrade")?.toLowerCase() === "websocket";
+
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
-    const url = new URL(request.url);
-    const p = url.pathname;
-    // PUBLIC_URL lets local testing put a phone-reachable address in the QR (e.g. http://192.168.1.5:8787).
-    const origin = (env.PUBLIC_URL || url.origin).replace(/\/$/, "");
-    let m: RegExpMatchArray | null;
-
-    if (p.startsWith("/api/auth/")) return createAuth(env, request).handler(request);
-
-    // Signed-in visitors don't see "Log in" / "Start free": they get a link to their dashboard instead.
-    if (p === "/") return (await signedIn(env, request)) ? forSignedIn(HOME_HTML) : html(HOME_HTML);
-    if (p === "/privacy") return html(PRIVACY_HTML);
-    if (p === "/about") return html(ABOUT_HTML);
-    // "Start free" and "Log in" are one page now; old /start links keep working.
-    if (p === "/start") return redirect((await signedIn(env, request)) ? "/app" : "/login");
-    if (p === "/login" || p === "/app" || p.startsWith("/api/app/")) {
-      const auth = createAuth(env, request);
-      const session = await getSession(auth, request);
-      if (p === "/login") {
-        const next = safeNext(url.searchParams.get("next"), url.origin);
-        if (session) return redirect(next);
-        return html(fill(LOGIN_HTML, { METHODS: safeJson(signInMethods(env)), TURNSTILE_SITE: env.TURNSTILE_SITE_KEY, NEXT: safeJson(next) }));
-      }
-      if (p === "/app") return session ? html(APP_HTML) : redirect("/login?next=/app");
-      return handleAppApi(request, env, auth, session);
-    }
-
-    // A staff invite link. Anyone with the link sees which shop it's for; joining needs the invited email.
-    if ((m = p.match(/^\/invite\/([a-f0-9]{24})$/))) {
-      const inv = await inviteById(env.DB, m[1]!);
-      const session = await getSession(createAuth(env, request), request);
-      const names = inv ? await env.DB.prepare('select o.name as shop, u.name as inviter from "organization" o, "user" u where o.id = ? and u.id = ?')
-        .bind(inv.organizationId, inv.inviterId).first<{ shop: string; inviter: string }>() : null;
-      const state = !inv || !names ? "missing" : inv.status === "canceled" ? "canceled" : inv.status === "accepted" ? "used" : !isLive(inv, Date.now()) ? "expired" : "ok";
-      const info = { id: inv?.id ?? "", state, shop: names?.shop ?? "", inviter: names?.inviter ?? "", email: inv?.email ?? "", me: session?.user.email ?? null };
-      return html(fill(INVITE_HTML, { INVITE: safeJson(info) }));
-    }
-
-    // Shop logos (Branding). Keys are random, so each one is cached for good; a new upload gets a new key.
-    if ((m = p.match(/^\/logo\/(.+)$/)) && LOGO_KEY.test(m[1]!)) {
-      const obj = await env.LOGOS.get(m[1]!);
-      if (!obj) return new Response("Not found", { status: 404 });
-      return new Response(obj.body, { headers: {
-        "Content-Type": obj.httpMetadata?.contentType ?? "application/octet-stream",
-        "Cache-Control": "public, max-age=31536000, immutable", "X-Content-Type-Options": "nosniff",
-      } });
-    }
-
-    if (p === "/sw.js") return send(SW_JS, "application/javascript", { "Service-Worker-Allowed": "/", "Cache-Control": "no-cache" });
-    if (p === "/icon.svg") return send(ICON_SVG, "image/svg+xml");
-    if (p === "/manifest.json") return send(manifest("/", "/"), "application/manifest+json");
-
-    // The single public queue from before accounts is retired.
-    if (p === "/staff") return redirect("/login");
-    if (p === "/join" || /^\/t\/[a-f0-9]{12}$/.test(p)) return redirect("/");
-
-    if ((m = p.match(/^\/q\/([a-z0-9-]{1,40})(\/.*)?$/))) {
-      const row = await findQueueBySlug(env.DB, m[1]!);
-      if (!row) return notFound(); // no Durable Object is created for an unknown address
-      const route = classifyQueuePath(m[2] ?? "", request.method);
-      if (!route) return notFound();
-      let role: Role | null = null;
-      let actor = "";
-      if (route.need !== "public") {
-        const session = await getSession(createAuth(env, request), request);
-        if (!session) return isPage(route.forward) ? redirect("/login?next=" + encodeURIComponent(p)) : json({ error: "log in first" }, 401);
-        role = await roleIn(env, session.user, row.workspace_id);
-        actor = (session.user.name || session.user.email || "").slice(0, 80);
-        if (!allows(route.need, role)) {
-          const why = role ? "Only the owner can do this." : "You are not on this queue's team.";
-          return isPage(route.forward) ? html(`<!doctype html><meta charset=utf-8><p>${why}</p>`, 403) : json({ error: why }, 403);
-        }
-      }
-      return queueRoute(request, env, row, route.forward, origin, role, actor);
-    }
-
-    return new Response("Not found", { status: 404 });
+    return withSecurityHeaders(await handle(request, env), new URL(request.url).pathname);
   },
 } satisfies ExportedHandler<Env>;
+
+async function handle(request: Request, env: Env): Promise<Response> {
+  const url = new URL(request.url);
+  const p = url.pathname;
+  // PUBLIC_URL lets local testing put a phone-reachable address in the QR (e.g. http://192.168.1.5:8787).
+  const origin = (env.PUBLIC_URL || url.origin).replace(/\/$/, "");
+  // Our own pages, for the cross-site check on signed-in calls (Better Auth checks its own /api/auth/* calls).
+  const ownOrigins = [url.origin, new URL(origin).origin];
+  let m: RegExpMatchArray | null;
+
+  if (p.startsWith("/api/auth/")) return createAuth(env, request).handler(request);
+
+  // Signed-in visitors don't see "Log in" / "Start free": they get a link to their dashboard instead.
+  if (p === "/") return (await signedIn(env, request)) ? forSignedIn(HOME_HTML) : html(HOME_HTML);
+  if (p === "/privacy") return html(PRIVACY_HTML);
+  if (p === "/about") return html(ABOUT_HTML);
+  // "Start free" and "Log in" are one page now; old /start links keep working.
+  if (p === "/start") return redirect((await signedIn(env, request)) ? "/app" : "/login");
+  if (p === "/login" || p === "/app" || p.startsWith("/api/app/")) {
+    const auth = createAuth(env, request);
+    const session = await getSession(auth, request);
+    if (p === "/login") {
+      const next = safeNext(url.searchParams.get("next"), url.origin);
+      if (session) return redirect(next);
+      return html(fill(LOGIN_HTML, { METHODS: safeJson(signInMethods(env)), TURNSTILE_SITE: env.TURNSTILE_SITE_KEY, NEXT: safeJson(next) }));
+    }
+    if (p === "/app") return session ? html(APP_HTML) : redirect("/login?next=/app");
+    if (request.method !== "GET" && !sameOrigin(request, ownOrigins)) return crossSite();
+    return handleAppApi(request, env, auth, session);
+  }
+
+  // A staff invite link. Anyone with the link sees which shop it's for; joining needs the invited email.
+  if ((m = p.match(/^\/invite\/([a-f0-9]{24})$/))) {
+    const inv = await inviteById(env.DB, m[1]!);
+    const session = await getSession(createAuth(env, request), request);
+    const names = inv ? await env.DB.prepare('select o.name as shop, u.name as inviter from "organization" o, "user" u where o.id = ? and u.id = ?')
+      .bind(inv.organizationId, inv.inviterId).first<{ shop: string; inviter: string }>() : null;
+    const state = !inv || !names ? "missing" : inv.status === "canceled" ? "canceled" : inv.status === "accepted" ? "used" : !isLive(inv, Date.now()) ? "expired" : "ok";
+    const info = { id: inv?.id ?? "", state, shop: names?.shop ?? "", inviter: names?.inviter ?? "", email: inv?.email ?? "", me: session?.user.email ?? null };
+    return html(fill(INVITE_HTML, { INVITE: safeJson(info) }));
+  }
+
+  // Shop logos (Branding). Keys are random, so each one is cached for good; a new upload gets a new key.
+  if ((m = p.match(/^\/logo\/(.+)$/)) && LOGO_KEY.test(m[1]!)) {
+    const obj = await env.LOGOS.get(m[1]!);
+    if (!obj) return new Response("Not found", { status: 404 });
+    return new Response(obj.body, { headers: {
+      "Content-Type": obj.httpMetadata?.contentType ?? "application/octet-stream",
+      "Cache-Control": "public, max-age=31536000, immutable", "X-Content-Type-Options": "nosniff",
+    } });
+  }
+
+  if (p === "/sw.js") return send(SW_JS, "application/javascript", { "Service-Worker-Allowed": "/", "Cache-Control": "no-cache" });
+  if (p === "/icon.svg") return send(ICON_SVG, "image/svg+xml");
+  if (p === "/manifest.json") return send(manifest("/", "/"), "application/manifest+json");
+
+  // The single public queue from before accounts is retired.
+  if (p === "/staff") return redirect("/login");
+  if (p === "/join" || /^\/t\/[a-f0-9]{12}$/.test(p)) return redirect("/");
+
+  if ((m = p.match(/^\/q\/([a-z0-9-]{1,40})(\/.*)?$/))) {
+    const row = await findQueueBySlug(env.DB, m[1]!);
+    if (!row) return notFound(); // no Durable Object is created for an unknown address
+    const route = classifyQueuePath(m[2] ?? "", request.method);
+    if (!route) return notFound();
+    let role: Role | null = null;
+    let actor = "";
+    if (route.need !== "public") {
+      // Staff and owner actions, and the staff live connection, only from our own pages: another site can't
+      // make a signed-in visitor's browser tap Notify, start a new day, or read the queue over a socket.
+      if ((request.method !== "GET" || isUpgrade(request)) && !sameOrigin(request, ownOrigins)) return crossSite();
+      const session = await getSession(createAuth(env, request), request);
+      if (!session) return isPage(route.forward) ? redirect("/login?next=" + encodeURIComponent(p)) : json({ error: "log in first" }, 401);
+      role = await roleIn(env, session.user, row.workspace_id);
+      actor = (session.user.name || session.user.email || "").slice(0, 80);
+      if (!allows(route.need, role)) {
+        const why = role ? "Only the owner can do this." : "You are not on this queue's team.";
+        return isPage(route.forward) ? html(`<!doctype html><meta charset=utf-8><p>${why}</p>`, 403) : json({ error: why }, 403);
+      }
+    }
+    return queueRoute(request, env, row, route.forward, origin, role, actor);
+  }
+
+  return new Response("Not found", { status: 404 });
+}
 
 // Better Auth's session cookie ("__Secure-" in front on https). No cookie: skip the database lookup.
 const hasSessionCookie = (request: Request): boolean => /(?:^|;\s*)(?:__Secure-)?better-auth\.session_token=/.test(request.headers.get("Cookie") ?? "");
@@ -206,6 +220,13 @@ async function queueRoute(request: Request, env: Env, row: QueueRow, forward: st
       ip: request.headers.get("cf-connecting-ip"), hostname: new URL(request.url).hostname, queueId: row.id,
     });
     if (!g.ok) return json({ error: g.error }, g.status);
+  }
+
+  // Public live connections (a phone's ticket, the TV): limited per queue and IP, so one script can't open
+  // thousands. A phone that's refused falls back to polling every 10 s.
+  if (forward.startsWith("/ws/") && forward !== "/ws/staff") {
+    const { success } = await env.WS_LIMIT.limit({ key: `${row.id}:${request.headers.get("cf-connecting-ip") ?? "unknown"}` });
+    if (!success) return json({ error: "busy" }, 429);
   }
 
   // API calls and live connections: same request, path rewritten to the queue's own route.

@@ -3,7 +3,7 @@
 // and runs the automatic daily reset with a Durable Object alarm.
 
 import { DurableObject } from "cloudflare:workers";
-import { QueueCore, isAction, MAX_TICKETS_PER_DAY, pushPayload, queueGate } from "./queue-core.ts";
+import { QueueCore, isAction, isPushEndpoint, MAX_TICKETS_PER_DAY, pushPayload, queueGate } from "./queue-core.ts";
 import type { Meta, Ticket } from "./queue-core.ts";
 import { sendPush } from "./push.ts";
 import type { VapidKeys } from "./push.ts";
@@ -14,6 +14,11 @@ import type { DaySummary } from "./reports.ts";
 
 const POLL_ONLINE_MS = 25_000; // phone counts as "page open" if it polled this recently (fallback mode)
 const MAX_BODY = 10_000;
+// Live connections anyone can open. Every queue change is sent down each one, so junk connections
+// would slow Notify for the whole shop. A ticket needs 1 (a second tab or a reconnect can briefly make 2);
+// a shop needs a TV or two.
+const MAX_SOCKETS_PER_TICKET = 3;
+const MAX_DISPLAY_SOCKETS = 10;
 const DAYS_KEPT = 400; // Reports go back about a year
 
 const json = (obj: unknown, status = 200): Response => new Response(JSON.stringify(obj), { status, headers: { "Content-Type": "application/json" } });
@@ -202,6 +207,12 @@ export class QueueDO extends DurableObject<Env> {
     if (p === "/ws/staff") return this.#acceptSocket(request, "staff", () => this.staffState());
     if ((m = p.match(/^\/ws\/t\/([a-f0-9]{12})$/))) {
       const id = m[1]!;
+      // Only for a ticket that's in the queue. A phone whose ticket is gone falls back to polling,
+      // which tells it the ticket was reset or removed.
+      if (!this.core.tickets.has(id)) return new Response("No such ticket", { status: 404 });
+      // Over the limit: the oldest connections for this ticket make room (their page reconnects if still open).
+      const mine = this.ctx.getWebSockets("t:" + id);
+      for (const old of mine.slice(0, Math.max(0, mine.length - MAX_SOCKETS_PER_TICKET + 1))) try { old.close(1000, "replaced"); } catch {}
       return this.#acceptSocket(request, "t:" + id, () => this.#customerMsg(id), () => this.#broadcastStaff());
     }
 
@@ -225,7 +236,11 @@ export class QueueDO extends DurableObject<Env> {
     // For the join page: queue name, people waiting, and the wait a new customer can expect.
     if (p === "/api/info") return json(this.#queueInfo());
     // The "Now calling" TV: numbers only, live over a socket, with a JSON fallback for polling.
-    if (p === "/ws/display") return this.#acceptSocket(request, "display", () => this.core.displayView());
+    if (p === "/ws/display") {
+      // Full: the screen polls /api/display every 10 s instead.
+      if (this.ctx.getWebSockets("display").length >= MAX_DISPLAY_SOCKETS) return new Response("Too many display screens", { status: 429 });
+      return this.#acceptSocket(request, "display", () => this.core.displayView());
+    }
     if (p === "/api/display") return json(this.core.displayView());
 
     if (p === "/api/join" && post) {
@@ -258,6 +273,10 @@ export class QueueDO extends DurableObject<Env> {
       const sub = await readJson(request);
       const ok = this.core.subscribe(m[1]!, sub);
       if (ok) { this.#save(); this.#broadcastStaff(); }
+      // Shows which push services phones use that aren't on the allowed list yet (host only, no address).
+      else if (this.core.tickets.has(m[1]!) && typeof sub?.endpoint === "string" && !isPushEndpoint(sub.endpoint)) {
+        console.log(`push address refused: ${URL.canParse(sub.endpoint) ? new URL(sub.endpoint).hostname : "not a URL"}`);
+      }
       return json({ ok });
     }
 

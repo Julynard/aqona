@@ -107,6 +107,24 @@ export const NAME_MAX = 30;
 export const MAX_TICKETS_PER_DAY = 999;
 export const QUEUE_NAME_MAX = 60;
 export const CLAIM_MINUTES_MAX = 30;
+
+// Push addresses are only accepted from the browsers' own push services, so a made-up address can't
+// make the Worker send requests to any other server when staff tap Notify.
+//   Chrome, Android, Samsung Internet, Opera: FCM.  Firefox: Mozilla.  Safari (Mac, iPhone): Apple.  Edge: Windows.
+const PUSH_HOSTS: readonly RegExp[] = [
+  /^fcm\.googleapis\.com$/, /^android\.googleapis\.com$/,
+  /(^|\.)push\.services\.mozilla\.com$/, /(^|\.)push\.apple\.com$/, /(^|\.)notify\.windows\.com$/,
+];
+const PUSH_ENDPOINT_MAX = 2048;
+
+/** Whether `endpoint` is an https address at a known browser push service (no other port, no user name). */
+export function isPushEndpoint(endpoint: unknown): endpoint is string {
+  if (typeof endpoint !== "string" || endpoint.length > PUSH_ENDPOINT_MAX) return false;
+  let u: URL;
+  try { u = new URL(endpoint); } catch { return false; }
+  if (u.protocol !== "https:" || u.port !== "" || u.username || u.password) return false;
+  return PUSH_HOSTS.some((re) => re.test(u.hostname));
+}
 export const DEFAULT_SETTINGS: Readonly<Settings> = Object.freeze({
   autoReset: true, resetTime: "00:00", timeZone: "Asia/Manila", queueName: "", claimMinutes: 5,
   nearbyOnly: false, shopLat: null, shopLng: null,
@@ -287,7 +305,7 @@ export class QueueCore {
     const t = this.tickets.get(id);
     if (!t || !sub || typeof sub !== "object") return false;
     const { endpoint, keys } = sub as { endpoint?: unknown; keys?: { p256dh?: unknown; auth?: unknown } };
-    if (typeof endpoint !== "string" || !/^https:\/\//.test(endpoint)) return false;
+    if (!isPushEndpoint(endpoint)) return false;
     if (!keys || typeof keys.p256dh !== "string" || typeof keys.auth !== "string") return false;
     const clean: PushSubscriptionJSON = { endpoint, keys: { p256dh: keys.p256dh, auth: keys.auth } };
     t.subs = t.subs.filter((s) => s.endpoint !== clean.endpoint).slice(-4); // a phone needs 1; cap junk
