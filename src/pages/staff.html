@@ -859,6 +859,8 @@ function renderNav(){
 function go(key){
   // Free shops: Pro items and the plan chip open the upgrade modal over the current page.
   // Before the plan is known, wait (the /api/app/me answer calls go again).
+  // "#max" (from Home when every counter is used): the Max version of the upgrade pop-up.
+  if (key === 'max') { if (!PLAN_KNOWN) PENDING = 'max'; else openUpgrade('max'); key = tab; }
   if (LOCKED[key] || key === 'plan') {
     if (!PLAN_KNOWN) { PENDING = key; key = tab; }
     else if (key === 'plan' && !CAN_MANAGE) key = tab === key ? 'queue' : tab; // staff: only the owner manages the plan
