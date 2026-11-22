@@ -55,6 +55,12 @@
   .shopsw summary{list-style:none;cursor:pointer;min-height:52px;padding:0 12px;border:2px solid var(--ink);border-radius:6px;background:var(--paper);display:flex;align-items:center;justify-content:space-between;gap:10px}
   .shopsw summary::-webkit-details-marker{display:none}
   .shopsw summary b{display:block;font-size:14px;line-height:1.2}.shopsw summary span{font-size:12px}
+  /* counter switcher (sidebar bottom, above the shop switcher) */
+  .ctrsw summary{background:#fff;min-height:48px}
+  .ctrsw summary .cnm{display:flex;align-items:center;gap:8px;min-width:0}
+  .ctrsw summary .cnm b{display:inline;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .ctrsw .menu .add{color:var(--accent);font-weight:800;justify-content:flex-start}
+  .ctrsw .menu .add span{color:var(--mute);font-weight:600}
   .shopsw .menu{position:absolute;left:0;bottom:calc(100% + 8px);width:320px;background:#fff;border:2px solid var(--ink);border-radius:8px;box-shadow:0 14px 30px rgba(10,42,74,.14);padding:6px;display:flex;flex-direction:column;z-index:15}
     .phoneonly{display:flex!important}
   .menu .who{padding:10px 12px 12px;font-size:13px;color:var(--soft);border-bottom:1px solid var(--line);margin-bottom:4px}
@@ -274,6 +280,11 @@
     <div class="groups" id="groups"></div>
     <div class="navfoot">
       <div class="usage" id="usage"></div>
+      <details class="shopsw ctrsw hide" id="ctrsw">
+        <summary aria-label="Switch counter"><span class="cnm"><b id="ctrName">Counter 1</b><span class="count" id="ctrCount">0</span></span>
+          <svg class="caret" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></summary>
+        <div class="menu" id="ctrMenu"></div>
+      </details>
       <details class="shopsw" id="shopsw">
         <summary aria-label="Switch shop"><span><b id="qShop">Your shop</b><span id="qCounter"></span></span>
           <svg class="caret" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></summary>
@@ -566,6 +577,7 @@ const UPGRADES = {
   plan:     { plan: 'pro', kick: 'Pro plan', title: 'Grow past the Free limits.', body: 'More counters, more staff, no daily ticket limit, plus your own branding, reports and the activity log.', hl: '' },
   max:      { plan: 'max', kick: 'Max plan', title: 'For busy shops and food parks.', body: 'Everything in Pro, plus room for up to 10 counters, unlimited staff, branches and one QR for a whole food park.', hl: '' },
   staff:    { plan: 'max', kick: 'Team', title: 'Your team is full: 5 of 5 staff.', body: 'Max has no staff limit, so every shift can have its own sign-in.', hl: 'Unlimited staff' },
+  morecounters: { plan: 'pro', kick: 'Counters', title: 'Add more counters.', body: 'Free includes 1 counter. Pro gives you up to 5, each with its own line, QR code and display screen.', hl: 'Up to 5 counters' },
   counters: { plan: 'max', kick: 'Counters', title: "You've used all 5 counters.", body: 'Pro includes 5 counters. Max gives you up to 10, so a drive-thru, a second cashier or a pick-up window each get their own line.', hl: 'Up to 10 counters' },
 };
 function openUpgrade(key){
@@ -722,6 +734,43 @@ async function loadLog(){
     : '<tr><td colspan="5" class="muted" style="padding:20px 16px">Nothing happened on this day yet.</td></tr>';
 }
 
+// ---------- counter switcher (sidebar bottom): every counter in this shop, and adding one ----------
+const cname = q => q.name.split(' · ')[1] || q.name;
+function renderCounters(){
+  if (!ME_HERE) return;
+  const qs = ME_HERE.queues, here = qs.find(q => BASE === '/q/' + q.slug);
+  // Staff with one counter have nothing to switch to; owners always get it (to add a counter).
+  $('ctrsw').classList.toggle('hide', !CAN_MANAGE && qs.length < 2);
+  if (here) $('ctrName').textContent = cname(here);
+  const keep = ['queue', 'qr', 'display', 'settings'].includes(tab) ? tab : 'queue';
+  const cap = ME_HERE.limits ? ME_HERE.limits.queues : 1;
+  $('ctrMenu').innerHTML = '<div class="mtitle">Counters</div>' + qs.map(q =>
+    '<a href="/q/' + esc(q.slug) + '/staff#' + keep + '"' + (q === here ? ' aria-current="true"' : '') + '><span>' + esc(cname(q)) + '</span><span class="count" id="cw-' + esc(q.id) + '">…</span></a>').join('') +
+    (CAN_MANAGE ? '<button type="button" class="add" onclick="addCounterHere()">+ Add a counter&nbsp;<span>(' + qs.length + ' of ' + cap + ')</span></button>' : '');
+}
+// Waiting counts are fetched when the menu opens (one small request per counter).
+$('ctrsw').addEventListener('toggle', () => {
+  if (!$('ctrsw').open || !ME_HERE) return;
+  ME_HERE.queues.forEach(async q => {
+    try {
+      const d = await (await fetch('/q/' + q.slug + '/api/state', { cache: 'no-store' })).json();
+      const el = $('cw-' + q.id);
+      if (el) el.textContent = (d.tickets || []).filter(t => t.status !== 'done' && t.status !== 'noshow').length + ' waiting';
+    } catch(e) {}
+  });
+});
+async function addCounterHere(){
+  $('ctrsw').open = false;
+  const qs = ME_HERE.queues, cap = ME_HERE.limits ? ME_HERE.limits.queues : 1;
+  if (qs.length >= cap) { if (PLAN === 'max') alert('Max has up to ' + cap + ' counters. Message Aqona if you need more.'); else openUpgrade(PLAN === 'free' ? 'morecounters' : 'counters'); return; }
+  const name = (prompt('Name of the new counter (for example: Drive-thru, Counter 2):') || '').trim();
+  if (!name) return;
+  try {
+    const d = await teamApi('/queues', { method: 'POST', body: JSON.stringify({ workspaceId: TEAM_WS, name: ME_HERE.name + ' · ' + name }) });
+    location.href = '/q/' + d.slug + '/staff#settings';
+  } catch(e) { alert(e.message); }
+}
+
 // ---------- Your plan (paid shops) ----------
 async function renderPlan(){
   const p = PLANS_INFO[PLAN] || PLANS_INFO.pro, max = PLAN === 'max';
@@ -762,7 +811,7 @@ const DOTS = '<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor
 async function teamApi(path, opts = {}){
   const r = await fetch('/api/app' + path, { ...opts, headers: { 'Content-Type': 'application/json' } });
   const d = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(d.error || 'Something went wrong. Please try again.');
+  if (!r.ok) throw new Error((d.error === 'upgrade' && d.message) || d.error || 'Something went wrong. Please try again.');
   return d;
 }
 async function loadTeam(){
@@ -850,6 +899,7 @@ function applyPlan(plan, superadmin, workspaceId){
 // ---------- sidebar + tabs (tab kept in the address, so a refresh stays put) ----------
 function renderNav(){
   const open = state ? state.tickets.filter(t => t.status !== 'done' && t.status !== 'noshow').length : 0;
+  $('ctrCount').textContent = open;
   $('groups').innerHTML = groups().map(([title, items]) =>
     '<div class="group"><div class="gtitle">' + title + '</div>' + items.map(([key, label, locked]) =>
       (key === 'home' ? '<a class="item" href="/app#home">' : '<button class="item" onclick="go(\'' + key + '\')"' + (tab === key ? ' aria-current="page"' : '') + '>') +
@@ -881,8 +931,8 @@ function go(key){
   $('acct').open = false;
 }
 window.addEventListener('hashchange', () => go(location.hash.slice(1)));
-document.addEventListener('click', e => { for (const d of [$('acct'), $('shopsw'), $('planMenu'), ...document.querySelectorAll('.rowmenu[open]')]) if (d.open && !d.contains(e.target)) d.open = false; });
-document.addEventListener('keydown', e => { if (e.key === 'Escape') { $('acct').open = false; $('shopsw').open = false; $('planMenu').open = false; } });
+document.addEventListener('click', e => { for (const d of [$('acct'), $('shopsw'), $('ctrsw'), $('planMenu'), ...document.querySelectorAll('.rowmenu[open]')]) if (d.open && !d.contains(e.target)) d.open = false; });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') { $('acct').open = false; $('shopsw').open = false; $('ctrsw').open = false; $('planMenu').open = false; } });
 fetch('/api/app/me', {cache:'no-store'}).then(r => r.ok ? r.json() : null).then(me => {
   if (!me || !me.workspaces) return;
   const here = me.workspaces.find(w => w.queues.some(q => BASE === '/q/' + q.slug));
@@ -892,6 +942,7 @@ fetch('/api/app/me', {cache:'no-store'}).then(r => r.ok ? r.json() : null).then(
   TICKET_LIMIT = here && here.limits ? here.limits.softTicketsPerDay : null;
   renderUsage();
   TEAM_WS = here ? here.id : '';
+  renderCounters();
   applyPlan(PLAN, me.superadmin, here && (here.role === 'owner' || me.superadmin) ? here.id : '');
   go(PENDING || tab); PENDING = '';
   const links = me.workspaces.map(w => {
