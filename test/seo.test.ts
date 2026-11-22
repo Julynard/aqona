@@ -108,8 +108,16 @@ test("what customer data is kept is stated the way the privacy notice states it"
   }
 });
 
-test("Google Search Console's verification file is served at its exact path", () => {
-  assert.equal(siteVerificationFile("/google6c36e82202683811.html"), "google-site-verification: google6c36e82202683811.html");
+test("Google Search Console's verification file is served at its exact path, as HTML", () => {
+  assert.deepEqual(siteVerificationFile("/google6c36e82202683811.html"), { body: "google-site-verification: google6c36e82202683811.html", type: "text/html; charset=utf-8" });
   assert.equal(siteVerificationFile("/google0000000000000000.html"), null);
   assert.equal(siteVerificationFile("/"), null);
+});
+
+test("Bing Webmaster Tools' verification file is served at its exact path", () => {
+  assert.deepEqual(siteVerificationFile("/BingSiteAuth.xml"), {
+    body: '<?xml version="1.0"?>\n<users>\n\t<user>91668FEE5F03EBAA76B85F6A51317AD1</user>\n</users>',
+    type: "application/xml",
+  });
+  assert.equal(siteVerificationFile("/bingsiteauth.xml"), null);
 });

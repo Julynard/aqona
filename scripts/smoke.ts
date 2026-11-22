@@ -89,6 +89,7 @@ for (const p of ["/", "/login", "/privacy", "/about", "/sw.js", "/icon.svg", "/m
 check("unknown path -> 404", (await site("/nope")).status === 404);
 // ---------- search engines ----------
 for (const p of ["/robots.txt", "/sitemap.xml"]) check(`GET ${p} -> 200`, (await site(p)).status === 200);
+check("Bing verification file served", (await (await site("/BingSiteAuth.xml")).text()).includes("<user>91668FEE5F03EBAA76B85F6A51317AD1</user>"));
 check("Google verification file served", (await (await site("/google6c36e82202683811.html")).text()) === "google-site-verification: google6c36e82202683811.html");
 const llms = await site("/llms.txt");
 check("llms.txt -> 200, starts with # Aqona", llms.status === 200 && (await llms.text()).startsWith("# Aqona"));
