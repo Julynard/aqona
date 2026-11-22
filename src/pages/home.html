@@ -66,6 +66,7 @@
   @keyframes logos-slide{from{transform:translateX(0)}to{transform:translateX(-50%)}}
   @media (prefers-reduced-motion:reduce){.logo-row{-webkit-mask-image:none;mask-image:none}.logo-track{animation:none;width:auto}.logo-row ul{flex-wrap:wrap;justify-content:center;padding:0}.logo-row ul[aria-hidden]{display:none}}
   /* Staff side: a copy of the counter page (staff.html) with made-up tickets. Same status colours as the app.
+     The section stays one column until each half is wide enough for the full table (about 470px).
      On phones the Done buttons and the "Page open" lines hide so the table fits. */
   .cm{background:#FFFFFF;border:3px solid #0A2A4A;border-radius:6px;box-shadow:0 10px 24px rgba(10,42,74,.12);overflow:hidden}
   .cm-top{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:16px 18px 6px}
@@ -89,7 +90,8 @@
   .cm .act.notify{background:var(--accent);color:#FFFFFF}
   .cm .act+.act{margin-left:6px}
   .cm .small{white-space:nowrap}
-  @media (max-width:520px){.cm .act.done,.cm .small{display:none}.cm .num{font-size:22px}}
+  @media (max-width:520px){.cm .act.done,.cm .small{display:none}.cm .num{font-size:22px}.cm th,.cm td{padding-left:6px;padding-right:6px}.cm th:first-child,.cm td:first-child{padding-left:14px}.cm th:last-child,.cm td:last-child{padding-right:14px}}
+  @media (max-width:400px){.cm th,.cm td{padding-left:4px;padding-right:4px}.cm th{letter-spacing:0}.cm .num{font-size:20px}.cm .pill{padding:3px 8px}.cm .act{padding:0 10px}}
   @media (prefers-reduced-motion:reduce){.cm .pill.ringing{animation:none}}
 </style></head><body>
 <div class="page-bg" style="color: #0A2A4A; font-family: Inter, system-ui, sans-serif; min-height: 100vh">
@@ -208,7 +210,7 @@
       </ol>
     </section>
 
-    <section aria-labelledby="staff-title" style="max-width: 1200px; margin: 0 auto; padding: 48px 24px 40px; display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 40px; align-items: center">
+    <section aria-labelledby="staff-title" style="max-width: 1200px; margin: 0 auto; padding: 48px 24px 40px; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 470px), 1fr)); gap: 40px; align-items: center">
       <div style="display: flex; flex-direction: column; gap: 14px; max-width: 34em">
         <h2 id="staff-title" style="margin: 0; font-family: Anton, Impact, sans-serif; font-weight: 400; font-size: clamp(40px, 5vw, 64px); line-height: 1">Your side: one tap.</h2>
         <p style="margin: 0; font-size: 18px; line-height: 1.55; color: #33506E">Every ticket on one screen, on a phone, tablet or laptop. Tap Notify and that customer's phone rings.</p>
