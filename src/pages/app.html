@@ -293,6 +293,8 @@ const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>'
 const LOCK = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#6B7280" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-label="Locked, Pro plan"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>';
 const CHEV = '<svg class="chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>';
 const counterName = q => (q.name.split(' · ')[1] || 'Counter 1');
+// The counter someone opens to: the one the owner picked for them (staff), else the first.
+const homeQ = w => w.queues.find(q => q.id === w.home) || w.queues[0];
 let me = null, shop = null, tab = 'home';
 // ---------- plan chip; super admins can switch the shop's plan here ----------
 const PLAN_LABEL = { free: 'Free', pro: 'Pro', max: 'Max' };
@@ -345,7 +347,7 @@ async function load(){
     return;
   }
   // Staff open straight onto their counter (only from a plain /app, so the Home link still works for them).
-  if (!owned.length && !location.hash && me.workspaces[0].queues[0]) { location.replace('/q/' + me.workspaces[0].queues[0].slug + '/staff'); return; }
+  if (!owned.length && !location.hash && homeQ(me.workspaces[0])) { location.replace('/q/' + homeQ(me.workspaces[0]).slug + '/staff'); return; }
   const want = new URLSearchParams(location.search).get('shop');
   shop = me.workspaces.find(w => w.id === want) || owned[0] || me.workspaces[0];
   $('loading').classList.add('hide');
@@ -379,9 +381,9 @@ function renderShell(){
   $('swShop').textContent = shop.name;
   $('swSub').textContent = (q ? counterName(q) + ' · ' : '') + (owner ? 'Owner' : 'Staff');
   const shopLinks = me.workspaces.map(w => {
-    const href = w.role === 'owner' ? '/app?shop=' + encodeURIComponent(w.id) + '#home' : (w.queues[0] ? '/q/' + w.queues[0].slug + '/staff' : '#');
+    const href = w.role === 'owner' ? '/app?shop=' + encodeURIComponent(w.id) + '#home' : (homeQ(w) ? '/q/' + homeQ(w).slug + '/staff' : '#');
     return '<a href="' + esc(href) + '"' + (w.id === shop.id ? ' aria-current="true"' : '') + '><span><b style="display:block">' + esc(w.name) + '</b>' +
-      '<span style="font-size:12px;font-weight:500">' + esc(w.queues[0] ? counterName(w.queues[0]) : 'No counter') + '</span></span>' +
+      '<span style="font-size:12px;font-weight:500">' + esc(homeQ(w) ? counterName(homeQ(w)) : 'No counter') + '</span></span>' +
       '<span class="role' + (w.role === 'owner' ? ' owner' : '') + '">' + (w.role === 'owner' ? 'Owner' : 'Staff') + '</span></a>';
   }).join('');
   $('swMenu').innerHTML = '<div class="mtitle">Your shops</div>' + shopLinks;
