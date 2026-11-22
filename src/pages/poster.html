@@ -36,7 +36,8 @@
   }
   /* Small screens only: show the whole sheet smaller. Never when printing (the page is narrower than 794px). */
   @media screen and (max-width:793px){.sheet{zoom:.45;margin:12px auto}}
-</style></head><body>
+  .badge img{width:100%;height:100%;object-fit:contain;border-radius:14px;background:#fff}
+</style>__BRAND_CSS__</head><body>
 <button class="print" onclick="print()">Print</button>
 <div class="sheet">
   <div style="display:flex;align-items:center;gap:14px" id="shopRow">
@@ -57,7 +58,7 @@
 
   <div class="foot">
     <div style="font-size:16px;color:var(--soft)">No app · No sign-up · No phone number</div>
-    <div class="sg" style="font-size:22px;letter-spacing:-.02em"><span style="color:var(--accent)">aqo</span>na <span style="font-family:Inter,sans-serif;font-weight:400;font-size:16px;color:var(--mute)">· Ako na!</span></div>
+    <div class="sg" style="font-size:22px;letter-spacing:-.02em"><span class="aqo" style="color:var(--accent)">aqo</span>na <span style="font-family:Inter,sans-serif;font-weight:400;font-size:16px;color:var(--mute)">· Ako na!</span></div>
   </div>
 </div>
 <script>
@@ -65,6 +66,10 @@ new QRCode(document.getElementById('qr'), { text: '__JOIN__', width: 680, height
 // Badge: initials of the shop name (the part before " · ").
 const shop = document.getElementById('shop').textContent.split(' · ')[0];
 if (!shop.trim()) document.getElementById('shopRow').style.display = 'none';
-document.getElementById('badge').textContent = shop.split(/\s+/).filter(w => /^[\p{L}\p{N}]/u.test(w)).slice(0, 2).map(w => w[0].toUpperCase()).join('') || 'Q';
+// The shop's logo (Branding, paid plans) takes the badge's place.
+const LOGO = '__LOGO__';
+const badge = document.getElementById('badge');
+if (LOGO) { const img = new Image(); img.src = LOGO; img.alt = ''; badge.textContent = ''; badge.style.background = '#fff'; badge.style.border = '2px solid #E3E6EA'; badge.append(img); }
+else badge.textContent = shop.split(/\s+/).filter(w => /^[\p{L}\p{N}]/u.test(w)).slice(0, 2).map(w => w[0].toUpperCase()).join('') || 'Q';
 </script>
 </body></html>

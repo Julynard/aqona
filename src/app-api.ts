@@ -8,6 +8,7 @@ import { createQueue, deleteQueueRow, memberRole, queuesOf, roleIn, slugTaken } 
 import { acceptProblem, addMember, createInvite, inviteById, inviteProblem, invitesForEmail, invitesOf, membersOf, normEmail, removeMember, seatsLeft, setInviteStatus } from "./team.ts";
 import { allows, isSuperadmin } from "./access.ts";
 import type { QueueRow } from "./queues.ts";
+import { ACCENTS, PAPERS, LOGO_MAX_BYTES, LOGO_TYPES, accentProblem, brandingFor, isPaid, logoUrl, newLogoKey, normHex, paperProblem, saveBranding } from "./branding.ts";
 
 const NAME_MAX = 60;
 const json = (obj: unknown, status = 200): Response => new Response(JSON.stringify(obj), { status, headers: { "Content-Type": "application/json" } });
@@ -46,6 +47,25 @@ export async function handleAppApi(request: Request, env: Env, auth: Auth, sessi
   if (!session) return json({ error: "log in first" }, 401);
   const p = new URL(request.url).pathname;
   const userId = session.user.id;
+
+  // Logo upload: the body is the image itself, so it's handled before the JSON body is read.
+  if (p === "/api/app/branding/logo" && request.method === "PUT") {
+    const workspaceId = new URL(request.url).searchParams.get("workspaceId") ?? "";
+    if (!workspaceId || !allows("owner", await roleIn(env, session.user, workspaceId))) return json({ error: "Only the owner can change the branding." }, 403);
+    const { plan, branding } = await brandingFor(env.DB, workspaceId);
+    if (!isPaid(plan)) return json({ error: "upgrade", message: "Branding comes with Pro." }, 402);
+    const type = (request.headers.get("Content-Type") ?? "").split(";")[0]!.trim().toLowerCase();
+    const ext = LOGO_TYPES[type];
+    if (!ext) return json({ error: "Use a PNG, JPG or WebP image." }, 415);
+    const bytes = await request.arrayBuffer();
+    if (!bytes.byteLength) return json({ error: "That file is empty." }, 400);
+    if (bytes.byteLength > LOGO_MAX_BYTES) return json({ error: "That logo is too big. Use an image under 512 KB." }, 413);
+    const key = newLogoKey(workspaceId, ext);
+    await env.LOGOS.put(key, bytes, { httpMetadata: { contentType: type } });
+    if (branding.logoKey) await env.LOGOS.delete(branding.logoKey);
+    await saveBranding(env.DB, workspaceId, { ...branding, logoKey: key });
+    return json({ ok: true, logo: logoUrl(key) });
+  }
   // Body is optional (GET, DELETE of a queue); when present it must be a JSON object.
   const text = request.method === "GET" ? "" : (await request.text()).slice(0, 10_000);
   let body: Record<string, unknown> | null = {};
@@ -156,6 +176,32 @@ export async function handleAppApi(request: Request, env: Env, auth: Auth, sessi
     return json({ ok: true });
   }
 
+  // ---------- branding (owner of a paid shop) ----------
+  if (p === "/api/app/branding" && request.method === "GET") {
+    const workspaceId = new URL(request.url).searchParams.get("workspaceId") ?? "";
+    if (!(await ownerOf(workspaceId))) return json({ error: "Only the owner can see the branding." }, 403);
+    const { plan, branding } = await brandingFor(env.DB, workspaceId);
+    return json({ plan, accent: branding.accent, paper: branding.paper, logo: logoUrl(branding.logoKey), accents: ACCENTS, papers: PAPERS });
+  }
+
+  if (p === "/api/app/branding" && request.method === "POST") {
+    const workspaceId = typeof body.workspaceId === "string" ? body.workspaceId : "";
+    if (!(await ownerOf(workspaceId))) return json({ error: "Only the owner can change the branding." }, 403);
+    const { plan, branding } = await brandingFor(env.DB, workspaceId);
+    if (!isPaid(plan)) return json({ error: "upgrade", message: "Branding comes with Pro." }, 402);
+    // null = back to Aqona's colours.
+    const accent = body.accent === null ? null : normHex(body.accent);
+    const paper = body.paper === null ? null : normHex(body.paper);
+    if (body.accent !== null && !accent) return json({ error: "Pick a main colour." }, 400);
+    if (body.paper !== null && !paper) return json({ error: "Pick a ticket paper colour." }, 400);
+    const problem = (accent && accentProblem(accent)) || (paper && paperProblem(paper));
+    if (problem) return json({ error: problem }, 400);
+    let logoKey = branding.logoKey;
+    if (body.removeLogo === true && logoKey) { await env.LOGOS.delete(logoKey); logoKey = null; }
+    await saveBranding(env.DB, workspaceId, { accent, paper, logoKey });
+    return json({ ok: true, accent, paper, logo: logoUrl(logoKey) });
+  }
+
   // Aqona's own people (SUPERADMIN_EMAILS) can put a shop on any plan by hand, e.g. to try Pro before payments exist.
   if (p === "/api/app/plan" && request.method === "POST") {
     if (!isSuperadmin(session.user.email, env.SUPERADMIN_EMAILS)) return json({ error: "Only Aqona admins can change a plan." }, 403);
@@ -178,6 +224,8 @@ export async function handleAppApi(request: Request, env: Env, auth: Auth, sessi
     // Workspaces this person owns go with them (one owner per workspace), including every queue's live data.
     for (const w of (await workspacesOf(env.DB, userId)).filter((x) => x.role === "owner")) {
       for (const q of await queuesOf(env.DB, w.id)) await deleteQueue(env, q);
+      const logo = (await brandingFor(env.DB, w.id)).branding.logoKey;
+      if (logo) await env.LOGOS.delete(logo);
       await env.DB.prepare('delete from "organization" where id = ?').bind(w.id).run();
     }
     // Sessions, sign-in methods and memberships go with the user (foreign keys cascade).

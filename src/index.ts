@@ -24,6 +24,7 @@ import type { CustomerView, PublicTicket } from "./queue-core.ts";
 import { safeJson, fill, escHtml, safeNext } from "./html.ts";
 import { guardJoin } from "./join-guard.ts";
 import { inviteById, isLive } from "./team.ts";
+import { LOGO_KEY, brandCss, brandingFor, pageBrand } from "./branding.ts";
 
 interface QueueInfo { queueName: string; waiting: number; waitMin: number | null; nextNum: number; nearbyOnly: boolean }
 
@@ -72,6 +73,16 @@ export default {
       const state = !inv || !names ? "missing" : inv.status === "canceled" ? "canceled" : inv.status === "accepted" ? "used" : !isLive(inv, Date.now()) ? "expired" : "ok";
       const info = { id: inv?.id ?? "", state, shop: names?.shop ?? "", inviter: names?.inviter ?? "", email: inv?.email ?? "", me: session?.user.email ?? null };
       return html(fill(INVITE_HTML, { INVITE: safeJson(info) }));
+    }
+
+    // Shop logos (Branding). Keys are random, so each one is cached for good; a new upload gets a new key.
+    if ((m = p.match(/^\/logo\/(.+)$/)) && LOGO_KEY.test(m[1]!)) {
+      const obj = await env.LOGOS.get(m[1]!);
+      if (!obj) return new Response("Not found", { status: 404 });
+      return new Response(obj.body, { headers: {
+        "Content-Type": obj.httpMetadata?.contentType ?? "application/octet-stream",
+        "Cache-Control": "public, max-age=31536000, immutable", "X-Content-Type-Options": "nosniff",
+      } });
     }
 
     if (p === "/sw.js") return send(SW_JS, "application/javascript", { "Service-Worker-Allowed": "/", "Cache-Control": "no-cache" });
@@ -137,18 +148,22 @@ async function queueRoute(request: Request, env: Env, row: QueueRow, forward: st
     return r.ok ? ((await r.json()) as T) : null;
   };
   let m: RegExpMatchArray | null;
+  // The shop's own colours and logo, on paid plans only (customer pages, poster, display screen).
+  const brand = async () => { const { plan, branding } = await brandingFor(env.DB, row.workspace_id); return pageBrand(plan, branding); };
 
   if (forward === "/staff") return html(fill(STAFF_HTML, { JOIN: origin + base, BASE: base, CAN_MANAGE: String(canManage(role)) }));
   // The "Now calling" screen for a TV at the counter: public, ticket numbers only.
   if (forward === "/display") {
     const info = await internal<QueueInfo>("/api/info");
     if (!info) return notFound();
-    return html(fill(DISPLAY_HTML, { JOIN: origin + base, BASE: base, QUEUE_NAME: escHtml(info.queueName || "Now calling") }));
+    const b = await brand();
+    return html(fill(DISPLAY_HTML, { JOIN: origin + base, BASE: base, QUEUE_NAME: escHtml(info.queueName || "Now calling"), BRAND_CSS: brandCss(b), LOGO: escHtml(b.logo) }));
   }
   if (forward === "/qr") {
     const info = await internal<QueueInfo>("/api/info");
     if (!info) return notFound();
-    return html(fill(POSTER_HTML, { JOIN: origin + base, QUEUE_NAME: escHtml(info.queueName) }));
+    const b = await brand();
+    return html(fill(POSTER_HTML, { JOIN: origin + base, QUEUE_NAME: escHtml(info.queueName), BRAND_CSS: brandCss(b), LOGO: escHtml(b.logo) }));
   }
   if ((m = forward.match(/^\/manifest\/([a-f0-9]{12})\.json$/))) {
     return send(manifest(`${base}/t/${m[1]}`, `${base}/`), "application/manifest+json");
@@ -170,7 +185,9 @@ async function queueRoute(request: Request, env: Env, row: QueueRow, forward: st
       info = await internal<QueueInfo>("/api/info");
       if (!info) return notFound();
     }
+    const b = await brand();
     return html(fill(CUSTOMER_HTML, {
+      BRAND_CSS: brandCss(b), LOGO: escHtml(b.logo),
       TICKET: safeJson(ticket), VIEW: safeJson(view), QUEUE: safeJson(info), NOTICE: safeJson(notice), BASE: safeJson(base),
       VAPID: env.VAPID_PUBLIC_KEY || "", MANIFEST: ticket ? `${base}/manifest/${ticket.id}.json` : "/manifest.json",
       TURNSTILE_SITE: env.TURNSTILE_SITE_KEY,
