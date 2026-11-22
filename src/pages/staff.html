@@ -152,6 +152,38 @@
   .locked .head{font-family:Anton,Impact,sans-serif;font-size:34px;line-height:1.05}
   .locked .body{font-size:16px;line-height:1.55;max-width:560px}
   .tag{font-size:13px;font-weight:800;padding:4px 12px;border-radius:999px;background:var(--ink);color:#fff}
+  /* upgrade modal: one for every locked item; Pro by default, Max for limits only Max lifts */
+  dialog.upg{width:min(640px,calc(100vw - 32px));max-height:calc(100vh - 32px);padding:0;border:3px solid var(--ink);border-radius:8px;background:#fff;color:var(--ink);box-shadow:0 24px 60px rgba(10,42,74,.35);overflow:auto}
+  dialog.upg::backdrop{background:rgba(10,42,74,.5)}
+  .upg .top{position:relative;background:var(--paper);padding:26px 28px 22px;border-bottom:2px dashed var(--ink)}
+  .upg .x{position:absolute;top:12px;right:12px;width:44px;height:44px;border:0;border-radius:6px;background:transparent;color:var(--ink);display:flex;align-items:center;justify-content:center}
+  .upg .x:hover{background:rgba(10,42,74,.08)}
+  .upg .kick{display:flex;align-items:center;gap:10px;font-size:12px;font-weight:800;letter-spacing:.08em;text-transform:uppercase}
+  .upg h2{margin:12px 0 0;font-family:Anton,Impact,sans-serif;font-weight:400;font-size:44px;line-height:1.05}
+  .upg .lead{margin:10px 0 0;font-size:15px;line-height:1.5;color:var(--soft);max-width:520px}
+  .upg .bodyx{padding:22px 28px 26px;display:flex;flex-direction:column;gap:18px}
+  .upg .price{display:flex;align-items:baseline;gap:8px}.upg .price b{font-family:Anton,Impact,sans-serif;font-weight:400;font-size:34px}.upg .price span{font-size:14px;font-weight:700;color:var(--soft)}
+  .ticks{margin:0;padding:0;list-style:none;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 18px;font-size:14px}
+  .ticks li{display:flex;gap:8px;align-items:flex-start;font-weight:500}.ticks li.hl{font-weight:800}
+  .ticks svg{flex:none}
+  .ticks .soon{font-size:12px;font-weight:700;color:var(--soft)}
+  .upg .maxline{display:flex;align-items:center;gap:14px;padding:12px 14px;border:2px dashed #CBD0D6;border-radius:6px}
+  .upg .maxline span{flex:1;font-size:13px;line-height:1.45;color:var(--soft)}.upg .maxline b{color:var(--ink)}
+  .upg .note{padding:10px 14px;background:var(--hi);border:2px solid var(--ink);border-radius:6px;font-size:14px;font-weight:600}
+  .linkbtn{min-height:44px;padding:0;border:0;background:none;color:var(--ink);font-size:13px;font-weight:700;text-decoration:underline}
+  @media (max-width:560px){.ticks{grid-template-columns:1fr}.upg h2{font-size:34px}.upg .maxline{flex-direction:column;align-items:flex-start}}
+  /* Your plan (paid shops) */
+  .plangrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:22px;align-items:start;margin-top:20px}
+  .plancard{background:var(--paper);border:3px solid var(--ink);border-radius:6px;padding:26px;display:flex;flex-direction:column;gap:16px}
+  .plancard .nm{font-family:Anton,Impact,sans-serif;font-size:44px;line-height:1}
+  .plancard .pr{font-family:Anton,Impact,sans-serif;font-size:30px}.plancard .per{font-size:14px;font-weight:700;color:var(--soft)}
+  .plancard .foot{border-top:2px dashed var(--ink);padding-top:14px;font-size:13px;color:var(--soft)}
+  .uses{padding:26px;display:flex;flex-direction:column;gap:18px}
+  .uses h2{margin:0;font-size:13px;font-weight:800;letter-spacing:.08em;color:var(--soft)}
+  .use .top2{display:flex;justify-content:space-between;align-items:baseline;font-size:15px}.use .top2 b:first-child{font-weight:700}
+  .use .barx{height:10px;border-radius:999px;background:var(--line);overflow:hidden;margin-top:8px}.use .barx i{display:block;height:100%;background:var(--accent);border-radius:999px}
+  .use .muted{margin-top:6px}
+  .nextplan{margin-top:22px;padding:20px 26px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:16px}
 
   @media (max-width:760px){
     nav{max-width:none;min-width:0;width:100%;flex-basis:100%;border-right:0;border-bottom:1px solid var(--line);padding:14px;gap:10px}
@@ -267,7 +299,7 @@
         <div class="muted" id="teamSeats"></div>
       </form>
       <div class="card fullbar hide" id="teamFull"><div style="flex:1"><b style="font-size:16px" id="teamFullHead"></b><div style="font-size:14px;margin-top:4px">Remove someone to invite another person, or move to a bigger plan.</div></div>
-        <button class="btn ink" onclick="go('plan')">See Pro</button></div>
+        <button class="btn ink" id="teamUpBtn" onclick="openUpgrade(PLAN === 'free' ? 'team' : 'staff')">See Pro</button></div>
       <div class="card" id="teamList" style="margin-top:20px"><div class="muted" style="padding:20px 22px">Loading…</div></div>
     </section>
 
@@ -309,22 +341,61 @@
       </form>
     </section>
 
-    <!-- Pro (locked) -->
+    <!-- Your plan (paid shops; Free shops get the upgrade modal instead) -->
+    <section data-tab="plan" class="hide">
+      <div><div class="row"><h1>Your plan</h1><span class="tag" id="ypTag">Pro</span></div>
+        <div class="sub" id="ypSub"></div></div>
+      <div class="plangrid">
+        <section class="plancard" aria-label="Plan">
+          <div class="row" style="justify-content:space-between;align-items:flex-start">
+            <div><div class="nm" id="ypName">Pro</div><div style="margin-top:6px"><span class="pr" id="ypPrice">₱299</span> <span class="per" id="ypPer">/ month · or ₱2,990 a year</span></div></div>
+            <span class="tag" style="font-size:12px">Current plan</span>
+          </div>
+          <ul class="ticks" id="ypTicks"></ul>
+          <div class="foot">To change or cancel your plan, message Aqona. Online payment comes later.</div>
+        </section>
+        <section class="card uses" aria-label="Usage">
+          <h2>WHAT YOU USE</h2>
+          <div id="ypUses" style="display:flex;flex-direction:column;gap:18px"></div>
+        </section>
+      </div>
+      <div class="card nextplan" id="ypNext"></div>
+    </section>
+
+    <!-- Paid plans: features that are part of the plan but not built yet -->
     <section data-tab="locked" class="hide">
       <div class="row"><h1 id="lockedTitle"></h1><span class="tag" id="lockedTag">Pro</span></div>
       <div class="card locked" style="margin-top:20px">
-        <svg id="lockedIcon" width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="#0A2A4A" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
         <div class="head" id="lockedHead"></div>
         <div class="body" id="lockedBody"></div>
-        <div class="row" style="margin-top:6px">
-          <button class="btn ink" id="upgradeBtn" onclick="document.getElementById('upgradeMsg').textContent='Paid plans are coming soon.'">Upgrade to Pro</button>
-          <button class="btn" onclick="go('queue')">Back to counter</button>
-          <span class="msg" id="upgradeMsg" role="status"></span>
-        </div>
+        <div class="row" style="margin-top:6px"><button class="btn" onclick="go('queue')">Back to counter</button></div>
       </div>
     </section>
   </main>
 </div>
+
+<dialog class="upg" id="upg" aria-labelledby="upgTitle">
+  <div class="top">
+    <button class="x" type="button" aria-label="Close" onclick="closeUpgrade()"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+    <div class="kick"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg><span id="upgKick"></span><span class="tag" style="font-size:12px;padding:3px 10px;letter-spacing:0;text-transform:none" id="upgPlan">Pro</span></div>
+    <h2 id="upgTitle"></h2>
+    <p class="lead" id="upgBody"></p>
+  </div>
+  <div class="bodyx">
+    <div class="price"><b id="upgPrice">₱299</b><span id="upgPer">/ month · or ₱2,990 a year</span></div>
+    <ul class="ticks" id="upgTicks"></ul>
+    <div class="maxline" id="upgMax"><span>Need more than 5 counters or one QR for a whole food park? <b>Max · ₱999 a month</b> (or ₱9,990 a year): up to 10 counters, unlimited staff, branches and a food-park QR.</span>
+      <button class="btn" type="button" style="min-height:44px;font-size:13px;padding:0 14px" onclick="openUpgrade('max')">See Max</button></div>
+    <button class="linkbtn hide" type="button" id="upgBack" style="align-self:flex-start" onclick="openUpgrade('plan')">Back to Pro (₱299 a month)</button>
+    <div class="note hide" id="upgNote" role="status">Paid plans are coming soon. We'll tell you when you can switch; your counter and settings carry over.</div>
+    <div class="row" style="gap:12px">
+      <button class="btn ink" type="button" id="upgGo" autofocus onclick="$('upgNote').classList.remove('hide')">Upgrade to Pro</button>
+      <button class="btn" type="button" onclick="closeUpgrade()">Not now</button>
+      <span style="flex:1"></span>
+      <a href="/#pricing" style="font-size:14px;font-weight:700;color:var(--ink)">Compare plans</a>
+    </div>
+  </div>
+</dialog>
 
 <script>
 const JOIN = '__JOIN__';
@@ -359,14 +430,77 @@ const LOCKED = {
   branding: ['Branding', 'Make every ticket yours.', 'Use your own colours and logo on the customer ticket, the QR poster and the display screen. Status colours stay fixed so customers are never confused.'],
   reports:  ['Reports', 'See your busiest hours.', 'Average wait time, customers per day, no-show rate and busiest hours, so you know when to add staff.'],
   log:      ['Activity log', 'Know who did what.', 'Every notify, done, removal and new day, with the staff member and the time. Useful when a customer says they were skipped.'],
-  plan:     ['Pro plan', 'Grow past the Free limits.', '₱299 a month: up to 5 counters, owner + 5 staff, unlimited tickets, your own branding, reports and the activity log. Need more? Max (₱999 a month) adds up to 10 counters, branches and a food-park QR.'],
 };
-const GROUPS = [
+// Sidebar. "Your plan" shows for owners of paid shops; Free shops get the upgrade modal from the plan chip.
+const groups = () => [
   ['Your counter', [['home','Home'], ['queue','Counter'], ['qr','QR & poster'], ['display','Display screen']]],
-  ...(CAN_MANAGE ? [['Manage', [['team','Team'], ['settings','Settings']]]] : []),
+  ...(CAN_MANAGE ? [['Manage', [['team','Team'], ['settings','Settings'], ...(PLAN !== 'free' ? [['plan','Your plan']] : [])]]] : []),
   ['Pro', [['branding','Branding',1], ['reports','Reports',1], ['log','Activity log',1]]],
 ];
-let state = null, settingsShown = false, tab = 'queue', PLAN = 'free';
+// PLAN_KNOWN: /api/app/me has answered. Until then a locked tab can't be told apart from a paid one.
+let state = null, settingsShown = false, tab = 'queue', PLAN = 'free', PLAN_KNOWN = false, ME_HERE = null, PENDING = '';
+
+// ---------- upgrade modal (Pro by default; Max for the limits only Max lifts) ----------
+const TICK = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#166534" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>';
+const PLANS_INFO = {
+  pro: { name: 'Pro', price: '₱299', year: '₱2,990', ticks: ['Up to 5 counters', 'Owner + 5 staff', 'Unlimited tickets', 'Your colours and logo', 'Reports', 'Activity log'] },
+  max: { name: 'Max', price: '₱999', year: '₱9,990', ticks: ['Up to 10 counters', 'Unlimited staff', 'Branches and a food-park QR', 'Priority support', 'Everything in Pro', 'Unlimited tickets'] },
+};
+const UPGRADES = {
+  branding: { plan: 'pro', kick: 'Branding', title: 'Make every ticket yours.', body: LOCKED.branding[2], hl: 'Your colours and logo' },
+  reports:  { plan: 'pro', kick: 'Reports', title: 'See your busiest hours.', body: LOCKED.reports[2], hl: 'Reports' },
+  log:      { plan: 'pro', kick: 'Activity log', title: 'Know who did what.', body: LOCKED.log[2], hl: 'Activity log' },
+  team:     { plan: 'pro', kick: 'Team', title: 'Add more staff.', body: 'Free includes the owner and 2 staff. Pro gives you 5 staff, each with their own sign-in.', hl: 'Owner + 5 staff' },
+  plan:     { plan: 'pro', kick: 'Pro plan', title: 'Grow past the Free limits.', body: 'More counters, more staff, no daily ticket limit, plus your own branding, reports and the activity log.', hl: '' },
+  max:      { plan: 'max', kick: 'Max plan', title: 'For busy shops and food parks.', body: 'Everything in Pro, plus room for up to 10 counters, unlimited staff, branches and one QR for a whole food park.', hl: '' },
+  staff:    { plan: 'max', kick: 'Team', title: 'Your team is full: 5 of 5 staff.', body: 'Max has no staff limit, so every shift can have its own sign-in.', hl: 'Unlimited staff' },
+  counters: { plan: 'max', kick: 'Counters', title: "You've used all 5 counters.", body: 'Pro includes 5 counters. Max gives you up to 10, so a drive-thru, a second cashier or a pick-up window each get their own line.', hl: 'Up to 10 counters' },
+};
+function openUpgrade(key){
+  const u = UPGRADES[key] || UPGRADES.plan, p = PLANS_INFO[u.plan];
+  $('upgKick').textContent = u.kick; $('upgPlan').textContent = p.name;
+  $('upgTitle').textContent = u.title; $('upgBody').textContent = u.body;
+  $('upgPrice').textContent = p.price; $('upgPer').textContent = '/ month · or ' + p.year + ' a year';
+  $('upgTicks').innerHTML = p.ticks.map(t => '<li' + (t === u.hl ? ' class="hl"' : '') + '>' + TICK + '<span>' + esc(t) + '</span></li>').join('');
+  $('upgMax').classList.toggle('hide', u.plan !== 'pro');
+  $('upgBack').classList.toggle('hide', !(key === 'max' && PLAN === 'free'));
+  $('upgNote').classList.add('hide');
+  $('upgGo').textContent = 'Upgrade to ' + p.name;
+  const d = $('upg');
+  if (!d.open) d.showModal();
+  $('acct').open = false;
+}
+function closeUpgrade(){ $('upg').close(); }
+// A tap on the dimmed backdrop closes it (the click lands on the dialog element itself).
+$('upg').addEventListener('click', e => { if (e.target === $('upg')) closeUpgrade(); });
+
+// ---------- Your plan (paid shops) ----------
+async function renderPlan(){
+  const p = PLANS_INFO[PLAN] || PLANS_INFO.pro, max = PLAN === 'max';
+  const shop = ME_HERE ? ME_HERE.name : 'Your shop';
+  $('ypTag').textContent = p.name; $('ypName').textContent = p.name; $('ypPrice').textContent = p.price;
+  $('ypPer').textContent = '/ month · or ' + p.year + ' a year';
+  $('ypSub').textContent = shop + ' is on ' + p.name + '. Everything below is included; nothing is locked.';
+  const ticks = max ? ['Up to 10 counters', 'Unlimited staff', 'Unlimited tickets', 'Branches and a food-park QR', 'Display screen for a TV', 'Your colours and logo', 'Reports', 'Activity log']
+                    : ['Up to 5 counters', 'Owner + 5 staff', 'Unlimited tickets', 'Display screen for a TV', 'Your colours and logo', 'Reports', 'Activity log'];
+  // Paid features not built yet say so, until each one ships.
+  const NOT_YET = ['Your colours and logo', 'Reports', 'Activity log', 'Branches and a food-park QR'];
+  $('ypTicks').innerHTML = ticks.map(t => '<li>' + TICK + '<span>' + esc(t) + (NOT_YET.includes(t) ? ' <span class="soon">· on its way</span>' : '') + '</span></li>').join('');
+  $('ypNext').innerHTML = max
+    ? '<div><b style="font-size:17px">You\'re on our biggest plan.</b><div class="muted" style="font-size:14px;margin-top:4px">Priority support: we answer Max shops first. Need more than 10 counters? Tell us.</div></div><a class="btn" href="mailto:hello@aqona.app">Message support</a>'
+    : '<div><b style="font-size:17px">Need more counters or a food park?</b><div class="muted" style="font-size:14px;margin-top:4px"><b style="color:var(--ink)">Max · ₱999 a month</b> (or ₱9,990 a year): up to 10 counters, unlimited staff, branches, one QR for a whole food park, priority support.</div></div><button class="btn ink" type="button" onclick="openUpgrade(\'max\')">See Max</button>';
+  const lim = ME_HERE && ME_HERE.limits ? ME_HERE.limits : { queues: max ? 10 : 5, people: max ? null : 6 };
+  const counters = ME_HERE ? ME_HERE.queues.length : 1;
+  let staff = null;
+  try { const t = await teamApi('/team?workspaceId=' + encodeURIComponent(TEAM_WS)); staff = t.members.filter(m => m.role !== 'owner').length + t.invites.length; } catch(e) {}
+  const seats = lim.people === null ? null : lim.people - 1;
+  const use = (label, used, of, pct, note) => '<div class="use"><div class="top2"><b>' + label + '</b><span><b>' + used + '</b> <span class="muted" style="font-size:15px">' + of + '</span></span></div>' +
+    (pct === null ? '' : '<div class="barx"><i style="width:' + Math.min(100, Math.round(pct)) + '%"></i></div>') + '<div class="muted">' + note + '</div></div>';
+  $('ypUses').innerHTML =
+    use('Counters', counters, 'of ' + lim.queues, counters / lim.queues * 100, 'Each counter has its own line and QR code.') +
+    use('Staff', staff ?? '–', seats === null ? 'no limit' : 'of ' + seats, seats === null || staff === null ? null : staff / seats * 100, 'Includes invites still waiting.') +
+    use('Tickets today', state ? (state.ticketsToday ?? 0) : '–', 'no daily limit', null, 'Every counter can take up to 999 a day.');
+}
 async function copyDisplayLink(){
   const link = JOIN + '/display';
   try { await navigator.clipboard.writeText(link); $('copyDisplay').textContent = 'Copied'; } catch(e) { prompt('Copy this link:', link); return; }
@@ -468,22 +602,28 @@ function applyPlan(plan, superadmin, workspaceId){
 // ---------- sidebar + tabs (tab kept in the address, so a refresh stays put) ----------
 function renderNav(){
   const open = state ? state.tickets.filter(t => t.status !== 'done' && t.status !== 'noshow').length : 0;
-  $('groups').innerHTML = GROUPS.map(([title, items]) =>
+  $('groups').innerHTML = groups().map(([title, items]) =>
     '<div class="group"><div class="gtitle">' + title + '</div>' + items.map(([key, label, locked]) =>
       (key === 'home' ? '<a class="item" href="/app#home">' : '<button class="item" onclick="go(\'' + key + '\')"' + (tab === key ? ' aria-current="page"' : '') + '>') +
       '<span class="bar"></span><span class="lbl">' + label + '</span>' +
       (locked && PLAN === 'free' ? LOCK : '') + (key === 'queue' ? '<span class="count">' + open + '</span>' : '') + (key === 'home' ? '</a>' : '</button>')).join('') + '</div>').join('');
 }
 function go(key){
-  tab = LOCKED[key] || SOON[key] || ['queue','qr','display'].includes(key) || (CAN_MANAGE && ['team','settings'].includes(key)) ? key : 'queue';
+  // Free shops: Pro items and the plan chip open the upgrade modal over the current page.
+  // Before the plan is known, wait (the /api/app/me answer calls go again).
+  if (LOCKED[key] || key === 'plan') {
+    if (!PLAN_KNOWN) { PENDING = key; key = tab; }
+    else if (key === 'plan' && !CAN_MANAGE) key = tab === key ? 'queue' : tab; // staff: only the owner manages the plan
+    else if (PLAN === 'free') { openUpgrade(key); key = tab === key ? 'queue' : tab; }
+  }
+  tab = LOCKED[key] || SOON[key] || ['queue','qr','display'].includes(key) || (CAN_MANAGE && ['team','settings','plan'].includes(key)) ? key : 'queue';
   if (location.hash.slice(1) !== tab) history.replaceState(null, '', '#' + tab);
   if (tab === 'team') loadTeam();
+  if (tab === 'plan') renderPlan();
   const lk = LOCKED[tab] || SOON[tab];
   document.querySelectorAll('main > section').forEach(s => s.classList.toggle('hide', s.dataset.tab !== (lk ? 'locked' : tab)));
-  if (lk) { $('lockedTitle').textContent = lk[0]; $('lockedHead').textContent = lk[1]; $('lockedBody').textContent = lk[2]; $('upgradeMsg').textContent = '';
-    const included = !!SOON[tab] || (PLAN !== 'free' && tab !== 'plan');
-    $('lockedTag').textContent = SOON[tab] ? 'Coming soon · free on every plan' : included ? 'In your plan · coming soon' : 'Pro';
-    $('upgradeBtn').classList.toggle('hide', included || PLAN !== 'free'); $('lockedIcon').classList.toggle('hide', included); }
+  if (lk) { $('lockedTitle').textContent = lk[0]; $('lockedHead').textContent = lk[1]; $('lockedBody').textContent = lk[2];
+    $('lockedTag').textContent = SOON[tab] ? 'Free on every plan · on its way' : 'In your plan · on its way'; }
   renderNav();
   $('acct').open = false;
 }
@@ -494,11 +634,13 @@ fetch('/api/app/me', {cache:'no-store'}).then(r => r.ok ? r.json() : null).then(
   if (!me || !me.workspaces) return;
   const here = me.workspaces.find(w => w.queues.some(q => BASE === '/q/' + q.slug));
   PLAN = (here && here.plan) || 'free';
+  PLAN_KNOWN = true; ME_HERE = here || null;
+  $('teamUpBtn').textContent = PLAN === 'free' ? 'See Pro' : 'See Max';
   TICKET_LIMIT = here && here.limits ? here.limits.softTicketsPerDay : null;
   renderUsage();
   TEAM_WS = here ? here.id : '';
   applyPlan(PLAN, me.superadmin, here && (here.role === 'owner' || me.superadmin) ? here.id : '');
-  go(tab);
+  go(PENDING || tab); PENDING = '';
   const links = me.workspaces.map(w => {
     const q = w.queues[0], here = q && BASE === '/q/' + q.slug;
     const href = w.role === 'owner' ? '/app?shop=' + encodeURIComponent(w.id) + '#home' : (q ? '/q/' + q.slug + '/staff' : '#');
