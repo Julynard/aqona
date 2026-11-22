@@ -111,7 +111,7 @@ async function handle(request: Request, env: Env): Promise<Response> {
   if (p === "/icon.svg") return send(ICON_SVG, "image/svg+xml");
   if (p === "/og.png") return send(OG_PNG, "image/png", { "Cache-Control": "public, max-age=86400" });
   const verify = siteVerificationFile(p);
-  if (verify) return send(verify, "text/html; charset=utf-8");
+  if (verify) return send(verify.body, verify.type);
   if (p === "/robots.txt") return send(robotsTxt(origin), "text/plain; charset=utf-8", { "Cache-Control": "public, max-age=3600" });
   if (p === "/llms.txt") return send(llmsTxt(origin), "text/plain; charset=utf-8", { "Cache-Control": "public, max-age=3600" });
   if (p === "/sitemap.xml") return send(sitemapXml(origin), "application/xml", { "Cache-Control": "public, max-age=3600" });

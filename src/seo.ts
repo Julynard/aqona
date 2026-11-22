@@ -21,14 +21,18 @@ export const sitemapXml = (origin: string): string =>
   ["/", "/about", "/privacy"].map((p) => `  <url><loc>${origin}${p}</loc></url>\n`).join("") +
   `</urlset>\n`;
 
-/** Search Console ownership files (Google's "HTML file" method). The file must stay up to stay verified. */
-const VERIFY_FILES: readonly string[] = ["google6c36e82202683811.html"];
+/**
+ * Search-engine ownership files: Google Search Console ("HTML file" method) and Bing Webmaster Tools
+ * (BingSiteAuth.xml). Each must stay up, or that tool loses verification. Paths are case-sensitive.
+ */
+const VERIFY_FILES: Readonly<Record<string, { body: string; type: string }>> = {
+  "/google6c36e82202683811.html": { body: "google-site-verification: google6c36e82202683811.html", type: "text/html; charset=utf-8" },
+  "/BingSiteAuth.xml": { body: '<?xml version="1.0"?>\n<users>\n\t<user>91668FEE5F03EBAA76B85F6A51317AD1</user>\n</users>', type: "application/xml" },
+};
 
-/** The verification file's text for `path`, or null if `path` isn't one. */
-export function siteVerificationFile(path: string): string | null {
-  const name = path.slice(1);
-  return VERIFY_FILES.includes(name) ? `google-site-verification: ${name}` : null;
-}
+/** The verification file served at `path`, or null if `path` isn't one. */
+export const siteVerificationFile = (path: string): { body: string; type: string } | null =>
+  Object.hasOwn(VERIFY_FILES, path) ? VERIFY_FILES[path]! : null;
 
 /** The same response with `X-Robots-Tag: noindex` when `path` isn't public (WebSocket upgrades untouched). */
 export function withRobotsHeader(res: Response, path: string): Response {
