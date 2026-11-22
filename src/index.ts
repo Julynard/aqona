@@ -42,7 +42,7 @@ const isUpgrade = (request: Request): boolean => request.headers.get("Upgrade")?
 
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
-    return withSecurityHeaders(await handle(request, env));
+    return withSecurityHeaders(await handle(request, env), new URL(request.url).pathname);
   },
 } satisfies ExportedHandler<Env>;
 

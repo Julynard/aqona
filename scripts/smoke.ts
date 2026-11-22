@@ -200,6 +200,8 @@ tv.close();
 
 // ---------- security ----------
 const home = await site("/");
+const tvPage = await site(Q + "/display");
+check("display screen can be framed (TV signage)", tvPage.headers.get("X-Frame-Options") === null && !/frame-ancestors/.test(tvPage.headers.get("Content-Security-Policy") ?? ""));
 check("pages send security headers", home.headers.get("X-Frame-Options") === "DENY" && /frame-ancestors 'none'/.test(home.headers.get("Content-Security-Policy") ?? "") && home.headers.get("X-Content-Type-Options") === "nosniff");
 const otherSite = { Origin: "https://evil.example" };
 check("staff action from another site -> 403", (await post("/api/buzz/" + zed.id, undefined, { ...asPhone(), ...otherSite })).status === 403);
