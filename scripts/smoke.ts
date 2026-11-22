@@ -82,7 +82,7 @@ const isState = (m: Msg): m is StateJson => m.type === "state";
 const isStatus = (status?: string) => (m: Msg): boolean => m.type === "status" && (status === undefined || m.status === status);
 
 // ---------- public site, old addresses ----------
-for (const p of ["/", "/login", "/privacy", "/sw.js", "/icon.svg", "/manifest.json"]) {
+for (const p of ["/", "/login", "/privacy", "/about", "/sw.js", "/icon.svg", "/manifest.json"]) {
   const r = await site(p);
   check(`GET ${p} -> 200`, r.status === 200, String(r.status));
 }

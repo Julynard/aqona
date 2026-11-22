@@ -10,6 +10,7 @@ import HOME_HTML from "./pages/home.html";
 import LOGIN_HTML from "./pages/login.html";
 import APP_HTML from "./pages/app.html";
 import PRIVACY_HTML from "./pages/privacy.html";
+import ABOUT_HTML from "./pages/about.html";
 import INVITE_HTML from "./pages/invite.html";
 import DISPLAY_HTML from "./pages/display.html";
 
@@ -51,6 +52,7 @@ export default {
     // Signed-in visitors don't see "Log in" / "Start free": they get a link to their dashboard instead.
     if (p === "/") return (await signedIn(env, request)) ? forSignedIn(HOME_HTML) : html(HOME_HTML);
     if (p === "/privacy") return html(PRIVACY_HTML);
+    if (p === "/about") return html(ABOUT_HTML);
     // "Start free" and "Log in" are one page now; old /start links keep working.
     if (p === "/start") return redirect((await signedIn(env, request)) ? "/app" : "/login");
     if (p === "/login" || p === "/app" || p.startsWith("/api/app/")) {

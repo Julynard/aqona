@@ -2,7 +2,7 @@
 
 export const SLUG_MAX = 40;
 /** Words that are, or may become, our own addresses. */
-export const RESERVED_SLUGS: ReadonlySet<string> = new Set(["app", "api", "login", "start", "admin", "privacy", "terms", "q", "ws", "static", "staff", "join"]);
+export const RESERVED_SLUGS: ReadonlySet<string> = new Set(["app", "api", "login", "start", "admin", "privacy", "terms", "about", "q", "ws", "static", "staff", "join"]);
 
 /** "Ana's Milk Tea · Counter 1" -> "anas-milk-tea-counter-1". May return "" (e.g. only emoji). */
 export function slugify(name: string): string {
