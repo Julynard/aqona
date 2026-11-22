@@ -337,13 +337,18 @@ export class QueueDO extends DurableObject<Env> {
     await this.#syncAlarm();
   }
 
-  /** A new queue: remember its address (for push links) and the name customers see. */
+  /** A new queue: remember its address (for push links), the name customers see and any free Wi-Fi from onboarding. */
   async #init(request: Request): Promise<Response> {
     const body = await readJson(request);
     if (!body) return json({ error: "bad request" }, 400);
     if (typeof body.base === "string" && body.base !== this.core.meta.base) { this.core.meta.base = body.base; this.core.touchMeta(); }
     if (typeof body.queueName === "string") {
       const r = this.core.setSettings({ queueName: body.queueName }, Date.now());
+      if (!r.ok) return json(r, 400);
+    }
+    if (body.wifi && typeof body.wifi === "object") {
+      const w = body.wifi as Record<string, unknown>;
+      const r = this.core.setSettings({ wifiOn: w.wifiOn, wifiSsid: w.wifiSsid, wifiPass: w.wifiPass, wifiOpen: w.wifiOpen, wifiStable: w.wifiStable }, Date.now());
       if (!r.ok) return json(r, 400);
     }
     this.core.touchMeta(); // always save state, so this object counts as set up from now on

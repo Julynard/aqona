@@ -579,3 +579,22 @@ export class QueueCore {
 
   publicTicket(t: Ticket): PublicTicket { return { id: t.id, num: t.num, name: t.name, status: t.status, createdAt: t.createdAt }; }
 }
+
+export type WifiSettings = Pick<Settings, "wifiOn" | "wifiSsid" | "wifiPass" | "wifiOpen" | "wifiStable">;
+
+/**
+ * Free Wi-Fi typed while setting up a new shop: `{ ssid, pass, open, stable }`, or null/absent for none.
+ * Checked by the same rules as Settings, so a bad entry is refused before the shop is created.
+ */
+export function onboardingWifi(input: unknown): { ok: true; wifi: WifiSettings | null } | { ok: false; error: string } {
+  if (input == null) return { ok: true, wifi: null };
+  if (typeof input !== "object") return { ok: false, error: "Check the Wi-Fi details" };
+  const w = input as Record<string, unknown>;
+  const open = w.open === true;
+  // An open network has no password to change, so it always goes on the printed poster.
+  const core = new QueueCore();
+  const r = core.setSettings({ wifiOn: true, wifiSsid: w.ssid, wifiPass: open ? "" : w.pass, wifiOpen: open, wifiStable: open || w.stable !== false }, 0);
+  if (!r.ok) return r;
+  const { wifiOn, wifiSsid, wifiPass, wifiOpen, wifiStable } = core.meta.settings;
+  return { ok: true, wifi: { wifiOn, wifiSsid, wifiPass, wifiOpen, wifiStable } };
+}
