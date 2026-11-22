@@ -10,6 +10,7 @@ import HOME_HTML from "./pages/home.html";
 import LOGIN_HTML from "./pages/login.html";
 import APP_HTML from "./pages/app.html";
 import PRIVACY_HTML from "./pages/privacy.html";
+import ABOUT_HTML from "./pages/about.html";
 import INVITE_HTML from "./pages/invite.html";
 import DISPLAY_HTML from "./pages/display.html";
 
@@ -25,6 +26,7 @@ import { safeJson, fill, escHtml, safeNext } from "./html.ts";
 import { guardJoin } from "./join-guard.ts";
 import { inviteById, isLive } from "./team.ts";
 import { LOGO_KEY, brandCss, brandingFor, pageBrand } from "./branding.ts";
+import { ACTOR_HEADER } from "./activity.ts";
 import { sameOrigin, withSecurityHeaders } from "./security.ts";
 
 interface QueueInfo { queueName: string; waiting: number; waitMin: number | null; nextNum: number; nearbyOnly: boolean }
@@ -61,6 +63,7 @@ async function handle(request: Request, env: Env): Promise<Response> {
   // Signed-in visitors don't see "Log in" / "Start free": they get a link to their dashboard instead.
   if (p === "/") return (await signedIn(env, request)) ? forSignedIn(HOME_HTML) : html(HOME_HTML);
   if (p === "/privacy") return html(PRIVACY_HTML);
+  if (p === "/about") return html(ABOUT_HTML);
   // "Start free" and "Log in" are one page now; old /start links keep working.
   if (p === "/start") return redirect((await signedIn(env, request)) ? "/app" : "/login");
   if (p === "/login" || p === "/app" || p.startsWith("/api/app/")) {
@@ -111,6 +114,7 @@ async function handle(request: Request, env: Env): Promise<Response> {
     const route = classifyQueuePath(m[2] ?? "", request.method);
     if (!route) return notFound();
     let role: Role | null = null;
+    let actor = "";
     if (route.need !== "public") {
       // Staff and owner actions, and the staff live connection, only from our own pages: another site can't
       // make a signed-in visitor's browser tap Notify, start a new day, or read the queue over a socket.
@@ -118,12 +122,13 @@ async function handle(request: Request, env: Env): Promise<Response> {
       const session = await getSession(createAuth(env, request), request);
       if (!session) return isPage(route.forward) ? redirect("/login?next=" + encodeURIComponent(p)) : json({ error: "log in first" }, 401);
       role = await roleIn(env, session.user, row.workspace_id);
+      actor = (session.user.name || session.user.email || "").slice(0, 80);
       if (!allows(route.need, role)) {
         const why = role ? "Only the owner can do this." : "You are not on this queue's team.";
         return isPage(route.forward) ? html(`<!doctype html><meta charset=utf-8><p>${why}</p>`, 403) : json({ error: why }, 403);
       }
     }
-    return queueRoute(request, env, row, route.forward, origin, role);
+    return queueRoute(request, env, row, route.forward, origin, role, actor);
   }
 
   return new Response("Not found", { status: 404 });
@@ -153,7 +158,7 @@ function manifest(startUrl: string, scope: string): string {
 }
 
 /** A request under /q/<slug>, already allowed. `forward` is the path inside the queue (e.g. /api/buzz/<id>). */
-async function queueRoute(request: Request, env: Env, row: QueueRow, forward: string, origin: string, role: Role | null): Promise<Response> {
+async function queueRoute(request: Request, env: Env, row: QueueRow, forward: string, origin: string, role: Role | null, actor = ""): Promise<Response> {
   const stub = env.QUEUE.get(env.QUEUE.idFromName(row.id));
   const base = `/q/${row.slug}`;
   // Reads the queue's own data; null when the queue is gone (deleted moments ago, still in the slug cache).
@@ -227,7 +232,11 @@ async function queueRoute(request: Request, env: Env, row: QueueRow, forward: st
   // API calls and live connections: same request, path rewritten to the queue's own route.
   const target = new URL(request.url);
   target.pathname = forward;
-  const res = await stub.fetch(new Request(target.toString(), request));
+  // Who did it, for the Activity log: set here from the signed-in person only (a header sent from outside is dropped).
+  const fwd = new Request(target.toString(), request);
+  fwd.headers.delete(ACTOR_HEADER);
+  if (actor) fwd.headers.set(ACTOR_HEADER, encodeURIComponent(actor));
+  const res = await stub.fetch(fwd);
   if (res.status === 410) return isPage(forward) ? notFound() : json({ error: "This queue doesn't exist" }, 404);
   // Keep the dashboard's queue name in step with the name customers see.
   if (forward === "/api/settings" && res.ok) {

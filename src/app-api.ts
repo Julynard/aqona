@@ -8,6 +8,10 @@ import { createQueue, deleteQueueRow, memberRole, queuesOf, roleIn, slugTaken } 
 import { acceptProblem, addMember, createInvite, inviteById, inviteProblem, invitesForEmail, invitesOf, membersOf, normEmail, removeMember, seatsLeft, setInviteStatus } from "./team.ts";
 import { allows, isSuperadmin } from "./access.ts";
 import type { QueueRow } from "./queues.ts";
+import { buildReport, localDate } from "./reports.ts";
+import { toCsv, toRows } from "./activity.ts";
+import type { LogEvent } from "./activity.ts";
+import type { DaySummary } from "./reports.ts";
 import { ACCENTS, PAPERS, LOGO_MAX_BYTES, LOGO_TYPES, accentProblem, brandingFor, isPaid, logoUrl, newLogoKey, normHex, paperProblem, saveBranding } from "./branding.ts";
 
 const NAME_MAX = 60;
@@ -200,6 +204,61 @@ export async function handleAppApi(request: Request, env: Env, auth: Auth, sessi
     if (body.removeLogo === true && logoKey) { await env.LOGOS.delete(logoKey); logoKey = null; }
     await saveBranding(env.DB, workspaceId, { accent, paper, logoKey });
     return json({ ok: true, accent, paper, logo: logoUrl(logoKey) });
+  }
+
+  // ---------- reports (owner of a paid shop): all counters, or one ----------
+  if (p === "/api/app/reports" && request.method === "GET") {
+    const q = new URL(request.url).searchParams;
+    const workspaceId = q.get("workspaceId") ?? "";
+    if (!(await ownerOf(workspaceId))) return json({ error: "Only the owner can see reports." }, 403);
+    const { plan } = await brandingFor(env.DB, workspaceId);
+    if (!isPaid(plan)) return json({ error: "upgrade", message: "Reports come with Pro." }, 402);
+    const span = q.get("days") === "30" ? 30 : 7;
+    const all = await queuesOf(env.DB, workspaceId);
+    const queueId = q.get("queueId") ?? "";
+    const chosen = queueId ? all.filter((x) => x.id === queueId) : all;
+    if (!chosen.length) return json({ error: "No such counter." }, 404);
+    const now = Date.now();
+    // A day of margin either side, so time zones a few hours apart still line up on dates.
+    const from = new Date(now - (span + 1) * 86_400_000).toISOString().slice(0, 10);
+    const parts = await Promise.all(chosen.map(async (x) => {
+      const r = await stubFor(env, x).fetch(new Request("https://queue/internal/report?from=" + from));
+      return r.ok ? ((await r.json()) as { days: DaySummary[]; today: DaySummary; timeZone: string }) : null;
+    }));
+    const ok = parts.filter((x): x is NonNullable<typeof x> => !!x);
+    const timeZone = ok[0]?.timeZone ?? "Asia/Manila";
+    const report = buildReport(ok.flatMap((x) => [...x.days, x.today]), { now, timeZone, span });
+    return json({ ...report, span, today: localDate(now, timeZone), queues: all.map((x) => ({ id: x.id, name: x.name })), queueId: queueId || null });
+  }
+
+  // ---------- activity log (owner of a paid shop): one day, all counters or one; JSON or CSV ----------
+  if (p === "/api/app/log" && request.method === "GET") {
+    const q = new URL(request.url).searchParams;
+    const workspaceId = q.get("workspaceId") ?? "";
+    if (!(await ownerOf(workspaceId))) return json({ error: "Only the owner can see the activity log." }, 403);
+    const { plan } = await brandingFor(env.DB, workspaceId);
+    if (!isPaid(plan)) return json({ error: "upgrade", message: "The activity log comes with Pro." }, 402);
+    const all = await queuesOf(env.DB, workspaceId);
+    const queueId = q.get("queueId") ?? "";
+    const chosen = queueId ? all.filter((x) => x.id === queueId) : all;
+    if (!chosen.length) return json({ error: "No such counter." }, 404);
+    const askDate = q.get("date") ?? "";
+    const date = /^\d{4}-\d{2}-\d{2}$/.test(askDate) ? askDate : "";
+    const parts = await Promise.all(chosen.map(async (x) => {
+      const r = await stubFor(env, x).fetch(new Request("https://queue/internal/log" + (date ? "?date=" + date : "")));
+      const d = r.ok ? ((await r.json()) as { events: LogEvent[]; dates: string[]; timeZone: string }) : null;
+      return d ? { ...d, counter: x.name.split(" · ")[1] || x.name } : null;
+    }));
+    const ok = parts.filter((x): x is NonNullable<typeof x> => !!x);
+    const timeZone = ok[0]?.timeZone ?? "Asia/Manila";
+    const today = localDate(Date.now(), timeZone);
+    const rows = toRows(ok.flatMap((x) => x.events.map((e) => ({ ...e, counter: x.counter }))));
+    const day = date || today;
+    if (q.get("format") === "csv") {
+      return new Response(toCsv(rows, timeZone), { headers: { "Content-Type": "text/csv; charset=utf-8", "Content-Disposition": `attachment; filename="aqona-activity-${day}.csv"` } });
+    }
+    const dates = [...new Set([today, ...ok.flatMap((x) => x.dates)])].sort().reverse().slice(0, 90);
+    return json({ date: day, today, timeZone, dates, rows, queues: all.map((x) => ({ id: x.id, name: x.name })), queueId: queueId || null });
   }
 
   // Aqona's own people (SUPERADMIN_EMAILS) can put a shop on any plan by hand, e.g. to try Pro before payments exist.

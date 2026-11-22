@@ -167,6 +167,22 @@
     main{padding:20px 16px 48px}
     h1{font-size:40px}
   }
+  /* Pro / Max Home: every counter at a glance */
+  .ctrgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:18px}
+  .ctr{padding:20px;display:flex;flex-direction:column;gap:12px}
+  .ctr .top{display:flex;justify-content:space-between;align-items:center;gap:10px}
+  .ctr .nm{font-size:18px;font-weight:800}
+  .ctr .live{font-size:12px;font-weight:800;padding:3px 10px;border-radius:999px;background:#DCFCE7;color:#166534}
+  .ctr .live.quiet{background:var(--ground);color:var(--soft)}
+  .ctr .big{font-family:Anton,Impact,sans-serif;font-size:48px;line-height:1}
+  .addctr{border:2px dashed #9AA6B2;border-radius:8px;background:transparent;min-height:180px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;color:var(--ink);font:inherit;font-weight:800;font-size:16px;cursor:pointer;padding:20px;text-align:center}
+  .addctr:hover{border-color:var(--ink);background:#fff}
+  .addctr span{font-size:13px;font-weight:600;color:var(--soft)}
+  .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr))}
+  .kpi{padding:18px 20px;border-right:1px dashed #CBD0D6}.kpi:last-child{border-right:0}
+  .kpi .k{font-size:12px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--mute)}
+  .kpi .v{font-family:Anton,Impact,sans-serif;font-size:40px;margin-top:4px;line-height:1.1}
+  .kpi .s{font-size:13px;color:var(--soft)}
 </style></head><body>
 <header class="topbar">
   <a class="brand" href="/app#home"><b>aqo</b>na</a>
@@ -375,7 +391,7 @@ function renderShell(){
 // Today's numbers come from the counter itself (tickets so far, people waiting).
 async function loadToday(){
   const q = shop.queues[0];
-  if (!q) return;
+  if (!q || PAID(shop.plan)) return; // paid shops: loadCounters() adds up every counter
   try {
     const d = await (await fetch('/q/' + q.slug + '/api/state', { cache: 'no-store' })).json();
     const waiting = (d.tickets || []).filter(t => t.status !== 'done' && t.status !== 'noshow').length;
@@ -478,6 +494,70 @@ function renderInvited(box, extra){
   box.innerHTML = '<span><b>You\'re invited to ' + esc(inv.shop) + '.</b>' + (extra || '') + '</span><a class="btn acc" href="/invite/' + esc(inv.id) + '">Join ' + esc(inv.shop) + '</a>';
 }
 
+// ---------- Pro / Max Home: every counter at a glance, add a counter, today's numbers ----------
+const PAID = p => p === 'pro' || p === 'max';
+const greet = () => { const h = new Date().getHours(); return h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening'; };
+function renderPaidHome(){
+  const first = (me.user.name || '').split(/\s+/)[0];
+  const n = shop.queues.length, cap = shop.limits ? shop.limits.queues : 5;
+  const owner = shop.role === 'owner';
+  $('tab-home').innerHTML = '<div id="homeInvited" class="invitedcard hide"></div>' +
+    '<div><h1>' + greet() + (first ? ', ' + esc(first) : '') + '</h1><div class="sub">' + esc(shop.name) + ' · ' + n + ' counter' + (n === 1 ? '' : 's') + '<span id="staffCount"></span></div></div>' +
+    '<div class="ctrgrid">' + shop.queues.map(q => '<section class="card ctr" aria-label="' + esc(counterName(q)) + '">' +
+      '<div class="top"><span class="nm">' + esc(counterName(q)) + '</span><span class="live quiet" id="live-' + esc(q.id) + '">…</span></div>' +
+      '<div><span class="big" id="wait-' + esc(q.id) + '">–</span> <span class="sub" style="display:inline">waiting</span></div>' +
+      '<div class="sub" style="margin:0" id="today-' + esc(q.id) + '">&nbsp;</div>' +
+      '<div class="row"><a class="btn acc sm" href="/q/' + esc(q.slug) + '/staff#queue">Open counter</a><a class="btn sm" href="/q/' + esc(q.slug) + '/qr" target="_blank" rel="noopener">Poster</a></div>' +
+    '</section>').join('') +
+    (owner ? (n < cap
+      ? '<button class="addctr" type="button" id="addCtr">+ Add a counter<span>' + n + ' of ' + cap + ' used</span></button>'
+      : '<div class="addctr" style="cursor:default">All ' + cap + ' counters used<span>' + (shop.plan === 'pro' ? 'Max gives you up to 10. <a href="/q/' + esc(shop.queues[0].slug) + '/staff#max">See Max</a>' : 'Need more? Message Aqona.') + '</span></div>') : '') +
+    '</div>' +
+    (owner ? '<section class="card kpis" aria-label="Today" id="kpis"></section>' : '');
+  if ($('addCtr')) $('addCtr').onclick = addCounter;
+  loadCounters();
+  if (owner) loadKpis();
+}
+async function loadCounters(){
+  let total = 0, waitingAll = 0;
+  await Promise.all(shop.queues.map(async q => {
+    try {
+      const d = await (await fetch('/q/' + q.slug + '/api/state', { cache: 'no-store' })).json();
+      const waiting = (d.tickets || []).filter(t => t.status !== 'done' && t.status !== 'noshow').length;
+      total += d.ticketsToday ?? 0; waitingAll += waiting;
+      $('wait-' + q.id).textContent = waiting;
+      $('today-' + q.id).textContent = (d.ticketsToday ?? 0) + ' tickets today';
+      const live = $('live-' + q.id);
+      live.textContent = (d.ticketsToday ?? 0) ? 'Open today' : 'No tickets yet';
+      live.classList.toggle('quiet', !(d.ticketsToday ?? 0));
+    } catch(e) { $('today-' + q.id).textContent = 'Could not load this counter.'; }
+  }));
+  $('usage').innerHTML = 'Today: <b>' + total + '</b> tickets';
+  if ($('navCount')) $('navCount').textContent = waitingAll;
+}
+async function loadKpis(){
+  const box = $('kpis'); if (!box) return;
+  try {
+    const r = await api('/reports?workspaceId=' + encodeURIComponent(shop.id) + '&days=7');
+    const t = r.days[r.days.length - 1], prev = r.days[0]; // today, and the same weekday last week
+    const vs = prev.customers ? Math.round((t.customers - prev.customers) / prev.customers * 100) : null;
+    const kpi = (k, v, sub) => '<div class="kpi"><div class="k">' + k + '</div><div class="v">' + v + '</div><div class="s">' + sub + '</div></div>';
+    box.innerHTML = kpi('Customers today', t.customers, vs === null ? 'All counters' : (vs >= 0 ? '+' : '') + vs + '% vs last ' + t.weekday) +
+      kpi('Average wait', t.avgWaitMin == null ? '–' : t.avgWaitMin + ' min', 'from ticket to Notify') +
+      kpi('No-shows', t.customers ? Math.round(t.noShows / t.customers * 100) + '%' : '–', t.noShows + ' of ' + t.customers) +
+      '<div class="kpi" style="display:flex;align-items:center"><a class="btn" href="/q/' + esc(shop.queues[0].slug) + '/staff#reports">See reports</a></div>';
+  } catch(e) { box.classList.add('hide'); }
+}
+async function addCounter(){
+  const name = (prompt('Name of the new counter (for example: Drive-thru, Counter 2):') || '').trim();
+  if (!name) return;
+  try {
+    // The counter's full name customers see: "<shop> · <counter>".
+    await api('/queues', { method: 'POST', body: JSON.stringify({ workspaceId: shop.id, name: shop.name + ' · ' + name }) });
+    await load();
+  } catch(err) { alert(err.message); }
+}
+
 function render(){
   const q = shop.queues[0];
   const first = (me.user.name || '').split(/\s+/)[0];
@@ -542,6 +622,8 @@ function render(){
     };
   }
   document.querySelectorAll('[data-del]').forEach(b => b.onclick = () => deleteQueue(b.dataset.del, b.dataset.name));
+  // Pro and Max shops get the all-counters Home instead of the first-steps one.
+  if (PAID(shop.plan) && q) renderPaidHome();
   renderInvited($('homeInvited'));
 }
 

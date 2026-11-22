@@ -82,7 +82,7 @@ const isState = (m: Msg): m is StateJson => m.type === "state";
 const isStatus = (status?: string) => (m: Msg): boolean => m.type === "status" && (status === undefined || m.status === status);
 
 // ---------- public site, old addresses ----------
-for (const p of ["/", "/login", "/privacy", "/sw.js", "/icon.svg", "/manifest.json"]) {
+for (const p of ["/", "/login", "/privacy", "/about", "/sw.js", "/icon.svg", "/manifest.json"]) {
   const r = await site(p);
   check(`GET ${p} -> 200`, r.status === 200, String(r.status));
 }
@@ -352,6 +352,41 @@ check("owner removes the logo", ((await (await brandPost({ accent: "#0F766E", pa
 check("removed logo is gone (404)", (await fetch(B + logo)).status === 404);
 check("odd logo addresses -> 404", (await fetch(B + "/logo/../wrangler.jsonc")).status === 404 && (await fetch(B + "/logo/x")).status === 404);
 setPlan("free");
+check("reports on Free -> 402", (await site("/api/app/reports?workspaceId=" + WS, cookieA)).status === 402);
+setPlan("pro");
+check("another shop's owner can't see reports (403)", (await site("/api/app/reports?workspaceId=" + WS, cookieB)).status === 403);
+interface ReportJson { customers: number; days: { customers: number }[]; queues: unknown[]; span: number; noShows: number }
+const rep1 = await (await site("/api/app/reports?workspaceId=" + WS, cookieA)).json() as ReportJson;
+check("reports: 7 days, today counted live", rep1.span === 7 && rep1.days.length === 7 && rep1.customers > 0 && rep1.days[6]!.customers === rep1.customers, JSON.stringify(rep1).slice(0, 200));
+const joined = (await postJson<TicketJson>("/api/join", {}));
+await post("/api/done/" + joined.id);
+await post("/api/reset");
+const rep2 = await (await site("/api/app/reports?workspaceId=" + WS + "&days=30", cookieA)).json() as ReportJson;
+check("reports: a new day keeps the day that ended (30 days)", rep2.span === 30 && rep2.days.length === 30 && rep2.customers === rep1.customers + 1, `${rep1.customers} -> ${rep2.customers}`);
+const c2 = await site("/api/app/queues", cookieA, { method: "POST", body: JSON.stringify({ workspaceId: WS, name: "Counter 2" }) });
+check("Pro: a second counter can be added", c2.ok, String(c2.status));
+const c2id = ((await c2.json()) as { id: string }).id;
+const rep3 = await (await site("/api/app/reports?workspaceId=" + WS, cookieA)).json() as ReportJson;
+check("reports list every counter for the picker", rep3.queues.length === 2);
+check("reports for one counter count only that counter", ((await (await site("/api/app/reports?workspaceId=" + WS + "&queueId=" + c2id, cookieA)).json()) as ReportJson).customers === 0);
+check("reports for an unknown counter -> 404", (await site("/api/app/reports?workspaceId=" + WS + "&queueId=nope", cookieA)).status === 404);
+// ---------- activity log (paid plans) ----------
+interface LogJson { rows: { what: string; who: string; num: number | null; counter: string }[]; dates: string[]; date: string }
+const log1 = await (await site("/api/app/log?workspaceId=" + WS, cookieA)).json() as LogJson;
+check("activity log: owner's own Notify is logged with their name", log1.rows.some((r) => r.what === "Notified" && r.who === "Ana"), JSON.stringify(log1.rows.slice(0, 4)));
+check("activity log: customers' joins and new days are logged", log1.rows.some((r) => r.what === "Took a number" && r.who === "Customer") && log1.rows.some((r) => r.what === "Started a new day"));
+check("activity log never holds customer names", !JSON.stringify(log1).includes("Zed Secret"));
+check("activity log: a header sent from outside can't fake who did it", await (async () => {
+  const t = await postJson<TicketJson>("/api/join", {});
+  await fetch(B + Q + "/api/buzz/" + t.id, { method: "POST", headers: { "Content-Type": "application/json", Cookie: COOKIE, "X-Aqona-Actor": "Mallory" } });
+  const l = await (await site("/api/app/log?workspaceId=" + WS, cookieA)).json() as LogJson;
+  return !JSON.stringify(l).includes("Mallory") && l.rows[0]!.who === "Ana";
+})());
+const csv = await site("/api/app/log?workspaceId=" + WS + "&format=csv", cookieA);
+check("activity log downloads as CSV", csv.ok && (csv.headers.get("Content-Type") ?? "").startsWith("text/csv") && (await csv.text()).startsWith("Time,Counter,Ticket,What,Who"));
+check("another shop's owner can't see the activity log (403)", (await site("/api/app/log?workspaceId=" + WS, cookieB)).status === 403);
+setPlan("free");
+check("activity log on Free -> 402", (await site("/api/app/log?workspaceId=" + WS, cookieA)).status === 402);
 check("back on Free, the shop's colours stop showing", !(await pageText("")).includes("--accent:#0F766E"));
 
 // ---------- deleting ----------
