@@ -87,6 +87,20 @@ for (const p of ["/", "/login", "/privacy", "/about", "/sw.js", "/icon.svg", "/m
   check(`GET ${p} -> 200`, r.status === 200, String(r.status));
 }
 check("unknown path -> 404", (await site("/nope")).status === 404);
+// ---------- search engines ----------
+for (const p of ["/robots.txt", "/sitemap.xml"]) check(`GET ${p} -> 200`, (await site(p)).status === 200);
+const llms = await site("/llms.txt");
+check("llms.txt -> 200, starts with # Aqona", llms.status === 200 && (await llms.text()).startsWith("# Aqona"));
+const og = await site("/og.png");
+check("og.png -> 200 image/png", og.status === 200 && og.headers.get("Content-Type") === "image/png");
+const homePage = await (await site("/")).text();
+check("home page: canonical URL filled", homePage.includes(`<link rel="canonical" href="${B}/">`));
+check("home page: no unfilled placeholders", !homePage.includes("__ORIGIN__") && !homePage.includes("__JSONLD__"));
+const ld = homePage.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/)?.[1] ?? "";
+check("home page: structured data parses", (() => { try { JSON.parse(ld); return true; } catch { return false; } })());
+check("sitemap lists the privacy notice", (await (await site("/sitemap.xml")).text()).includes(B + "/privacy"));
+for (const p of ["/login", "/q/does-not-exist-zz"]) check(`${p} is noindex`, (await site(p)).headers.get("X-Robots-Tag") === "noindex");
+for (const p of ["/", "/about", "/privacy"]) check(`${p} may be indexed`, (await site(p)).headers.get("X-Robots-Tag") === null);
 check("unknown queue -> 404", (await site("/q/does-not-exist-zz")).status === 404);
 check("dashboard needs log-in", (await site("/app")).headers.get("location") === "/login?next=/app");
 check("old staff page -> log-in", (await site("/staff")).headers.get("location") === "/login");
@@ -106,6 +120,8 @@ check("Start free creates a workspace and its queue", /^smoke-shop-/.test(onboar
 await site("/api/app/onboard", cookieB, { method: "POST", body: JSON.stringify({ businessName: `Other Shop ${run}` }) });
 Q = `/q/${onboardA.slug}`;
 COOKIE = cookieA;
+const signedInHome = await (await site("/", cookieA)).text();
+check("signed-in home page: placeholders filled", signedInHome.includes("Open dashboard") && !signedInHome.includes("__ORIGIN__"));
 check("onboarding twice is refused", (await site("/api/app/onboard", cookieA, { method: "POST", body: JSON.stringify({ businessName: "Again" }) })).status === 409);
 const second = await site("/api/app/queues", cookieA, { method: "POST", body: JSON.stringify({ workspaceId: onboardA.workspaceId, name: "Counter 2" }) });
 check("Free plan: a second queue needs an upgrade (402)", second.status === 402, String(second.status));

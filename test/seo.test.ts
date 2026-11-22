@@ -1,0 +1,109 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { BRAND_LINE, FAQ, homeJsonLd, isIndexable, llmsTxt, robotsTxt, sitemapXml, withRobotsHeader } from "../src/seo.ts";
+import { PRICES } from "../src/plans.ts";
+
+const O = "https://x.test";
+
+test("robots.txt allows crawling, blocks only the API, and points to the sitemap", () => {
+  const r = robotsTxt(O);
+  assert.match(r, /User-agent: \*/);
+  assert.match(r, /Disallow: \/api\//);
+  assert.match(r, /Sitemap: https:\/\/x\.test\/sitemap\.xml/);
+  // Private pages are kept out with a noindex header, not Disallow: Google can't see a noindex it may not crawl.
+  assert.doesNotMatch(r, /Disallow: \/(q|t|app|login|invite)/);
+});
+
+test("the sitemap lists only the home, about and privacy pages, as absolute URLs", () => {
+  const s = sitemapXml(O);
+  assert.ok(s.startsWith("<?xml"));
+  assert.deepEqual([...s.matchAll(/<loc>([^<]*)<\/loc>/g)].map((m) => m[1]), ["https://x.test/", "https://x.test/about", "https://x.test/privacy"]);
+  assert.doesNotMatch(s, /https:\/\/[^<]*\/\//);
+});
+
+test("only the public site is indexable", () => {
+  for (const p of ["/", "/privacy", "/about", "/llms.txt", "/og.png", "/icon.svg", "/robots.txt", "/sitemap.xml"]) assert.equal(isIndexable(p), true, p);
+  for (const p of ["/app", "/login", "/start", "/invite/abc", "/q/anas", "/q/anas/qr", "/q/anas/display", "/q/anas/staff",
+    "/t/abcdef123456", "/manifest/x.json", "/api/auth/session", "/nope", "/privacy/"]) assert.equal(isIndexable(p), false, p);
+});
+
+test("private responses get a noindex header; status and body are kept", async () => {
+  const res = withRobotsHeader(new Response("hi", { status: 201 }), "/q/anas");
+  assert.equal(res.headers.get("X-Robots-Tag"), "noindex");
+  assert.equal(res.status, 201);
+  assert.equal(await res.text(), "hi");
+  assert.equal(withRobotsHeader(new Response("hi"), "/").headers.get("X-Robots-Tag"), null);
+});
+
+// ---------- structured data, llms.txt, prices ----------
+const HOME = readFileSync("src/pages/home.html", "utf8");
+const STAFF = readFileSync("src/pages/staff.html", "utf8");
+type Node = Record<string, unknown> & { "@type": string };
+
+test("the FAQ data matches the visible FAQ on the home page word for word", () => {
+  assert.equal(FAQ.length, 6);
+  for (const { q, a } of FAQ) {
+    assert.ok(HOME.includes(q), q);
+    assert.ok(HOME.includes(a), a);
+  }
+});
+
+test("the pages show the prices in plans.ts", () => {
+  for (const p of [PRICES.pro.month, PRICES.max.month]) assert.ok(HOME.includes("₱" + p), String(p));
+  for (const p of [PRICES.pro.year, PRICES.max.year]) assert.ok(STAFF.includes("₱" + p.toLocaleString("en-US")), String(p));
+});
+
+test("structured data describes the shop, the site, the app with its prices, and the FAQ", () => {
+  const graph = (JSON.parse(homeJsonLd(O)) as { "@graph": Node[] })["@graph"];
+  const byType = (t: string): Node => graph.find((n) => n["@type"] === t)!;
+  assert.deepEqual(graph.map((n) => n["@type"]).sort(), ["FAQPage", "Organization", "SoftwareApplication", "WebSite"]);
+  const app = byType("SoftwareApplication");
+  const offers = app.offers as { price: string; priceCurrency: string }[];
+  assert.deepEqual(offers.map((o) => o.price), ["0", "299", "999"]);
+  assert.ok(offers.every((o) => o.priceCurrency === "PHP"));
+  assert.equal(app.description, BRAND_LINE);
+  assert.equal((byType("FAQPage").mainEntity as unknown[]).length, 6);
+  const links = JSON.stringify(graph).match(/"(?:url|logo)":"[^"]*"/g)!;
+  assert.ok(links.length >= 3);
+  for (const l of links) assert.ok(l.split('":"')[1]!.startsWith(O), l);
+});
+
+test("structured data has nothing made up and can't close its script tag", () => {
+  const s = homeJsonLd(O);
+  assert.doesNotMatch(s, /</);
+  for (const bad of ["aggregateRating", "review", "sameAs", "@aqona"]) assert.ok(!s.includes(bad), bad);
+});
+
+test("llms.txt gives AI tools the facts and the links", () => {
+  const t = llmsTxt(O);
+  assert.ok(t.startsWith("# Aqona\n"));
+  assert.ok(t.includes("> " + BRAND_LINE));
+  for (const s of ["₱299", "₱999", "coming soon", O + "/", O + "/about", O + "/privacy", O + "/login"]) assert.ok(t.includes(s), s);
+});
+
+test("the home page head has a canonical URL, a link preview card and the structured data", () => {
+  for (const tag of [
+    '<link rel="canonical" href="__ORIGIN__/">',
+    '<meta property="og:image" content="__ORIGIN__/og.png">',
+    '<meta property="og:url" content="__ORIGIN__/">',
+    '<meta name="twitter:card" content="summary_large_image">',
+    '<script type="application/ld+json">__JSONLD__</script>',
+    '<meta property="og:locale" content="en_PH">',
+  ]) assert.ok(HOME.includes(tag), tag);
+  const title = HOME.match(/<title>([^<]*)<\/title>/)![1]!;
+  assert.match(title, /queue/i);
+  assert.match(title, /Philippine/);
+  assert.match(title, /Ako na!/);
+  assert.ok(title.length <= 60, title);
+  assert.equal(HOME.match(/<meta name="description" content="([^"]*)">/)![1], BRAND_LINE);
+});
+
+test("what customer data is kept is stated the way the privacy notice states it", () => {
+  // privacy.html: an optional first name and, if alerts are allowed, the browser's push address; deleted at the new day.
+  const stored = FAQ.find((f) => f.q === "What do you store?")!.a;
+  for (const text of [stored, llmsTxt(O)]) {
+    assert.match(text, /push address/);
+    assert.doesNotMatch(text, /only (the|customer data is an) optional first name/i);
+  }
+});
