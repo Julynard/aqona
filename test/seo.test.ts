@@ -1,6 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { isIndexable, robotsTxt, sitemapXml, withRobotsHeader } from "../src/seo.ts";
+import { readFileSync } from "node:fs";
+import { BRAND_LINE, FAQ, homeJsonLd, isIndexable, llmsTxt, robotsTxt, sitemapXml, withRobotsHeader } from "../src/seo.ts";
+import { PRICES } from "../src/plans.ts";
 
 const O = "https://x.test";
 
@@ -32,4 +34,50 @@ test("private responses get a noindex header; status and body are kept", async (
   assert.equal(res.status, 201);
   assert.equal(await res.text(), "hi");
   assert.equal(withRobotsHeader(new Response("hi"), "/").headers.get("X-Robots-Tag"), null);
+});
+
+// ---------- structured data, llms.txt, prices ----------
+const HOME = readFileSync("src/pages/home.html", "utf8");
+const STAFF = readFileSync("src/pages/staff.html", "utf8");
+type Node = Record<string, unknown> & { "@type": string };
+
+test("the FAQ data matches the visible FAQ on the home page word for word", () => {
+  assert.equal(FAQ.length, 6);
+  for (const { q, a } of FAQ) {
+    assert.ok(HOME.includes(q), q);
+    assert.ok(HOME.includes(a), a);
+  }
+});
+
+test("the pages show the prices in plans.ts", () => {
+  for (const p of [PRICES.pro.month, PRICES.max.month]) assert.ok(HOME.includes("₱" + p), String(p));
+  for (const p of [PRICES.pro.year, PRICES.max.year]) assert.ok(STAFF.includes("₱" + p.toLocaleString("en-US")), String(p));
+});
+
+test("structured data describes the shop, the site, the app with its prices, and the FAQ", () => {
+  const graph = (JSON.parse(homeJsonLd(O)) as { "@graph": Node[] })["@graph"];
+  const byType = (t: string): Node => graph.find((n) => n["@type"] === t)!;
+  assert.deepEqual(graph.map((n) => n["@type"]).sort(), ["FAQPage", "Organization", "SoftwareApplication", "WebSite"]);
+  const app = byType("SoftwareApplication");
+  const offers = app.offers as { price: string; priceCurrency: string }[];
+  assert.deepEqual(offers.map((o) => o.price), ["0", "299", "999"]);
+  assert.ok(offers.every((o) => o.priceCurrency === "PHP"));
+  assert.equal(app.description, BRAND_LINE);
+  assert.equal((byType("FAQPage").mainEntity as unknown[]).length, 6);
+  const links = JSON.stringify(graph).match(/"(?:url|logo)":"[^"]*"/g)!;
+  assert.ok(links.length >= 3);
+  for (const l of links) assert.ok(l.split('":"')[1]!.startsWith(O), l);
+});
+
+test("structured data has nothing made up and can't close its script tag", () => {
+  const s = homeJsonLd(O);
+  assert.doesNotMatch(s, /</);
+  for (const bad of ["aggregateRating", "review", "sameAs", "@aqona"]) assert.ok(!s.includes(bad), bad);
+});
+
+test("llms.txt gives AI tools the facts and the links", () => {
+  const t = llmsTxt(O);
+  assert.ok(t.startsWith("# Aqona\n"));
+  assert.ok(t.includes("> " + BRAND_LINE));
+  for (const s of ["₱299", "₱999", "coming soon", O + "/", O + "/privacy", O + "/login"]) assert.ok(t.includes(s), s);
 });

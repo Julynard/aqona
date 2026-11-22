@@ -12,6 +12,11 @@ export const FREE_LIMITS: Readonly<Limits> = Object.freeze({ queues: 1, people: 
 export const PRO_LIMITS: Readonly<Limits> = Object.freeze({ queues: 5, people: 6, softTicketsPerDay: null });
 export const MAX_LIMITS: Readonly<Limits> = Object.freeze({ queues: 10, people: null, softTicketsPerDay: null });
 
+/** Prices in pesos (PHP), monthly and yearly. Pages that print prices are checked against these by test/seo.test.ts. */
+export const PRICES: Readonly<Record<Plan, { month: number; year: number }>> = Object.freeze({
+  free: { month: 0, year: 0 }, pro: { month: 299, year: 2990 }, max: { month: 999, year: 9990 },
+});
+
 /** Limits for a workspace's plan. Unknown or missing plans get the Free limits. */
 export function limitsFor(plan: string | null | undefined): Readonly<Limits> {
   return plan === "max" ? MAX_LIMITS : plan === "pro" ? PRO_LIMITS : FREE_LIMITS;

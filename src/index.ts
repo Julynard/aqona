@@ -29,7 +29,7 @@ import { inviteById, isLive } from "./team.ts";
 import { LOGO_KEY, brandCss, brandingFor, pageBrand } from "./branding.ts";
 import { ACTOR_HEADER } from "./activity.ts";
 import { sameOrigin, withSecurityHeaders } from "./security.ts";
-import { robotsTxt, sitemapXml, withRobotsHeader } from "./seo.ts";
+import { llmsTxt, robotsTxt, sitemapXml, withRobotsHeader } from "./seo.ts";
 
 interface QueueInfo { queueName: string; waiting: number; waitMin: number | null; nextNum: number; nearbyOnly: boolean }
 
@@ -106,6 +106,7 @@ async function handle(request: Request, env: Env): Promise<Response> {
   if (p === "/sw.js") return send(SW_JS, "application/javascript", { "Service-Worker-Allowed": "/", "Cache-Control": "no-cache" });
   if (p === "/icon.svg") return send(ICON_SVG, "image/svg+xml");
   if (p === "/robots.txt") return send(robotsTxt(origin), "text/plain; charset=utf-8", { "Cache-Control": "public, max-age=3600" });
+  if (p === "/llms.txt") return send(llmsTxt(origin), "text/plain; charset=utf-8", { "Cache-Control": "public, max-age=3600" });
   if (p === "/sitemap.xml") return send(sitemapXml(origin), "application/xml", { "Cache-Control": "public, max-age=3600" });
   if (p === "/manifest.json") return send(manifest("/", "/"), "application/manifest+json");
 
