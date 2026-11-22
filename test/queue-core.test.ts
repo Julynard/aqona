@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { QueueCore, MAX_TICKETS_PER_DAY, pushPayload, queueGate } from "../src/queue-core.ts";
+import { QueueCore, MAX_TICKETS_PER_DAY, isPushEndpoint, pushPayload, queueGate } from "../src/queue-core.ts";
 import type { Settings, Ticket } from "../src/queue-core.ts";
 
 let counter = 0;
@@ -13,7 +13,7 @@ function join(q: QueueCore, body: { name?: unknown; key?: unknown } = {}): { tic
   return r;
 }
 const KEY = "a".repeat(32);
-const sub = (n = 1) => ({ endpoint: `https://push.example.com/${n}`, keys: { p256dh: "x", auth: "y" } });
+const sub = (n = 1) => ({ endpoint: `https://fcm.googleapis.com/fcm/send/${n}`, keys: { p256dh: "x", auth: "y" } });
 
 test("customers joining one after another get 1, 2, 3 with no duplicates", () => {
   const q = new QueueCore();
@@ -271,6 +271,22 @@ test("push subscriptions: validated, de-duplicated by address, dead ones dropped
   assert.equal(q.tickets.get(id)?.subs.length, 2);
   q.dropSub(id, sub(1).endpoint);
   assert.deepEqual(q.tickets.get(id)?.subs.map((s) => s.endpoint), [sub(2).endpoint]);
+});
+
+test("push addresses: only the browsers' push services are accepted", () => {
+  for (const ok of [
+    "https://fcm.googleapis.com/fcm/send/abc", "https://updates.push.services.mozilla.com/wpush/v2/abc",
+    "https://web.push.apple.com/QGx", "https://wns2-par02p.notify.windows.com/w/?token=abc",
+  ]) assert.equal(isPushEndpoint(ok), true, ok);
+  for (const bad of [
+    "https://push.example.com/x", "http://fcm.googleapis.com/fcm/send/x", "https://fcm.googleapis.com:8443/x",
+    "https://user:pw@fcm.googleapis.com/x", "https://fcm.googleapis.com.evil.example/x", "https://evilpush.apple.com/x",
+    "https://127.0.0.1/x", "not a url", 42, null, "https://fcm.googleapis.com/" + "a".repeat(2048),
+  ]) assert.equal(isPushEndpoint(bad), false, String(bad));
+  const q = new QueueCore();
+  const { id } = join(q).ticket;
+  assert.equal(q.subscribe(id, { endpoint: "https://push.example.com/x", keys: { p256dh: "x", auth: "y" } }), false);
+  assert.equal(q.tickets.get(id)?.subs.length, 0);
 });
 
 test("starting a new day clears every ticket and restarts numbering at #1", () => {

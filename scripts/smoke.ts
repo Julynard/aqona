@@ -198,6 +198,16 @@ check("Notify moves the number to Now calling (live)", afterBuzz.calling[0] === 
 await post("/api/done/" + zed.id);
 tv.close();
 
+// ---------- security ----------
+const home = await site("/");
+check("pages send security headers", home.headers.get("X-Frame-Options") === "DENY" && /frame-ancestors 'none'/.test(home.headers.get("Content-Security-Policy") ?? "") && home.headers.get("X-Content-Type-Options") === "nosniff");
+const otherSite = { Origin: "https://evil.example" };
+check("staff action from another site -> 403", (await post("/api/buzz/" + zed.id, undefined, { ...asPhone(), ...otherSite })).status === 403);
+check("dashboard change from another site -> 403", (await site("/api/app/queues", COOKIE, { method: "POST", headers: otherSite, body: JSON.stringify({ workspaceId: "x", name: "x" }) })).status === 403);
+check("staff action from our own page still works", (await post("/api/done/" + zed.id, undefined, { ...asPhone(), Origin: B })).ok);
+check("live connection for a ticket that isn't in the queue is refused", await new Socket("/ws/t/000000000000", "").opened.then(() => false, () => true));
+check("push address outside the browsers' push services is refused", !(await postJson<{ ok: boolean }>("/api/subscribe/" + zed.id, { endpoint: "https://evil.example/x", keys: { p256dh: "x", auth: "y" } })).ok);
+
 check("manual reset", (await post("/api/reset")).ok);
 
 const joins = await Promise.all(Array.from({ length: 20 }, (_, i) => postJson<TicketJson>("/api/join", { name: "C" + i })));

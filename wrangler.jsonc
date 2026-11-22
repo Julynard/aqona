@@ -22,7 +22,12 @@
   "d1_databases": [{ "binding": "DB", "database_name": "aqona", "database_id": "20348698-6725-4973-817f-61e455b73fca", "migrations_dir": "migrations" }],
   // "Take a number" limit: 10 joins a minute per queue and IP (counted per Cloudflare location, approximate).
   // Generous on purpose: customers on a shop's Wi-Fi, or on the same mobile network, can share one IP.
-  "ratelimits": [{ "name": "JOIN_LIMIT", "namespace_id": "1001", "simple": { "limit": 10, "period": 60 } }],
+  // Live connections anyone can open (a phone's ticket, the TV screen): 60 a minute per queue and IP.
+  // A phone opens 1 and reconnects with back-off, so only scripts reach this; a refused phone polls instead.
+  "ratelimits": [
+    { "name": "JOIN_LIMIT", "namespace_id": "1001", "simple": { "limit": 10, "period": 60 } },
+    { "name": "WS_LIMIT", "namespace_id": "1002", "simple": { "limit": 60, "period": 60 } }
+  ],
   // The free plan only allows SQLite-backed Durable Objects.
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["QueueDO"] }],
   "vars": {
