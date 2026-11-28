@@ -31,20 +31,29 @@ export const shortDate = (ms: number): string => DATE.format(ms);
 
 const LABEL = { free: "Free", pro: "Pro", max: "Max" } as const;
 
-/** The owner's warning, or null when there's nothing to say. */
-export function planBanner(s: PlanState, pausedCount: number): string | null {
+/** The shop's auto-renew, when it has a subscription: on, off (cancelled at period end), or a renewal failed. */
+export interface Renewal { autoRenew: boolean; pastDue: boolean; hasSubscription: boolean }
+
+/** The owner's warning, or null when there's nothing to say. Auto-renew on: no warning, it renews by itself. */
+export function planBanner(s: PlanState, pausedCount: number, renew?: Renewal): string | null {
   const L = LABEL[s.plan];
   const what = s.comp ? `Your free ${L} time` : `Your ${L} plan`;
-  if (s.status === "active" && s.renewSoon && s.endsAt !== null) return s.comp ? `${what} ends on ${shortDate(s.endsAt)}.` : `${what} ends on ${shortDate(s.endsAt)}. Renew to keep it.`;
+  if (s.status === "active" && renew?.autoRenew) return null;
+  if (s.status === "active" && s.renewSoon && s.endsAt !== null) {
+    if (s.comp) return `${what} ends on ${shortDate(s.endsAt)}.`;
+    return `${what} ends on ${shortDate(s.endsAt)}. ${renew?.hasSubscription ? "Turn auto-renew back on to keep it." : "Renew to keep it."}`;
+  }
+  if (s.status === "grace" && renew?.pastDue && s.graceEndsAt !== null) return `We couldn't charge your card for ${L}. Update it by ${shortDate(s.graceEndsAt)}, or extra counters pause.`;
   if (s.status === "grace" && s.endsAt !== null && s.graceEndsAt !== null) return `${what} ended on ${shortDate(s.endsAt)}. Renew by ${shortDate(s.graceEndsAt)}, or extra counters pause.`;
   if (s.status === "free" && pausedCount > 0) return `You're on Free. ${pausedCount === 1 ? "1 counter is" : `${pausedCount} counters are`} paused.`;
   return null;
 }
 
 /** Text of the plan chip in the top bar. */
-export function planChip(s: PlanState): string {
+export function planChip(s: PlanState, renew?: Renewal): string {
   const L = LABEL[s.plan];
   if (s.status === "free") return "Free plan";
+  if (s.status === "active" && renew?.autoRenew) return `${L} plan`;
   if ((s.renewSoon || s.status === "grace") && s.endsAt !== null) return `${L} · ends ${shortDate(s.endsAt)}`;
   return `${L} plan`;
 }
