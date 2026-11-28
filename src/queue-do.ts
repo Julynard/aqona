@@ -3,7 +3,7 @@
 // and runs the automatic daily reset with a Durable Object alarm.
 
 import { DurableObject } from "cloudflare:workers";
-import { QueueCore, isAction, isPushEndpoint, MAX_TICKETS_PER_DAY, pushPayload, queueGate } from "./queue-core.ts";
+import { ADMIN_HEADER, QueueCore, isAction, isPushEndpoint, MAX_TICKETS_PER_DAY, offRefuses, pushPayload, queueGate } from "./queue-core.ts";
 import type { Meta, Ticket } from "./queue-core.ts";
 import { sendPush } from "./push.ts";
 import type { VapidKeys } from "./push.ts";
@@ -42,6 +42,7 @@ export class QueueDO extends DurableObject<Env> {
   lastSeen = new Map<string, number>(); // ticket id -> last poll time (memory only)
   deleted = false; // set by /internal/wipe: the queue was deleted and its storage cleared
   initialized: boolean; // false until /internal/init has saved this queue's state
+  off: boolean; // Aqona turned the shop off (set by /internal/off, cleared by /internal/on)
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
@@ -57,6 +58,7 @@ export class QueueDO extends DurableObject<Env> {
     const metaRow = this.sql.exec<{ v: string }>("SELECT v FROM meta WHERE k = 'state'").toArray()[0];
     this.core = new QueueCore({ tickets, meta: metaRow ? (JSON.parse(metaRow.v) as Meta) : {} });
     this.initialized = !!metaRow;
+    this.off = this.sql.exec("SELECT v FROM meta WHERE k = 'off'").toArray().length > 0;
 
     // Phones send "ping" every 30s to keep the connection alive; answered without waking this object.
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair("ping", "pong"));
@@ -203,6 +205,9 @@ export class QueueDO extends DurableObject<Env> {
     const post = request.method === "POST";
     const actor = decodeActor(request.headers.get(ACTOR_HEADER));
     let m: RegExpMatchArray | null;
+    if (offRefuses(this.off, p, request.headers.get(ADMIN_HEADER) === "1")) {
+      return json({ error: "unavailable", message: "This shop is unavailable." }, 403);
+    }
 
     if (p === "/ws/staff") return this.#acceptSocket(request, "staff", () => this.staffState());
     if ((m = p.match(/^\/ws\/t\/([a-f0-9]{12})$/))) {
@@ -218,13 +223,17 @@ export class QueueDO extends DurableObject<Env> {
 
     if (p === "/api/state") return json(this.staffState());
 
-    // Activity log for one local date (the Worker checks the owner and the plan), plus the dates that have one.
-    // Aqona turned the shop off: every open page reconnects and is then told the shop is unavailable.
-    if (p === "/internal/kick" && post) {
-      for (const ws of this.ctx.getWebSockets()) try { ws.close(1000, "unavailable"); } catch {}
+    // Aqona turned the shop off (or back on). While off, this queue refuses everyone but Aqona's own people
+    // (offRefuses), whichever Worker instance asks; open pages are disconnected, reconnect, and are refused.
+    if ((p === "/internal/off" || p === "/internal/on") && post) {
+      this.off = p === "/internal/off";
+      if (this.off) this.sql.exec("INSERT OR REPLACE INTO meta (k, v) VALUES ('off', '1')");
+      else this.sql.exec("DELETE FROM meta WHERE k = 'off'");
+      if (this.off) for (const ws of this.ctx.getWebSockets()) try { ws.close(1000, "unavailable"); } catch {}
       return json({ ok: true });
     }
 
+    // Activity log for one local date (the Worker checks the owner and the plan), plus the dates that have one.
     if (p === "/internal/log") {
       const date = url.searchParams.get("date") ?? localDate(now, this.core.meta.settings.timeZone);
       const events = this.sql.exec<{ at: number; kind: string; num: number | null; actor: string }>("SELECT at, kind, num, actor FROM events WHERE date = ? ORDER BY at DESC LIMIT 5000", date).toArray() as unknown as LogEvent[];

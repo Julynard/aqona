@@ -143,15 +143,20 @@ export async function handleAdmin(request: Request, env: Env, session: SessionIn
     const problem = off ? blockReasonProblem(body.reason) : null;
     if (problem) return json({ error: problem }, 400);
     const reason = typeof body.reason === "string" ? body.reason.trim().slice(0, 200) : "";
-    if (!(await setShopOff(env.DB, shop.id, off, by, reason, now))) return json({ error: off ? "This shop is already off." : "This shop is already on." }, 409);
-    // This instance sees it at once (others within 30 s); pages open now are disconnected and see "unavailable".
+    const changed = await setShopOff(env.DB, shop.id, off, by, reason, now);
+    // Each queue keeps its own copy of the switch, so every Worker instance is refused at once (their cached
+    // lookups catch up within 30 s); turning off also disconnects the pages open now. Done even when the
+    // switch was already in that state, so trying again repairs a queue that was missed.
+    let missed = 0;
     for (const q of await queuesOf(env.DB, shop.id)) {
       forgetSlug(q.slug);
-      if (off) {
-        try { await env.QUEUE.get(env.QUEUE.idFromName(q.id)).fetch(new Request("https://queue/internal/kick", { method: "POST" })); }
-        catch (e) { console.error("admin: couldn't disconnect a queue's pages", q.id, e instanceof Error ? e.message : e); }
-      }
+      try {
+        const r = await env.QUEUE.get(env.QUEUE.idFromName(q.id)).fetch(new Request("https://queue/internal/" + (off ? "off" : "on"), { method: "POST" }));
+        if (!r.ok && r.status !== 410) missed++;
+      } catch (e) { missed++; console.error("admin: couldn't reach a queue", q.id, e instanceof Error ? e.message : e); }
     }
+    if (missed) return json({ error: `${missed} counter${missed === 1 ? "" : "s"} couldn't be reached. Try again.` }, 502);
+    if (!changed) return json({ error: off ? "This shop is already off." : "This shop is already on." }, 409);
     return json({ ok: true });
   }
 

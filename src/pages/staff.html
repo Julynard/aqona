@@ -1294,7 +1294,6 @@ async function clearWaiting(){
 async function startNewDay(){
   const rows = (state && state.tickets) || [];
   const open = rows.filter(t => t.status !== 'done' && t.status !== 'noshow').length;
-  $('clearWaitingBtn').disabled = !rows.some(t => t.status === 'waiting');
   const msg = 'Start a new day now?\n\nThis clears all ' + rows.length + ' tickets' +
     (open ? ' (' + open + ' still waiting or called; their phones will be told to join again)' : '') +
     ' and numbering starts again at 001.';

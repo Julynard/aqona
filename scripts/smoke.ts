@@ -701,7 +701,11 @@ const meBill = async (): Promise<MeBill> => ((await (await site("/api/app/me", c
     const block = (reason: string, cookie = cookieAdmin) => adminPost(`/api/admin/shops/${WS}/block`, { reason }, cookie);
     check("an owner can't turn shops off (404)", (await block("x", cookieA)).status === 404);
     check("turning off needs a reason (400)", (await block("  ")).status === 400);
+    const tv = new Socket("/ws/display", "");
+    await tv.opened;
     check("admin turns the shop off", (await block(`smoke fake shop ${run}`)).ok);
+    // (A server-side close takes ~10 s to arrive under wrangler dev.)
+    check("off: a TV that was live is disconnected", await Promise.race([tv.closed.then(() => true), new Promise<boolean>((r) => setTimeout(() => r(false), 15_000))]));
     check("turning off twice is refused (409)", (await block("again")).status === 409);
     const meA = (await (await site("/api/app/me", cookieA)).json()) as { workspaces: { id: string; blocked: boolean }[] };
     check("the owner's dashboard knows the shop is off", meA.workspaces.find((w) => w.id === WS)?.blocked === true);
@@ -715,6 +719,17 @@ const meBill = async (): Promise<MeBill> => ((await (await site("/api/app/me", c
       ["the poster (owner)", await site(Q + "/qr", cookieA)],
     ] as const) check(`off: ${what} is refused (403)`, r.status === 403, String(r.status));
     check("off: Aqona's admins can still open the counter page", (await site(Q + "/staff", cookieAdmin)).status === 200);
+    const offPage = await (await pub("")).text();
+    check("off: the unavailable page checks back by itself (so it recovers when the shop is on again)", offPage.includes("location.reload") && parses(scripts(offPage)));
+    // Another server whose cached address lookup still says "on" (up to 30 s): the queue itself knows it's off.
+    localSql(`delete from shop_block where workspace_id = '${WS_SQL}'`);
+    await new Promise((r) => setTimeout(r, 31_000)); // the cached lookup (30 s) now says "on", as on another server
+    check("off, stale lookup: the queue itself refuses calls", (await pub("/api/status/" + w2.id)).status === 403 && (await join()).status === 403);
+    check("off, stale lookup: the join page says unavailable", (await pub("")).status === 403);
+    const late = new Socket("/ws/display", "");
+    check("off, stale lookup: a new live connection is refused", await late.opened.then(() => false, () => true));
+    check("off, stale lookup: Aqona's admins still get in", (await site(Q + "/api/state", cookieAdmin)).ok);
+    localSql(`insert into shop_block (workspace_id, reason, blocked_by, blocked_at) values ('${WS_SQL}', 'smoke', 'smoke', ${Date.now()})`);
     check("off: the report form still works", (await pub("/report")).ok && (await report({ reason: "other", details: "still there" }, repIp + "9")).ok);
     check("reports show the shop is off", (await openReps()).find((r) => r.details === `smoke ${run}`)?.off === 1);
     check("admin turns the shop back on", (await adminPost(`/api/admin/shops/${WS}/unblock`, {})).ok);

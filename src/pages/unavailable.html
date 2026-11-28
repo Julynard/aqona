@@ -19,4 +19,11 @@
   <p>You can't take a number here right now.</p>
   <a class="report" href="__REPORT__">Report this shop</a>
 </main>
+<script>
+// Checks once a minute whether the shop is back (e.g. turned off by mistake), so a TV or a phone left on this
+// page recovers by itself.
+setInterval(async () => {
+  try { const r = await fetch(location.href, { cache: 'no-store' }); if (r.status !== 403) location.reload(); } catch (e) {}
+}, 60000);
+</script>
 </body></html>

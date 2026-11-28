@@ -228,6 +228,18 @@ export function pushPayload(t: Ticket, base: string, queueName: string): { title
  * (or was wiped and then restarted): it serves nothing, so it can't schedule a daily-reset alarm for a
  * queue that no longer exists. A deleted queue is never set up again.
  */
+/** Header the Worker sets (and drops when sent from outside) when one of Aqona's own people makes the request. */
+export const ADMIN_HEADER = "X-Aqona-Admin";
+
+/**
+ * Whether a queue whose shop Aqona turned off refuses this request. The queue keeps its own "off" flag, so a
+ * Worker instance whose cached lookup still says "on" (up to 30 s) is refused here too. The Worker's own
+ * /internal/* calls and Aqona's own people go through.
+ */
+export function offRefuses(off: boolean, path: string, admin: boolean): boolean {
+  return off && !admin && !path.startsWith("/internal/");
+}
+
 export function queueGate(state: { initialized: boolean; deleted: boolean }, path: string): "serve" | "init" | "wipe" | "gone" {
   if (state.deleted) return "gone";
   if (path === "/internal/init") return "init";
