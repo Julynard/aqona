@@ -93,3 +93,10 @@ test("join: no IP known: all such calls share one count for the queue", async ()
   await guardJoin({ limiter: l, secret: undefined, token: null, ip: null, hostname: HOST, queueId: "q1" });
   assert.deepEqual(l.keys, ["q1:unknown"]);
 });
+
+test("the report form uses its own Turnstile action", async () => {
+  const report = { success: true, action: "report", hostname: HOST };
+  assert.equal(await verifyTurnstile({ token: "tok", secret: SECRET, ip: null, hostname: HOST, action: "report", fetchFn: fakeFetch(report).fn }), true);
+  assert.equal(await verifyTurnstile({ token: "tok", secret: SECRET, ip: null, hostname: HOST, fetchFn: fakeFetch(report).fn }), false);
+  assert.equal(await verifyTurnstile({ token: "tok", secret: SECRET, ip: null, hostname: HOST, action: "report", fetchFn: fakeFetch(pass).fn }), false);
+});

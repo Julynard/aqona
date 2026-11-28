@@ -93,3 +93,9 @@ test("Clear waiting needs staff, POST only", () => {
   assert.deepEqual(classifyQueuePath("/api/clear-waiting", "POST"), { need: "staff", forward: "/api/clear-waiting" });
   assert.equal(classifyQueuePath("/api/clear-waiting", "GET"), null);
 });
+
+test("reporting a shop is public: the page by GET, the report by POST", () => {
+  assert.deepEqual(classifyQueuePath("/report", "GET"), { need: "public", forward: "/report" });
+  assert.deepEqual(classifyQueuePath("/api/report", "POST"), { need: "public", forward: "/api/report" });
+  assert.equal(classifyQueuePath("/api/report", "GET"), null);
+});

@@ -16,6 +16,9 @@ const RULES: { re: RegExp; method: "GET" | "POST"; need: Need }[] = [
   { re: new RegExp(`^/t/${ID}$`), method: "GET", need: "public" },
   { re: new RegExp(`^/manifest/${ID}\\.json$`), method: "GET", need: "public" },
   { re: /^\/api\/join$/, method: "POST", need: "public" },
+  // Reporting a shop (also works when the shop is turned off).
+  { re: /^\/report$/, method: "GET", need: "public" },
+  { re: /^\/api\/report$/, method: "POST", need: "public" },
   { re: new RegExp(`^/api/status/${ID}$`), method: "GET", need: "public" },
   { re: new RegExp(`^/api/(subscribe|ack)/${ID}$`), method: "POST", need: "public" },
   { re: new RegExp(`^/ws/t/${ID}$`), method: "GET", need: "public" },

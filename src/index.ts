@@ -4,6 +4,8 @@
 import STAFF_HTML from "./pages/staff.html";
 import POSTER_HTML from "./pages/poster.html";
 import CUSTOMER_HTML from "./pages/customer.html";
+import REPORT_HTML from "./pages/report.html";
+import { REPORT_REASONS, insertReport, parseReport } from "./moderation.ts";
 import SW_JS from "./pages/sw.txt";
 import ICON_SVG from "./pages/icon.svg";
 import OG_PNG from "./pages/og.png";
@@ -158,6 +160,8 @@ async function handle(request: Request, env: Env): Promise<Response> {
     if (!row) return notFound(); // no Durable Object is created for an unknown address
     const route = classifyQueuePath(m[2] ?? "", request.method);
     if (!route) return notFound();
+    // "Report this shop" works for every shop, also one Aqona turned off.
+    if (route.forward === "/report" || route.forward === "/api/report") return reportRoute(request, env, row, route.forward);
     let role: Role | null = null;
     let actor = "";
     // The shop's plan and what's over its limits, read once and only where it matters.
@@ -208,6 +212,26 @@ function manifest(startUrl: string, scope: string): string {
     display: "standalone", background_color: "#E9EDF1", theme_color: "#E9EDF1",
     icons: [{ src: "/icon.svg", sizes: "any", type: "image/svg+xml", purpose: "any" }],
   });
+}
+
+/** The report form for a shop (GET /q/<slug>/report) and sending it (POST /q/<slug>/api/report). */
+async function reportRoute(request: Request, env: Env, row: QueueRow, forward: string): Promise<Response> {
+  if (forward === "/report") {
+    const shop = await env.DB.prepare('select name from "organization" where id = ?').bind(row.workspace_id).first<{ name: string }>();
+    return html(fill(REPORT_HTML, { SHOP: safeJson(shop?.name ?? ""), BASE: safeJson(`/q/${row.slug}`), REASONS: safeJson(REPORT_REASONS), TURNSTILE_SITE: env.TURNSTILE_SITE_KEY }));
+  }
+  let body: unknown;
+  try { body = JSON.parse((await request.text()).slice(0, 4000)); } catch { return json({ error: "bad request" }, 400); }
+  const r = parseReport(body);
+  if (!r.ok) return json({ error: r.error }, 400);
+  // The device address is only the rate-limit key; it is never stored.
+  const g = await guardJoin({
+    limiter: env.REPORT_LIMIT, secret: env.TURNSTILE_SECRET_KEY, token: request.headers.get("x-captcha-response"),
+    ip: request.headers.get("cf-connecting-ip"), hostname: new URL(request.url).hostname, queueId: row.id, action: "report",
+  });
+  if (!g.ok) return json({ error: g.error }, g.status);
+  await insertReport(env.DB, { workspaceId: row.workspace_id, queueId: row.id, reason: r.reason, details: r.details });
+  return json({ ok: true });
 }
 
 /** A request under /q/<slug>, already allowed. `forward` is the path inside the queue (e.g. /api/buzz/<id>). */

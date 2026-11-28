@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Report a shop · Aqona</title>
+<meta name="robots" content="noindex">
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Anton&family=Inter:wght@400;500;600;700;800&family=Space+Grotesk:wght@700&display=swap" rel="stylesheet">
+<script src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit" async defer></script>
+<style>
+  :root{--accent:#0B6FB8;--ink:#0A2A4A;--soft:#33506E;--mute:#6B7280;--ground:#E9EDF1;--line:#CBD0D6;--danger:#B42318}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--ground);color:var(--ink);font-family:Inter,system-ui,sans-serif;min-height:100vh;display:flex;flex-direction:column;align-items:center;padding:32px 16px}
+  .brand{font-family:'Space Grotesk',Inter,sans-serif;font-weight:700;font-size:26px;letter-spacing:-.03em;text-decoration:none;color:var(--ink);margin-bottom:24px}.brand b{color:var(--accent)}
+  .card{width:100%;max-width:440px;background:#fff;border:2px solid var(--ink);border-radius:8px;padding:24px 20px;display:flex;flex-direction:column;gap:14px}
+  h1{font-family:Anton,Impact,sans-serif;font-weight:400;font-size:34px;line-height:1.05;margin:0;overflow-wrap:anywhere}
+  p,.note{margin:0;font-size:15px;color:var(--soft);line-height:1.5}
+  fieldset{border:0;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+  legend{font-weight:800;font-size:15px;margin-bottom:8px}
+  label.opt{display:flex;gap:10px;align-items:center;border:2px solid var(--line);border-radius:6px;padding:11px 12px;font-size:15px;cursor:pointer}
+  label.opt:has(input:checked){border-color:var(--accent);background:#EAF3FB}
+  input[type=radio]{width:18px;height:18px;accent-color:var(--accent);margin:0}
+  .details{display:flex;flex-direction:column;gap:6px;font-weight:800;font-size:15px}
+  textarea{font:inherit;font-size:16px;border:2px solid var(--line);border-radius:6px;padding:10px 12px;min-height:96px;resize:vertical;color:var(--ink)}
+  textarea:focus{outline:none;border-color:var(--accent)}
+  .note{font-size:13px;color:var(--mute)}
+  button{font:inherit;cursor:pointer;border:2px solid var(--ink);border-radius:6px;padding:12px 16px;font-weight:800;font-size:15px;background:var(--ink);color:#fff;width:100%}
+  button:disabled{opacity:.6;cursor:default}
+  .err{color:var(--danger);font-weight:700;font-size:14px;min-height:1em}
+  .hide{display:none}
+</style></head><body>
+<a class="brand" href="/"><b>aqo</b>na</a>
+<main class="card">
+  <h1 id="head"></h1>
+  <form id="form" novalidate>
+    <div style="display:flex;flex-direction:column;gap:14px">
+      <fieldset id="reasons"><legend>What's wrong?</legend></fieldset>
+      <label class="details">Details (optional)<textarea id="details" maxlength="500"></textarea></label>
+      <div class="note">Don't type your name, phone number or other personal details.</div>
+      <div id="ts"></div>
+      <div class="err" id="err" role="alert"></div>
+      <button type="submit" id="send">Send report</button>
+    </div>
+  </form>
+  <p class="hide" id="thanks" role="status">Thanks. Aqona will look into it.</p>
+</main>
+<script>
+// Sends a report about this shop to Aqona. Nothing about the person reporting is kept.
+const SHOP = __SHOP__, BASE = __BASE__, REASONS = __REASONS__;
+const TS_SITE = '__TURNSTILE_SITE__';
+const $ = id => document.getElementById(id);
+$('head').textContent = 'Report ' + (SHOP || 'this shop');
+$('reasons').insertAdjacentHTML('beforeend', Object.keys(REASONS).map(k =>
+  '<label class="opt"><input type="radio" name="reason" value="' + k + '"><span></span></label>').join(''));
+document.querySelectorAll('#reasons label.opt span').forEach((el, i) => { el.textContent = REASONS[Object.keys(REASONS)[i]]; });
+let tsToken = '', tsWidget = null;
+function tsRender(){
+  if (!TS_SITE || tsWidget !== null) return;
+  if (!window.turnstile) { setTimeout(tsRender, 200); return; }
+  tsWidget = turnstile.render('#ts', { sitekey: TS_SITE, action: 'report', appearance: 'interaction-only', size: 'flexible',
+    callback: t => { tsToken = t; }, 'expired-callback': () => { tsToken = ''; }, 'error-callback': () => { tsToken = ''; } });
+}
+tsRender();
+$('form').onsubmit = async e => {
+  e.preventDefault();
+  const picked = document.querySelector('input[name=reason]:checked');
+  if (!picked) { $('err').textContent = "Pick what's wrong."; return; }
+  $('err').textContent = ''; $('send').disabled = true;
+  try {
+    const r = await fetch(BASE + '/api/report', { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-captcha-response': tsToken },
+      body: JSON.stringify({ reason: picked.value, details: $('details').value }) });
+    const d = await r.json().catch(() => ({}));
+    if (r.ok) { $('form').classList.add('hide'); $('thanks').classList.remove('hide'); return; }
+    $('err').textContent = r.status === 429 ? 'Too many reports from this device. Try again in a minute.'
+      : r.status === 403 && d.error === 'check' ? "We couldn't check you're a person. Please try again."
+      : d.error || 'Something went wrong. Please try again.';
+  } catch (err) { $('err').textContent = 'No connection. Check your internet and try again.'; }
+  tsToken = ''; if (window.turnstile && tsWidget !== null) turnstile.reset(tsWidget);
+  $('send').disabled = false;
+};
+</script></body></html>
