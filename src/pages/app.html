@@ -135,6 +135,15 @@
   .plancard ul{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:8px;font-size:14px}
   .plancard li{display:flex;gap:8px;align-items:flex-start}
   .plancard li::before{content:"";width:18px;height:18px;flex:none;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23166534' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E") no-repeat center/18px}
+  .bopts{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px}
+  .bopt{font:inherit;text-align:left;cursor:pointer;background:#fff;border:2px solid var(--ink);border-radius:8px;padding:14px 16px;display:flex;flex-direction:column;gap:4px;color:var(--ink)}
+  .bopt[aria-pressed=true]{border:3px solid var(--accent);box-shadow:0 0 0 3px var(--paper)}
+  .bopt b{font-size:16px}.bopt .pr{font-family:Anton,Impact,sans-serif;font-size:26px}.bopt .pr span{font-family:Inter,sans-serif;font-size:13px;font-weight:700;color:var(--soft)}
+  .bopt .cur{font-size:11px;font-weight:800;color:var(--accent);text-transform:uppercase;letter-spacing:.06em}
+  .bstate{font-size:18px;font-weight:800}
+  .btable{width:100%;border-collapse:collapse;font-size:14px}.btable td,.btable th{padding:8px 6px;border-bottom:1px dashed var(--line);text-align:left;white-space:nowrap}
+  .btable th{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--mute)}
+  .berr{color:var(--danger);font-weight:700;font-size:14px;min-height:1em}
   .planbar{background:var(--hi);padding:16px 20px;display:flex;flex-wrap:wrap;align-items:center;gap:14px}
   .notice{max-width:900px;width:100%;padding:12px 16px;background:var(--hi);border:2px solid var(--ink);border-radius:6px;font-size:15px;font-weight:600}
   .onbcard{width:100%;max-width:620px;background:#fff;border:3px solid var(--ink);border-radius:6px;padding:28px;display:flex;flex-direction:column;gap:12px}
@@ -190,6 +199,7 @@
       <div class="who"><b id="menuName"></b><button type="button" class="emailcopy" id="menuEmail"></button></div>
       <div class="phoneonly" style="flex-direction:column" id="menuShops"></div>
       <a href="/app#account">Account</a>
+      <a href="/app#billing" class="hide" id="billingLink">Billing</a>
       <a href="/admin" class="hide" id="adminLink">Admin</a>
       <button onclick="signOut()">Sign out</button>
     </div>
@@ -258,6 +268,7 @@
 
     <section id="tab-home" class="hide" style="display:flex;flex-direction:column;gap:22px"></section>
     <section id="tab-account" class="hide" style="display:flex;flex-direction:column;gap:22px"></section>
+    <section id="tab-billing" class="hide" style="display:flex;flex-direction:column;gap:22px"></section>
   </main>
 </div>
 
@@ -345,10 +356,11 @@ function renderShell(){
       link('home', 'Home', '#home') + link('counter', 'Counter', staffUrl + '#queue', '<span class="count" id="navCount">0</span>') +
       link('qr', 'QR &amp; poster', staffUrl + '#qr') + link('display', 'Display screen', staffUrl + '#display') + '</div>' +
     (owner ? '<div class="group"><div class="gtitle">Manage</div>' + link('team', 'Team', staffUrl + '#team') + link('settings', 'Settings', staffUrl + '#settings') +
-      (lock ? '' : link('plan', 'Your plan', staffUrl + '#plan')) + '</div>' : '') +
+      link('billing', 'Billing', '#billing') + '</div>' : '') +
     '<div class="group"><div class="gtitle">Pro</div>' + link('branding', 'Branding', staffUrl + '#branding', lock) +
       link('reports', 'Reports', staffUrl + '#reports', lock) + link('log', 'Activity log', staffUrl + '#log', lock) + '</div>';
-  $('planChip').href = q ? staffUrl + '#plan' : '/#pricing';
+  $('planChip').href = owner && shop.canPay ? '#billing' : q ? staffUrl + '#plan' : '/#pricing';
+  $('billingLink').classList.toggle('hide', !owner);
   $('swShop').textContent = shop.name;
   $('swSub').textContent = (q ? counterName(q) + ' · ' : '') + (owner ? 'Owner' : 'Staff');
   const shopLinks = me.workspaces.map(w => {
@@ -376,14 +388,90 @@ async function loadToday(){
   } catch(e) { $('usage').textContent = 'Today: open the counter to see tickets'; }
 }
 
+// ---------- Billing (owner): plan, auto-renew, change plan, payments ----------
+const NAME = { free: 'Free', pro: 'Pro', max: 'Max' };
+const CYCLE = { month: 'monthly', year: 'yearly' };
+const peso = n => '₱' + Number(n).toLocaleString('en-US');
+const bdate = ms => new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'Asia/Manila' }).format(ms);
+const HOW = { simulated: 'Test payment', paymongo: 'Card or Maya', manual: 'Outside payment', comp: 'Free time' };
+let BILL = null, PICK = null;
+async function loadBilling(){
+  const el = $('tab-billing');
+  el.innerHTML = '<div><h1>Billing</h1><div class="sub">' + esc(shop.name) + '</div></div><div class="card sec">Loading…</div>';
+  try { BILL = await api('/billing?workspaceId=' + encodeURIComponent(shop.id)); }
+  catch (e) { el.innerHTML = '<div><h1>Billing</h1></div><div class="card sec">' + esc(e.message) + '</div>'; return; }
+  const want = new URLSearchParams(location.search).get('plan');
+  const c = BILL.current;
+  PICK = PICK || { plan: want === 'max' || want === 'pro' ? want : (c ? c.plan : 'pro'), cycle: c ? c.cycle : 'month' };
+  renderBilling();
+}
+function billingState(){
+  const d = BILL, s = d.state, c = d.current, L = NAME[s.plan], end = s.endsAt ? bdate(s.endsAt) : '';
+  if (s.status === 'free') return "You're on Free.";
+  if (s.status === 'grace' || (c && c.status === 'past_due')) return d.banner || L + ' · ended on ' + end + '.';
+  if (c && !c.cancelAtPeriodEnd) return L + ' · renews on ' + end + ' (' + peso(d.prices[c.plan][c.cycle]) + ' a ' + c.cycle + ')';
+  if (c) return L + ' · ends on ' + end + '. Auto-renew is off.';
+  if (s.comp) return 'Free ' + L + ' time until ' + end + '.';
+  return L + ' · paid until ' + end + '.';
+}
+function renderBilling(){
+  const d = BILL, c = d.current, sc = d.scheduled;
+  const head = '<div><h1>Billing</h1><div class="sub">' + esc(shop.name) + '</div></div>';
+  if (!d.provider && !c) {
+    $('tab-billing').innerHTML = head + '<div class="card sec"><div class="bstate">' + esc(billingState()) + '</div>' +
+      '<div class="sub" style="margin:0">Paid plans are coming soon. Message Aqona if you want Pro now.</div></div>' + paymentsHtml();
+    return;
+  }
+  const actions = !c ? '' : c.status === 'past_due' ? '<button class="btn ink" onclick="payNow()">Pay now</button>'
+    : c.cancelAtPeriodEnd ? '<button class="btn ink" onclick="setRenew(true)">' + (sc ? 'Keep ' + NAME[c.plan] + ' instead' : 'Turn auto-renew back on') + '</button>'
+    : '<button class="btn" onclick="setRenew(false)">Cancel auto-renew</button>';
+  const opts = [['pro','month'],['pro','year'],['max','month'],['max','year']].map(([p, cy]) => {
+    const cur = c && c.plan === p && c.cycle === cy;
+    return '<button type="button" class="bopt" aria-pressed="' + (PICK.plan === p && PICK.cycle === cy) + '" data-plan="' + p + '" data-cycle="' + cy + '">' +
+      (cur ? '<span class="cur">Current plan</span>' : '') + '<b>' + NAME[p] + ' · ' + CYCLE[cy] + '</b>' +
+      '<span class="pr">' + peso(d.prices[p][cy]) + ' <span>/ ' + cy + '</span></span></button>';
+  }).join('');
+  $('tab-billing').innerHTML = head +
+    '<div class="card sec"><div class="bstate">' + esc(billingState()) + '</div>' +
+      (sc ? '<div class="sub" style="margin:0">Changes to ' + NAME[sc.plan] + ' (' + CYCLE[sc.cycle] + ') on ' + bdate(sc.startsAt) + '.</div>' : '') +
+      (c ? '<div class="sub" style="margin:0">Paying with: ' + (c.provider === 'simulated' ? 'Test card •••• 4242 (no real money)' : 'your card or Maya') + '</div>' : '') +
+      (actions ? '<div class="row">' + actions + '</div>' : '') + '<div class="berr" id="billErr" role="alert"></div></div>' +
+    '<div class="card sec"><h2>' + (c || d.state.status !== 'free' ? 'Change plan' : 'Pick a plan') + '</h2>' +
+      '<div class="bopts" id="bopts">' + opts + '</div>' +
+      '<div class="sub" style="margin:0">Higher plans start today. A lower plan or another billing cycle starts when your paid time ends. Auto-renews until you cancel.</div>' +
+      '<div class="row"><button class="btn ink" id="payBtn" onclick="startCheckout()">Continue to payment</button></div>' +
+      '<div class="berr" id="payErr" role="alert"></div></div>' + paymentsHtml();
+  $('bopts').onclick = e => { const b = e.target.closest('[data-plan]'); if (!b) return; PICK = { plan: b.dataset.plan, cycle: b.dataset.cycle }; renderBilling(); };
+}
+function paymentsHtml(){
+  const ps = BILL.payments;
+  return '<div class="card sec"><h2>Payments</h2>' + (ps.length ? '<div style="overflow-x:auto"><table class="btable"><thead><tr><th>Covers</th><th>Plan</th><th>Amount</th><th>How</th></tr></thead><tbody>' +
+    ps.map(p => '<tr><td>' + bdate(p.startsAt) + ' – ' + bdate(p.endsAt) + '</td><td>' + NAME[p.plan] + (p.cycle !== 'custom' ? ' · ' + CYCLE[p.cycle] : '') + '</td><td>' + peso(p.amountPhp) + '</td><td>' + esc(HOW[p.method] || p.method) + '</td></tr>').join('') +
+    '</tbody></table></div>' : '<div class="sub" style="margin:0">No payments yet.</div>') + '</div>';
+}
+async function startCheckout(){
+  $('payBtn').disabled = true; $('payErr').textContent = '';
+  try { const d = await api('/billing/checkout', { method: 'POST', body: JSON.stringify({ workspaceId: shop.id, plan: PICK.plan, cycle: PICK.cycle }) }); location.href = d.url; }
+  catch (e) { $('payErr').textContent = e.message; $('payBtn').disabled = false; }
+}
+async function payNow(){ PICK = { plan: BILL.current.plan, cycle: BILL.current.cycle }; await startCheckout(); }
+async function setRenew(on){
+  const end = BILL.state.endsAt ? bdate(BILL.state.endsAt) : 'the end of your paid time';
+  if (!on && !confirm('Turn off auto-renew? You keep ' + NAME[BILL.state.plan] + ' until ' + end + '.')) return;
+  try { await api('/billing/' + (on ? 'resume' : 'cancel'), { method: 'POST', body: JSON.stringify({ workspaceId: shop.id }) }); location.reload(); }
+  catch (e) { $('billErr').textContent = e.message; }
+}
+
 // ---------- tabs (kept in the address, so a refresh stays put) ----------
 function go(key){
-  tab = key === 'account' ? 'account' : 'home';
+  tab = key === 'account' ? 'account' : key === 'billing' && shop.role === 'owner' ? 'billing' : 'home';
   if (location.hash.slice(1) !== tab) history.replaceState(null, '', location.pathname + location.search + '#' + tab);
   $('tab-home').classList.toggle('hide', tab !== 'home');
   $('tab-account').classList.toggle('hide', tab !== 'account');
+  $('tab-billing').classList.toggle('hide', tab !== 'billing');
+  if (tab === 'billing') loadBilling();
   document.querySelectorAll('#groups .item').forEach(a => { if (a.dataset.key === tab) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
-  document.title = (tab === 'account' ? 'Account' : 'Home') + ' · Aqona';
+  document.title = (tab === 'account' ? 'Account' : tab === 'billing' ? 'Billing' : 'Home') + ' · Aqona';
   $('acct').open = false;
 }
 window.addEventListener('hashchange', () => { if (shop) go(location.hash.slice(1)); });
@@ -398,7 +486,7 @@ function showOnboarding(n = 1){
   $('onb').classList.remove('hide'); $('side').classList.add('hide');
   // Onboarding top bar: who is signed in and Sign out, nothing else.
   $('acct').classList.add('hide'); $('signedAs').classList.remove('hide'); $('signedEmail').textContent = me.user.email;
-  $('tab-home').classList.add('hide'); $('tab-account').classList.add('hide');
+  $('tab-home').classList.add('hide'); $('tab-account').classList.add('hide'); $('tab-billing').classList.add('hide');
   $('you').value = me.user.name || '';
   renderInvited($('invitedBox'), ' Or set up your own shop below.');
   document.querySelectorAll('.plancard').forEach(c => c.onclick = () => {
@@ -484,7 +572,7 @@ function renderInvited(box, extra){
 // The owner's plan warning on Home (ending soon, grace, or counters paused on Free).
 function planBarHtml(){
   if (!shop.banner) return '';
-  const q = shop.queues[0], href = q ? '/q/' + q.slug + '/staff#plan' : '/#pricing';
+  const q = shop.queues[0], href = shop.canPay ? '#billing' : q ? '/q/' + q.slug + '/staff#plan' : '/#pricing';
   return '<div class="card planbar" role="status"><b style="flex:1;font-size:15px">' + esc(shop.banner) + '</b>' +
     '<a class="btn ink" href="' + esc(href) + '">' + (shop.plan === 'free' ? 'Upgrade' : 'Renew') + '</a></div>';
 }

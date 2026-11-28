@@ -319,9 +319,9 @@
       <!-- Plan warnings: this counter is paused (everyone), or the owner's plan is ending / ended -->
       <div class="card fullbar hide" id="pausedBar" role="status"><div style="flex:1"><b style="font-size:16px" id="pausedHead"></b>
         <div style="font-size:14px;margin-top:4px" id="pausedSub"></div></div>
-        <button class="btn ink hide" id="pausedBtn" onclick="go('plan')">Renew</button></div>
+        <button class="btn ink hide" id="pausedBtn" onclick="toBilling()">Renew</button></div>
       <div class="card fullbar hide" id="planBar" role="status"><b style="flex:1;font-size:16px" id="planBarText"></b>
-        <button class="btn ink" id="planBarBtn" onclick="go('plan')">Renew</button></div>
+        <button class="btn ink" id="planBarBtn" onclick="toBilling()">Renew</button></div>
       <div class="card" style="overflow:hidden;margin-top:20px">
         <div class="tablewrap">
           <table>
@@ -524,7 +524,7 @@
             <span class="tag" style="font-size:12px">Current plan</span>
           </div>
           <ul class="ticks" id="ypTicks"></ul>
-          <div class="foot">To change or cancel your plan, message Aqona. Online payment comes later.</div>
+          <div class="foot" id="ypFoot">To change or cancel your plan, message Aqona. Online payment comes later.</div>
         </section>
         <section class="card uses" aria-label="Usage">
           <h2>WHAT YOU USE</h2>
@@ -561,7 +561,7 @@
     <button class="linkbtn hide" type="button" id="upgBack" style="align-self:flex-start" onclick="openUpgrade('plan')">Back to Pro (₱299 a month)</button>
     <div class="note hide" id="upgNote" role="status">Paid plans are coming soon. We'll tell you when you can switch; your counter and settings carry over.</div>
     <div class="row" style="gap:12px">
-      <button class="btn ink" type="button" id="upgGo" autofocus onclick="$('upgNote').classList.remove('hide')">Upgrade to Pro</button>
+      <button class="btn ink" type="button" id="upgGo" autofocus onclick="upgradeGo()">Upgrade to Pro</button>
       <button class="btn" type="button" onclick="closeUpgrade()">Not now</button>
       <span style="flex:1"></span>
       <a href="/#pricing" style="font-size:14px;font-weight:700;color:var(--ink)">Compare plans</a>
@@ -634,6 +634,7 @@ const UPGRADES = {
 };
 function openUpgrade(key){
   const u = UPGRADES[key] || UPGRADES.plan, p = PLANS_INFO[u.plan];
+  UPG_PLAN = u.plan;
   $('upgKick').textContent = u.kick; $('upgPlan').textContent = p.name;
   $('upgTitle').textContent = u.title; $('upgBody').textContent = u.body;
   $('upgPrice').textContent = p.price; $('upgPer').textContent = '/ month · or ' + p.year + ' a year';
@@ -647,6 +648,11 @@ function openUpgrade(key){
   $('acct').open = false;
 }
 function closeUpgrade(){ $('upg').close(); }
+// Owners who can pay go to Billing with the plan picked; everyone else sees "coming soon".
+let UPG_PLAN = 'pro';
+const billingUrl = plan => '/app?shop=' + encodeURIComponent(ME_HERE.id) + (plan ? '&plan=' + plan : '') + '#billing';
+function upgradeGo(){ if (ME_HERE && ME_HERE.canPay) location.href = billingUrl(UPG_PLAN); else $('upgNote').classList.remove('hide'); }
+function toBilling(){ if (ME_HERE && ME_HERE.canPay) location.href = billingUrl(''); else go('plan'); }
 // A tap on the dimmed backdrop closes it (the click lands on the dialog element itself).
 $('upg').addEventListener('click', e => { if (e.target === $('upg')) closeUpgrade(); });
 
@@ -836,6 +842,7 @@ async function renderPlan(){
   const p = PLANS_INFO[PLAN] || PLANS_INFO.pro, max = PLAN === 'max';
   const shop = ME_HERE ? ME_HERE.name : 'Your shop';
   $('ypTag').textContent = p.name; $('ypName').textContent = p.name; $('ypPrice').textContent = p.price;
+  if (ME_HERE && ME_HERE.canPay) $('ypFoot').innerHTML = 'Change your plan, turn auto-renew on or off, and see payments in <a href="' + esc(billingUrl('')) + '" style="color:var(--ink);font-weight:700">Billing</a>.';
   $('ypPer').textContent = '/ month · or ' + p.year + ' a year';
   $('ypSub').textContent = shop + ' is on ' + p.name + '. Everything below is included; nothing is locked.';
   const ticks = max ? ['Up to 10 counters', 'Unlimited staff', 'Up to 999 tickets a day', 'Branches and a food-park QR', 'Display screen for a TV', 'Your colours and logo', 'Reports', 'Activity log']

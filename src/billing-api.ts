@@ -93,12 +93,20 @@ export async function handleBillingApi(request: Request, env: Env, session: Sess
   if (p === "/api/app/billing/cancel" || p === "/api/app/billing/resume") {
     if (!(await isOwner(env, session, workspaceId))) return json({ error: NOT_OWNER }, 403);
     const cancel = p.endsWith("/cancel");
-    const current = currentSubscription(await subscriptionsOf(env.DB, workspaceId), now);
+    const subs = await subscriptionsOf(env.DB, workspaceId);
+    const current = currentSubscription(subs, now);
     if (!current || current.status !== "active" || current.cancelAtPeriodEnd === cancel) {
       return json({ error: cancel ? "There's no auto-renew to cancel." : "Auto-renew is already on." }, 409);
     }
     if (current.provider === "simulated") { if (cancel) await simulated.cancel(current.providerRef, true); else await simulated.resume(current.providerRef); }
     await setSubscription(env.DB, current.id, { cancelAtPeriodEnd: cancel }, now);
+    // Keeping the current plan after all: a change scheduled for the end of the paid time is called off.
+    if (!cancel) {
+      for (const s of subs.filter((x) => x.status === "active" && x.startsAt > now)) {
+        if (s.provider === "simulated") await simulated.cancel(s.providerRef, false);
+        await setSubscription(env.DB, s.id, { status: "canceled", cancelAtPeriodEnd: false }, now);
+      }
+    }
     return json({ ok: true });
   }
 

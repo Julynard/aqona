@@ -552,6 +552,11 @@ const meBill = async (): Promise<MeBill> => ((await (await site("/api/app/me", c
   const b4 = await billing();
   check("downgrade to Pro: scheduled for when Max ends", b4.scheduled?.id === down.id && b4.scheduled.startsAt === b3.state.endsAt, JSON.stringify({ s: b4.scheduled, e: b3.state.endsAt }));
   check("downgrade to Pro: Max stays until then, auto-renew off", (await meBill()).plan === "max" && b4.current?.plan === "max" && b4.current.cancelAtPeriodEnd === true);
+  check("keeping Max instead cancels the scheduled change", (await billPost("/resume", { workspaceId: WS })).ok && await (async () => {
+    const b5 = await billing();
+    return b5.scheduled === null && b5.current?.plan === "max" && !b5.current.cancelAtPeriodEnd && b5.subscriptions.find((x) => x.id === down.id)?.status === "canceled";
+  })());
+  check("dashboard has a Billing tab", (await (await site("/app", cookieA)).text()).includes('id="tab-billing"'));
 }
 
 {
