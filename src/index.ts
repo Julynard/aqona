@@ -20,6 +20,7 @@ export { QueueDO } from "./queue-do.ts";
 import { createAuth, getSession, signInMethods } from "./auth.ts";
 import { handleAppApi } from "./app-api.ts";
 import { handleAdmin } from "./admin-api.ts";
+import { billingPage, handleBillingApi } from "./billing-api.ts";
 import { allows, canManage, classifyQueuePath, isSuperadmin } from "./access.ts";
 import type { Role } from "./access.ts";
 import { findQueueBySlug, renameQueue, roleIn } from "./queues.ts";
@@ -78,7 +79,7 @@ async function handle(request: Request, env: Env): Promise<Response> {
   if (p === "/about") return html(ABOUT_HTML);
   // "Start free" and "Log in" are one page now; old /start links keep working.
   if (p === "/start") return redirect((await signedIn(env, request)) ? "/app" : "/login");
-  if (p === "/login" || p === "/app" || p.startsWith("/api/app/")) {
+  if (p === "/login" || p === "/app" || p.startsWith("/app/billing/") || p.startsWith("/api/app/")) {
     const auth = createAuth(env, request);
     const session = await getSession(auth, request);
     if (p === "/login") {
@@ -87,7 +88,10 @@ async function handle(request: Request, env: Env): Promise<Response> {
       return html(fill(LOGIN_HTML, { METHODS: safeJson(signInMethods(env)), TURNSTILE_SITE: env.TURNSTILE_SITE_KEY, NEXT: safeJson(next) }));
     }
     if (p === "/app") return session ? html(APP_HTML) : redirect("/login?next=/app");
+    // Around checkout: the test checkout page and the "checking your payment" page.
+    if (p.startsWith("/app/billing/")) return session ? billingPage(request, env, session) : redirect("/login?next=" + encodeURIComponent(p + url.search));
     if (request.method !== "GET" && !sameOrigin(request, ownOrigins)) return crossSite();
+    if (p.startsWith("/api/app/billing")) return session ? handleBillingApi(request, env, session) : json({ error: "log in first" }, 401);
     return handleAppApi(request, env, auth, session);
   }
 

@@ -83,3 +83,8 @@ export function billingProvider(setting: string | undefined, hostname: string, s
   if (setting === "simulated") return hostname === "127.0.0.1" || hostname === "localhost" || superadmin ? "simulated" : null;
   return null;
 }
+
+/** Auto-renew as the owner sees it, from the subscription paying now (banners and the plan chip). */
+export function renewalOf(current: Subscription | null): { autoRenew: boolean; pastDue: boolean; hasSubscription: boolean } {
+  return { autoRenew: !!current && current.status === "active" && !current.cancelAtPeriodEnd, pastDue: current?.status === "past_due", hasSubscription: !!current };
+}

@@ -8,6 +8,9 @@ import { acceptProblem, seatsForAccept, addMember, createInvite, homeCountersOf,
 import { allows, isSuperadmin } from "./access.ts";
 import { shopAccess } from "./periods.ts";
 import { planBanner, planChip, staffPaused } from "./over-limit.ts";
+import { currentSubscription, renewalOf } from "./billing/rules.ts";
+import { subscriptionsOf } from "./billing/store.ts";
+import { providerFor } from "./billing-api.ts";
 import type { Role } from "./access.ts";
 import type { QueueRow } from "./queues.ts";
 import { buildReport, localDate } from "./reports.ts";
@@ -87,10 +90,14 @@ export async function handleAppApi(request: Request, env: Env, auth: Auth, sessi
       // The counter this person opens to (staff in shops with several counters); null = the first one.
       const home = (await homeCountersOf(env.DB, w.id)).get(userId) ?? null;
       const { plan, status, endsAt, graceEndsAt, renewSoon, comp } = a.state;
+      const owner = w.role === "owner";
+      // Auto-renew (owners only; staff never see billing).
+      const renew = owner ? renewalOf(currentSubscription(await subscriptionsOf(env.DB, w.id), Date.now())) : undefined;
       return {
         id: w.id, name: w.name, role: w.role, plan, limits: a.limits, queues, home: queues.some((q) => q.id === home) ? home : null,
-        billing: { status, endsAt, graceEndsAt, renewSoon, comp }, chip: planChip(a.state),
-        banner: w.role === "owner" ? planBanner(a.state, a.paused.size) : null,
+        billing: { status, endsAt, graceEndsAt, renewSoon, comp, ...(renew ?? {}) }, chip: planChip(a.state, renew),
+        banner: owner ? planBanner(a.state, a.paused.size, renew) : null,
+        canPay: owner && !!providerFor(env, request, session.user.email),
         accessPaused: staffPaused(w.role as Role, userId, a.overLimit),
       };
     }));

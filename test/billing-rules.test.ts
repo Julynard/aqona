@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { periodForPayment, nextStatus, currentSubscription, scheduledSubscription, changeKind, billingProvider } from "../src/billing/rules.ts";
+import { periodForPayment, nextStatus, currentSubscription, scheduledSubscription, changeKind, billingProvider, renewalOf } from "../src/billing/rules.ts";
 import type { Subscription } from "../src/billing/rules.ts";
 import { addCycle, planState } from "../src/plan-state.ts";
 import type { PlanPeriod, PaidPlan } from "../src/plan-state.ts";
@@ -106,4 +106,11 @@ test("simulated payments only locally or for admins", () => {
   assert.equal(billingProvider("simulated", "aqona.tagoonjulynard.workers.dev", true), "simulated");
   assert.equal(billingProvider(undefined, "localhost", true), null);
   assert.equal(billingProvider("paymongo", "localhost", true), null);
+});
+
+test("auto-renew comes from the subscription paying now", () => {
+  assert.deepEqual(renewalOf(null), { autoRenew: false, pastDue: false, hasSubscription: false });
+  assert.deepEqual(renewalOf(sub()), { autoRenew: true, pastDue: false, hasSubscription: true });
+  assert.deepEqual(renewalOf(sub({ cancelAtPeriodEnd: true })), { autoRenew: false, pastDue: false, hasSubscription: true });
+  assert.deepEqual(renewalOf(sub({ status: "past_due" })), { autoRenew: false, pastDue: true, hasSubscription: true });
 });
