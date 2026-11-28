@@ -19,13 +19,6 @@
   /* top bar (same as the owner dashboard) */
   .topbar{position:sticky;top:0;z-index:20;height:64px;background:#fff;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:18px;padding:0 20px}
   .topbar .brand{font-size:26px;flex:none}
-  .planmenu{position:relative;flex:none}
-  .planmenu summary{list-style:none;cursor:pointer;display:flex;align-items:center;gap:6px}
-  .planmenu summary::-webkit-details-marker{display:none}
-  .planmenu .menu{position:absolute;right:0;top:calc(100% + 6px);min-width:250px;background:#fff;border:2px solid var(--ink);border-radius:8px;box-shadow:0 14px 30px rgba(10,42,74,.14);padding:6px;display:flex;flex-direction:column;z-index:25}
-  .planmenu .menu button[aria-pressed=true]{background:var(--paper);font-weight:800}
-  .planmenu summary #planMenuName{color:var(--ink)}
-  .planmenu .note{padding:6px 12px 8px;font-size:12px;color:var(--mute)}
   .menu .who .emailcopy{display:block;width:100%;min-height:0;padding:2px 0 0;border:0;border-radius:0;background:none;font:inherit;font-size:13px;font-weight:500;color:var(--soft);text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:copy}
   .menu .who .emailcopy:hover{background:none;color:var(--ink);text-decoration:underline}
   .menu .who .emailcopy.copied{color:#166534;font-weight:700;text-decoration:none}
@@ -286,15 +279,6 @@
   <a class="brand" href="/app" style="text-decoration:none"><b>aqo</b>na</a>
   <span class="grow"></span>
   <button class="planchip" id="planChip" onclick="go('plan')">Free plan · <span>See Pro</span></button>
-  <details class="planmenu hide" id="planMenu">
-    <summary class="planchip" aria-label="Change plan (super admin)"><span id="planMenuName">Free plan</span>
-      <svg class="caret" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></summary>
-    <div class="menu">
-      <div class="mtitle">Super admin · this shop's plan</div>
-      <button data-plan="free">Free</button><button data-plan="pro">Pro</button><button data-plan="max">Max</button>
-      <div class="note" id="planNote">Changes this shop's plan right away. No payment is taken.</div>
-    </div>
-  </details>
   <details class="acct" id="acct">
     <summary aria-label="Account menu"><span class="avatar" id="avatar" aria-hidden="true"></span><span class="nm" id="meName"></span>
       <svg class="caret" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></summary>
@@ -302,6 +286,7 @@
       <div class="who"><b id="menuName"></b><button type="button" class="emailcopy" id="menuEmail"></button></div>
       <div class="phoneonly" style="flex-direction:column" id="menuShops"></div>
       <a href="/app#account">Account</a>
+      <a href="/admin" class="hide" id="adminLink">Admin</a>
       <button onclick="signOut()">Sign out</button>
     </div>
   </details>
@@ -331,6 +316,12 @@
         <div><div class="kname" id="kName">Counter</div><div class="kwait"><b id="kOpen">0</b> waiting or called</div></div>
         <div class="row"><span class="kclock" id="kClock"></span><button type="button" class="btn" onclick="exitKiosk()">Exit kiosk</button></div>
       </div>
+      <!-- Plan warnings: this counter is paused (everyone), or the owner's plan is ending / ended -->
+      <div class="card fullbar hide" id="pausedBar" role="status"><div style="flex:1"><b style="font-size:16px" id="pausedHead"></b>
+        <div style="font-size:14px;margin-top:4px" id="pausedSub"></div></div>
+        <button class="btn ink hide" id="pausedBtn" onclick="go('plan')">Renew</button></div>
+      <div class="card fullbar hide" id="planBar" role="status"><b style="flex:1;font-size:16px" id="planBarText"></b>
+        <button class="btn ink" id="planBarBtn" onclick="go('plan')">Renew</button></div>
       <div class="card" style="overflow:hidden;margin-top:20px">
         <div class="tablewrap">
           <table>
@@ -947,8 +938,6 @@ async function removeStaff(userId, name){
   loadTeam();
 }
 
-// ---------- plan chip; super admins can switch the shop's plan here ----------
-const PLAN_LABEL = { free: 'Free', pro: 'Pro', max: 'Max' };
 // The plan's daily ticket allowance (Free: 300; null = no allowance). Known once /api/app/me answers.
 let TICKET_LIMIT = null;
 function renderUsage(){
@@ -956,24 +945,11 @@ function renderUsage(){
   const n = state.ticketsToday ?? (state.tickets || []).length;
   $('usage').innerHTML = 'Today: <b>' + n + '</b>' + (TICKET_LIMIT ? ' of ' + TICKET_LIMIT : '') + ' tickets';
 }
-function applyPlan(plan, superadmin, workspaceId){
-  const name = (PLAN_LABEL[plan] || 'Free') + ' plan';
-  $('planChip').innerHTML = plan === 'free' ? 'Free plan · <span>See Pro</span>' : name;
-  $('planChip').classList.toggle('hide', !!(superadmin && workspaceId));
-  $('planMenu').classList.toggle('hide', !(superadmin && workspaceId));
-  $('planMenuName').textContent = name;
-  document.querySelectorAll('#planMenu [data-plan]').forEach(b => {
-    b.setAttribute('aria-pressed', String(b.dataset.plan === plan));
-    b.onclick = async () => {
-      $('planNote').textContent = 'Saving…';
-      try {
-        const r = await fetch('/api/app/plan', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ workspaceId, plan: b.dataset.plan }) });
-        const d = await r.json().catch(() => ({}));
-        if (!r.ok) throw new Error(d.error || 'Could not change the plan.');
-        location.reload();
-      } catch(e) { $('planNote').textContent = e.message; }
-    };
-  });
+// The plan chip shows the real state ("Pro · ends Dec 5"); Free links to the upgrade. Aqona's own people get an Admin link.
+function applyPlan(w, superadmin){
+  $('planChip').innerHTML = !w || w.plan === 'free' ? 'Free plan · <span>See Pro</span>' : esc(w.chip || 'Paid plan');
+  $('planChip').classList.remove('hide');
+  $('adminLink').classList.toggle('hide', !superadmin);
 }
 
 
@@ -1019,8 +995,8 @@ function go(key){
   $('acct').open = false;
 }
 window.addEventListener('hashchange', () => go(location.hash.slice(1)));
-document.addEventListener('click', e => { for (const d of [$('acct'), $('shopsw'), $('planMenu'), ...document.querySelectorAll('.rowmenu[open]')]) if (d.open && !d.contains(e.target)) d.open = false; });
-document.addEventListener('keydown', e => { if (e.key === 'Escape') { $('acct').open = false; $('shopsw').open = false; $('planMenu').open = false; } });
+document.addEventListener('click', e => { for (const d of [$('acct'), $('shopsw'), ...document.querySelectorAll('.rowmenu[open]')]) if (d.open && !d.contains(e.target)) d.open = false; });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') { $('acct').open = false; $('shopsw').open = false; } });
 fetch('/api/app/me', {cache:'no-store'}).then(r => r.ok ? r.json() : null).then(me => {
   if (!me || !me.workspaces) return;
   const here = me.workspaces.find(w => w.queues.some(q => BASE === '/q/' + q.slug));
@@ -1031,7 +1007,9 @@ fetch('/api/app/me', {cache:'no-store'}).then(r => r.ok ? r.json() : null).then(
   renderUsage();
   TEAM_WS = here ? here.id : '';
   loadCounterCounts();
-  applyPlan(PLAN, me.superadmin, here && (here.role === 'owner' || me.superadmin) ? here.id : '');
+  applyPlan(here, me.superadmin);
+  PAUSED_HERE = !!(here && here.queues.some(q => BASE === '/q/' + q.slug && q.paused));
+  renderPlanBars();
   go(KIOSK ? 'kiosk' : (PENDING || tab)); PENDING = '';
   const links = me.workspaces.map(w => {
     // Staff land on the counter the owner picked for them; this shop's row shows the counter that's open now.
@@ -1161,8 +1139,24 @@ function exitKiosk(){
 // The screen lock is dropped when the tab is hidden; take it again on return.
 document.addEventListener('visibilitychange', async () => { if (KIOSK && document.visibilityState === 'visible') { try { kioskLock = await navigator.wakeLock.request('screen'); } catch(e) {} } });
 
+// Paused counter: no new customers (over the plan's counter limit). The owner can renew; staff are told to ask.
+let PAUSED_HERE = false;
+function renderPlanBars(){
+  const owner = !!ME_HERE && ME_HERE.role === 'owner';
+  const waiting = state ? (state.tickets || []).filter(t => t.status === 'waiting').length : 0;
+  $('pausedBar').classList.toggle('hide', !PAUSED_HERE);
+  if (PAUSED_HERE) {
+    $('pausedHead').textContent = 'Paused: no new customers can join. ' + waiting + ' still waiting.';
+    $('pausedSub').textContent = owner ? 'Your plan has fewer counters now. Renew to turn this counter back on.' : 'Ask the owner to renew.';
+    $('pausedBtn').classList.toggle('hide', !owner);
+  }
+  const banner = owner && !PAUSED_HERE && ME_HERE.banner;
+  $('planBar').classList.toggle('hide', !banner);
+  if (banner) { $('planBarText').textContent = banner; $('planBarBtn').textContent = PLAN === 'free' ? 'Upgrade' : 'Renew'; }
+}
 function render(d){
   state = d;
+  if (PAUSED_HERE) renderPlanBars();
   const rows = d.tickets || [];
   const s = d.settings || {};
   const open = rows.filter(t => t.status !== 'done' && t.status !== 'noshow').length;

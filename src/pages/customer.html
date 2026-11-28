@@ -548,7 +548,10 @@ if (ticket) {
   $('nextNo').textContent = pad(QUEUE.nextNum || 1);
   show('nearPart', !!QUEUE.nearbyOnly && !QUEUE.paused);
   // Paused (the shop is over its plan's counter limit): no new numbers; people already waiting are still served.
-  if (QUEUE.paused) { show('joinBtn', false); $('joinErr').textContent = 'This counter is paused. Please ask the staff.'; }
+  if (QUEUE.paused) {
+    for (const el of [$('joinBtn'), $('name'), document.querySelector('label[for=name]')]) if (el) el.classList.add('hide');
+    $('joinErr').textContent = 'This counter is paused. Please ask the staff.';
+  }
   $('codeLink').onclick = (e) => { e.preventDefault(); showCode(); };
   showOnly('joinView');
   tsRender();
