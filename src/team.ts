@@ -25,6 +25,14 @@ export function seatsLeft(people: number | null, members: number, liveInvites: n
   return people === null ? null : Math.max(0, people - members - liveInvites);
 }
 
+/**
+ * Seats free for accepting one of the shop's own pending invites (that invite is counted in liveInvites, so it gives its
+ * seat back). Not floored at 0: a shop over its limit after a plan ended has no seat, whatever was pending.
+ */
+export function seatsForAccept(people: number | null, members: number, liveInvites: number): number | null {
+  return people === null ? null : people - members - (liveInvites - 1);
+}
+
 /** Why an invite can't be sent, in words for the owner; null when it's fine. */
 export function inviteProblem(email: string, opts: { ownEmail: string; memberEmails: string[]; liveInviteEmails: string[]; seatsLeft: number | null }): string | null {
   if (!email) return "Enter their email.";

@@ -144,7 +144,7 @@ async function handle(request: Request, env: Env): Promise<Response> {
     let role: Role | null = null;
     let actor = "";
     // The shop's plan and what's over its limits, read once and only where it matters.
-    const needsPlan = route.need !== "public" || ["/join", "/display", "/qr", "/api/join"].includes(route.forward);
+    const needsPlan = route.need !== "public" || ["/join", "/display", "/qr", "/api/join"].includes(route.forward) || route.forward.startsWith("/t/");
     const access = needsPlan ? await shopAccess(env.DB, row.workspace_id) : null;
     if (route.need !== "public") {
       // Staff and owner actions, and the staff live connection, only from our own pages: another site can't
@@ -258,7 +258,7 @@ async function queueRoute(request: Request, env: Env, row: QueueRow, forward: st
   // "Take a number" is open to anyone: rate-limited, and checked with Turnstile when its secret is set.
   if (forward === "/api/join") {
     // 409, not 404/410: the customer page treats those as "this queue was closed".
-    if (paused) return json({ error: "This counter is paused. Please ask the staff." }, 409);
+    if (paused) return json({ error: "paused", message: "This counter is paused. Please ask the staff." }, 409);
     const g = await guardJoin({
       limiter: env.JOIN_LIMIT, secret: env.TURNSTILE_SECRET_KEY, token: request.headers.get("x-captcha-response"),
       ip: request.headers.get("cf-connecting-ip"), hostname: new URL(request.url).hostname, queueId: row.id,

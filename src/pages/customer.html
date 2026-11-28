@@ -339,6 +339,7 @@ function tsRender(){
 function tsGet(ms){ return tsToken ? Promise.resolve(tsToken) : new Promise((res) => { tsWaiters.push(res); setTimeout(() => res(''), ms); }); }
 function tsReset(){ tsToken = ''; if (window.turnstile && tsWidget !== null) turnstile.reset(tsWidget); }
 const JOIN_ERRORS = {
+  paused: 'This counter is paused. Please ask the staff.',
   full: 'The queue is full right now. Please ask the staff.',
   busy: 'Too many tries from this network. Wait a minute, then try again.',
   check: "We couldn't check this phone. Try again, or open this page in Chrome or Safari.",

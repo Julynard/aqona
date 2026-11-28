@@ -4,7 +4,7 @@
 import type { Auth, SessionInfo } from "./auth.ts";
 import { uniqueSlug, randomSuffix } from "./slug.ts";
 import { createQueue, deleteQueueRow, memberRole, queuesOf, roleIn, slugTaken } from "./queues.ts";
-import { acceptProblem, addMember, createInvite, homeCountersOf, inviteById, inviteKey, inviteProblem, invitesForEmail, invitesOf, membersOf, moveInviteHome, normEmail, removeMember, seatsLeft, setHomeCounter, setInviteStatus } from "./team.ts";
+import { acceptProblem, seatsForAccept, addMember, createInvite, homeCountersOf, inviteById, inviteKey, inviteProblem, invitesForEmail, invitesOf, membersOf, moveInviteHome, normEmail, removeMember, seatsLeft, setHomeCounter, setInviteStatus } from "./team.ts";
 import { allows, isSuperadmin } from "./access.ts";
 import { shopAccess } from "./periods.ts";
 import { planBanner, planChip, staffPaused } from "./over-limit.ts";
@@ -177,9 +177,9 @@ export async function handleAppApi(request: Request, env: Env, auth: Auth, sessi
     const now = Date.now();
     const inv = await inviteById(env.DB, m[1]!);
     const already = inv ? !!(await memberRole(env.DB, userId, inv.organizationId)) : false;
-    const seats = inv ? (await teamOf(inv.organizationId)).seatsLeft : null;
-    // This invite itself is one of the pending ones counted in seatsLeft, so give its seat back before checking.
-    const problem = acceptProblem(inv, session.user.email, now, already, seats === null ? null : seats + 1);
+    const t = inv ? await teamOf(inv.organizationId) : null;
+    const seats = t ? seatsForAccept(t.limits.people, t.members.length, t.invites.length) : null;
+    const problem = acceptProblem(inv, session.user.email, now, already, seats);
     if (problem) return json({ error: problem }, 400);
     if (!already) await addMember(env.DB, inv!.organizationId, userId, now);
     if (inv!.status === "pending") await setInviteStatus(env.DB, inv!.id, "accepted");

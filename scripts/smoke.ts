@@ -381,6 +381,8 @@ check("too light a main colour is refused", (await brandPost({ accent: "#FFE58A"
 check("a broken colour is refused", (await brandPost({ accent: "#0F766E;}", paper: "#D3EFEA" })).status === 400);
 check("owner saves branding on Pro", (await brandPost({ accent: "#0F766E", paper: "#D3EFEA" })).ok);
 check("customer page uses the shop's colours", (await pageText("")).includes("--accent:#0F766E;--paper:#D3EFEA"));
+const brandedTicket = await postJson<TicketJson>("/api/join", {});
+check("a customer's ticket page uses the shop's colours", (await pageText("/t/" + brandedTicket.id)).includes("--accent:#0F766E;--paper:#D3EFEA"));
 check("display screen uses the shop's colours", (await pageText("/display")).includes("--accent:#0F766E"));
 check("poster uses the shop's colours", (await pageText("/qr")).includes("--accent:#0F766E"));
 check("SVG logo refused (415)", (await putLogo(new TextEncoder().encode("<svg/>"), "image/svg+xml")).status === 415);
@@ -475,7 +477,9 @@ check("back on Free, the shop's colours stop showing", !(await pageText("")).inc
   const nPaused = after.queues.filter((q) => q.paused).length;
   check("after grace: owner sees how many counters are paused", nPaused === after.queues.length - 1 && after.banner === `You're on Free. ${nPaused === 1 ? "1 counter is" : nPaused + " counters are"} paused.`, String(after.banner));
   const refused = await joinAt(Q2);
-  check("paused counter refuses new customers (409)", refused.status === 409 && ((await refused.json()) as { error: string }).error === "This counter is paused. Please ask the staff.", String(refused.status));
+  const refusedBody = (await refused.json()) as { error: string; message: string };
+  check("paused counter refuses new customers (409)", refused.status === 409 && refusedBody.error === "paused" && refusedBody.message === "This counter is paused. Please ask the staff.", JSON.stringify(refusedBody));
+  check("customer page knows the paused message", (await (await site(Q)).text()).includes("paused: 'This counter is paused. Please ask the staff.'"));
   check("the first counter still takes customers", (await joinAt(Q)).ok);
   check("paused counter's join page says so", (await (await site(Q2)).text()).includes('"paused":true'));
   check("first counter's join page isn't paused", (await (await site(Q)).text()).includes('"paused":false'));
