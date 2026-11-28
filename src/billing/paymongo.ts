@@ -21,12 +21,18 @@ export class PayMongoError extends Error {
 const obj = (v: unknown): Record<string, unknown> => (v && typeof v === "object" && !Array.isArray(v) ? v as Record<string, unknown> : {});
 const str = (v: unknown): string | null => (typeof v === "string" && v ? v : null);
 
-/** Checks PayMongo's signature header `t=<time>,te=<test sig>,li=<live sig>`: HMAC-SHA256 of `t.rawBody`. */
-export async function verifySignature(header: string | null, raw: string, secret: string, live: boolean): Promise<boolean> {
+/** How old (or early) a signed request may be. PayMongo signs each delivery, retries included, with its own time. */
+export const SIGNATURE_MAX_AGE_MS = 10 * 60_000;
+
+/**
+ * Checks PayMongo's signature header `t=<time>,te=<test sig>,li=<live sig>`: HMAC-SHA256 of `t.rawBody`, and that
+ * `t` is recent, so a copied request can't be replayed later.
+ */
+export async function verifySignature(header: string | null, raw: string, secret: string, live: boolean, now = Date.now()): Promise<boolean> {
   if (!header || !secret) return false;
   const parts = Object.fromEntries(header.split(",").map((kv) => { const i = kv.indexOf("="); return [kv.slice(0, i).trim(), kv.slice(i + 1).trim()]; }));
   const t = parts.t, sig = live ? parts.li : parts.te;
-  if (!t || !sig) return false;
+  if (!t || !sig || !/^\d+$/.test(t) || Math.abs(now - Number(t) * 1000) > SIGNATURE_MAX_AGE_MS) return false;
   const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
   const mac = new Uint8Array(await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(t + "." + raw)));
   const want = [...mac].map((b) => b.toString(16).padStart(2, "0")).join("");

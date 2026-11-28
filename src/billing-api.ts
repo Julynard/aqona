@@ -129,8 +129,16 @@ export async function handleBillingApi(request: Request, env: Env, session: Sess
         // PayMongo already announced the next charge, or it's too close to wait for the notice: stop it now
         // (the paid time stays).
         await api.cancel(current.providerRef, false);
-        await setSubscription(env.DB, current.id, { status: "canceled", cancelAtPeriodEnd: false }, now);
+        await setSubscription(env.DB, current.id, { status: "canceled", cancelAtPeriodEnd: false, next: null }, now);
         return json({ ok: true });
+      }
+      if (cancel && current.next) {
+        // A plan change was coming: PayMongo goes back to the current plan, so turning auto-renew back on later
+        // means the plan the owner has now, not a change they may have forgotten.
+        const pm = paymongoOf(env);
+        if (!pm) return json({ error: "This subscription can't be changed here yet. Message Aqona." }, 409);
+        await pm.changePlan(current.providerRef, await paymongoPlanId(env, pm, current.plan, current.cycle));
+        await setSubscription(env.DB, current.id, { next: null }, now);
       }
       if (!cancel && comingChange) {
         // "Keep <plan> instead": PayMongo goes back to the current plan at the next renewal.
@@ -242,11 +250,14 @@ async function syncPayMongo(env: Env, sub: Subscription, now: number): Promise<s
 export async function paymongoWebhook(request: Request, env: Env): Promise<Response> {
   const raw = (await request.text()).slice(0, 256_000);
   if (!(await verifySignature(request.headers.get("paymongo-signature"), raw, env.PAYMONGO_WEBHOOK_SECRET ?? "", paymongoLive(env)))) {
+    console.log("billing: paymongo webhook refused (bad or old signature)");
     return json({ error: "bad signature" }, 401);
   }
   let payload: unknown;
   try { payload = JSON.parse(raw); } catch { return json({ error: "bad request" }, 400); }
-  const ev = toBillingEvent(payload);
+  // A live notice on a test site (or the other way round) is never acted on.
+  const livemode = (payload as { data?: { attributes?: { livemode?: unknown } } } | null)?.data?.attributes?.livemode;
+  const ev = livemode === undefined || livemode === paymongoLive(env) ? toBillingEvent(payload) : null;
   if (!ev) {
     // Type and id only: PayMongo's bodies can hold the owner's name and email.
     const d = (payload && typeof payload === "object" ? (payload as { data?: { id?: unknown; attributes?: { type?: unknown } } }).data : undefined);

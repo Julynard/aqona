@@ -9,7 +9,7 @@ import { allows, isSuperadmin } from "./access.ts";
 import { shopAccess } from "./periods.ts";
 import { planBanner, planChip, staffPaused } from "./over-limit.ts";
 import { currentSubscription, renewalOf } from "./billing/rules.ts";
-import { subscriptionsOf } from "./billing/store.ts";
+import { setSubscription, subscriptionsOf } from "./billing/store.ts";
 import { providerApi } from "./billing/providers.ts";
 import { providerFor } from "./billing-api.ts";
 import type { Role } from "./access.ts";
@@ -325,7 +325,16 @@ export async function handleAppApi(request: Request, env: Env, auth: Auth, sessi
     const renewing = (await Promise.all(owned.map((w) => subscriptionsOf(env.DB, w.id)))).flat()
       .filter((x) => x.status === "pending" || x.status === "active" || x.status === "past_due");
     if (renewing.some((x) => !providerApi(env, x.provider))) return json({ error: "We couldn't stop your plan's auto-renew. Message Aqona before deleting your account." }, 409);
-    for (const x of renewing) await providerApi(env, x.provider)!.cancel(x.providerRef, false);
+    try {
+      for (const x of renewing) {
+        await providerApi(env, x.provider)!.cancel(x.providerRef, false);
+        await setSubscription(env.DB, x.id, { status: "canceled", cancelAtPeriodEnd: false });
+      }
+    } catch (e) {
+      // PayMongo down: nothing is deleted. Any auto-renew already stopped stays stopped (and shows so in Billing).
+      console.error("account delete: couldn't stop auto-renew", e instanceof Error ? e.message : e);
+      return json({ error: "We couldn't stop your plan's auto-renew. Message Aqona before deleting your account." }, 409);
+    }
     // The PayMongo customer id we kept for this person is no longer needed (PayMongo keeps its own records).
     await env.DB.prepare('delete from "billing_ref" where kind = ? and key = ?').bind("customer", userId).run();
     // Workspaces this person owns go with them (one owner per workspace), including every queue's live data.

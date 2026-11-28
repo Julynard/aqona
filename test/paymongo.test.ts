@@ -6,18 +6,26 @@ import { verifySignature, toBillingEvent, splitName, paymongoClient } from "../s
 const SECRET = "whsk_test_secret";
 const sign = (raw: string, t = "1700000000", secret = SECRET): string => createHmac("sha256", secret).update(t + "." + raw).digest("hex");
 
+const T = 1_700_000_000_000; // the time in the test headers below, in ms
 test("webhook signature: test mode checks te, live mode checks li, anything else fails", async () => {
   const raw = '{"data":{"id":"evt_1"}}';
   const good = sign(raw);
-  assert.equal(await verifySignature(`t=1700000000,te=${good},li=`, raw, SECRET, false), true);
-  assert.equal(await verifySignature(`t=1700000000,te=${good},li=`, raw, SECRET, true), false);
-  assert.equal(await verifySignature(`t=1700000000,te=,li=${good}`, raw, SECRET, true), true);
-  assert.equal(await verifySignature(`t=1700000000,te=${good},li=`, raw + " ", SECRET, false), false);
-  assert.equal(await verifySignature(`t=1700000001,te=${good},li=`, raw, SECRET, false), false);
-  assert.equal(await verifySignature(`t=1700000000,te=${sign(raw, "1700000000", "whsk_other")},li=`, raw, SECRET, false), false);
-  assert.equal(await verifySignature(null, raw, SECRET, false), false);
-  assert.equal(await verifySignature("garbage", raw, SECRET, false), false);
-  assert.equal(await verifySignature(`t=1700000000,te=${good}`, raw, "", false), false);
+  assert.equal(await verifySignature(`t=1700000000,te=${good},li=`, raw, SECRET, false, T), true);
+  assert.equal(await verifySignature(`t=1700000000,te=${good},li=`, raw, SECRET, true, T), false);
+  assert.equal(await verifySignature(`t=1700000000,te=,li=${good}`, raw, SECRET, true, T), true);
+  assert.equal(await verifySignature(`t=1700000000,te=${good},li=`, raw + " ", SECRET, false, T), false);
+  assert.equal(await verifySignature(`t=1700000001,te=${good},li=`, raw, SECRET, false, T), false);
+  assert.equal(await verifySignature(`t=1700000000,te=${sign(raw, "1700000000", "whsk_other")},li=`, raw, SECRET, false, T), false);
+  assert.equal(await verifySignature(null, raw, SECRET, false, T), false);
+  assert.equal(await verifySignature("garbage", raw, SECRET, false, T), false);
+  assert.equal(await verifySignature(`t=1700000000,te=${good}`, raw, "", false, T), false);
+});
+
+test("webhook signature: only fresh requests count (a copied old one can't be replayed)", async () => {
+  const raw = '{"data":{"id":"evt_1"}}', h = `t=1700000000,te=${sign(raw)},li=`;
+  assert.equal(await verifySignature(h, raw, SECRET, false, T + 9 * 60_000), true);
+  assert.equal(await verifySignature(h, raw, SECRET, false, T + 11 * 60_000), false);
+  assert.equal(await verifySignature(h, raw, SECRET, false, T - 11 * 60_000), false);
 });
 
 const evt = (type: string, data: unknown, created_at = 1_700_000_000) => ({ data: { id: "evt_9", type: "event", attributes: { type, livemode: false, created_at, data } } });
