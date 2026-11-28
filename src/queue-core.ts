@@ -228,7 +228,8 @@ export function pushPayload(t: Ticket, base: string, queueName: string): { title
  * (or was wiped and then restarted): it serves nothing, so it can't schedule a daily-reset alarm for a
  * queue that no longer exists. A deleted queue is never set up again.
  */
-export function queueGate(state: { initialized: boolean; deleted: boolean }, path: string): "serve" | "init" | "wipe" | "gone" {
+export function queueGate(state: { initialized: boolean; deleted: boolean }, path: string): "serve" | "init" | "wipe" | "gone" | "health" {
+  if (path === "/internal/health") return "health";
   if (state.deleted) return "gone";
   if (path === "/internal/init") return "init";
   if (!state.initialized) return "gone";

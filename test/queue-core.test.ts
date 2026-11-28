@@ -408,6 +408,8 @@ test("a queue object that was never set up, or was deleted, only accepts set-up"
   assert.equal(queueGate({ initialized: false, deleted: false }, "/internal/init"), "init");
   assert.equal(queueGate({ initialized: true, deleted: false }, "/internal/init"), "init");
   assert.equal(queueGate({ initialized: true, deleted: false }, "/internal/wipe"), "wipe");
+  assert.equal(queueGate({ initialized: false, deleted: false }, "/internal/health"), "health", "the health check works on an object that was never set up");
+  assert.equal(queueGate({ initialized: false, deleted: true }, "/internal/health"), "health");
   assert.equal(queueGate({ initialized: true, deleted: true }, "/api/state"), "gone");
   assert.equal(queueGate({ initialized: true, deleted: true }, "/internal/init"), "gone", "a deleted queue is never set up again");
 });
