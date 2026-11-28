@@ -3,6 +3,7 @@
 
 import { GRACE_MS, addCycle, nextPeriod, planState } from "../plan-state.ts";
 import type { PaidPlan, PlanPeriod, PlanState } from "../plan-state.ts";
+import { PRICES } from "../plans.ts";
 import type { Plan } from "../plans.ts";
 
 export type Provider = "simulated" | "paymongo";
@@ -12,13 +13,17 @@ export type SubStatus = "pending" | "active" | "past_due" | "canceled" | "ended"
 export interface Subscription {
   id: string; workspaceId: string; provider: Provider; providerRef: string; plan: PaidPlan; cycle: "month" | "year";
   status: SubStatus; cancelAtPeriodEnd: boolean; startsAt: number; createdAt: number;
+  /** A plan change PayMongo applies at the next renewal (it can't start a subscription later). */
+  next?: { plan: PaidPlan; cycle: "month" | "year" } | null;
 }
 
 /** What a provider tells us, in one shape for every provider. */
 export type BillingEvent =
   | { id: string; type: "payment.paid"; subRef: string; paymentId: string; amountPhp: number; paidAt: number }
   | { id: string; type: "payment.failed"; subRef: string }
-  | { id: string; type: "subscription.activated" | "subscription.canceled" | "subscription.ended"; subRef: string };
+  | { id: string; type: "subscription.activated" | "subscription.canceled" | "subscription.ended"; subRef: string }
+  // The provider is about to charge the next renewal (PayMongo: next invoice created): last chance to stop it.
+  | { id: string; type: "renewal.upcoming"; subRef: string };
 
 const RANK: Record<Plan, number> = { free: 0, pro: 1, max: 2 };
 
@@ -47,6 +52,7 @@ export function nextStatus(status: SubStatus, type: BillingEvent["type"]): SubSt
     case "subscription.activated": return status === "pending" ? "active" : status;
     case "subscription.canceled": return "canceled";
     case "subscription.ended": return "ended";
+    case "renewal.upcoming": return status;
   }
 }
 
@@ -78,11 +84,40 @@ export function changeKind(state: PlanState, current: Subscription | null, plan:
 /**
  * Which payment provider this person may use. Simulated (test) payments: everyone only when PAYMENT_TEST_EVERYONE
  * is "1" (set in local .dev.vars, never on the live site), otherwise only Aqona's own people, so nobody gets free
- * Pro on the live site. PayMongo arrives in a later change.
+ * Pro on the live site.
  */
-export function billingProvider(setting: string | undefined, testEveryone: string | undefined, superadmin: boolean): Provider | null {
-  if (setting === "simulated") return testEveryone === "1" || superadmin ? "simulated" : null;
+export function billingProvider(setting: string | undefined, testEveryone: string | undefined, superadmin: boolean, paymongoKey?: string): Provider | null {
+  const tester = testEveryone === "1" || superadmin;
+  if (setting === "simulated") return tester ? "simulated" : null;
+  // PayMongo with a live key takes real money from everyone; with a test key it's a test for the same people.
+  if (setting === "paymongo") return paymongoKey?.startsWith("sk_live_") || (paymongoKey?.startsWith("sk_test_") && tester) ? "paymongo" : null;
   return null;
+}
+
+/**
+ * The plan a renewal pays for. PayMongo applies a plan change at the next cycle, but an invoice drafted before the
+ * change is still charged at the old price, so the change counts only once a renewal is charged at the new price.
+ */
+export function planForRenewal(sub: Subscription, amountPhp: number): { plan: PaidPlan; cycle: "month" | "year" } {
+  const n = sub.next;
+  return n && amountPhp === PRICES[n.plan][n.cycle] ? { plan: n.plan, cycle: n.cycle } : { plan: sub.plan, cycle: sub.cycle };
+}
+
+/**
+ * Whether this payment is the subscription's first. Also true when the same first payment comes again (a retry
+ * after a failure partway), so the steps that follow a first payment are never skipped.
+ */
+export function isFirstPayment(periods: readonly { subscriptionId?: string | null; reference?: string | null; voidedAt: number | null; startsAt: number }[], subId: string, paymentId: string): boolean {
+  const own = periods.filter((p) => p.voidedAt === null && p.subscriptionId === subId);
+  if (!own.length) return true;
+  return own.reduce((a, b) => (b.startsAt < a.startsAt ? b : a)).reference === paymentId;
+}
+
+/** PayMongo announces a renewal about a day ahead; closer than this, a cancel can't wait for that notice. */
+export const NOTICE_MS = 36 * 3_600_000;
+/** Whether "Cancel auto-renew" must cancel at the provider now instead of at the next renewal notice. */
+export function cancelNow(provider: Provider, endsAt: number | null, now: number): boolean {
+  return provider === "paymongo" && (endsAt === null || endsAt - now < NOTICE_MS);
 }
 
 /** Auto-renew as the owner sees it, from the subscription paying now (banners and the plan chip). */

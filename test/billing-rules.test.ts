@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { periodForPayment, nextStatus, currentSubscription, scheduledSubscription, changeKind, billingProvider, renewalOf } from "../src/billing/rules.ts";
+import { periodForPayment, nextStatus, currentSubscription, scheduledSubscription, changeKind, billingProvider, renewalOf, planForRenewal, isFirstPayment, cancelNow } from "../src/billing/rules.ts";
 import type { Subscription } from "../src/billing/rules.ts";
 import { addCycle, planState } from "../src/plan-state.ts";
 import type { PlanPeriod, PaidPlan } from "../src/plan-state.ts";
@@ -12,7 +12,7 @@ const sub = (extra: Partial<Subscription> = {}): Subscription => ({
   id: "s" + ++n, workspaceId: "ws", provider: "simulated", providerRef: "sim_" + n, plan: "pro", cycle: "month",
   status: "active", cancelAtPeriodEnd: false, startsAt: t(NOV1), createdAt: t(NOV1), ...extra,
 });
-type P = PlanPeriod & { subscriptionId?: string | null };
+type P = PlanPeriod & { subscriptionId?: string | null; reference?: string | null };
 const per = (plan: PaidPlan, start: string, end: string, subscriptionId: string | null = null, extra: Partial<P> = {}): P => ({
   id: "p" + ++n, plan, cycle: "month", startsAt: t(start), endsAt: t(end), amountPhp: 299, method: "simulated", voidedAt: null, subscriptionId, ...extra,
 });
@@ -106,6 +106,42 @@ test("test payments for everyone only when the local setting says so, else only 
   assert.equal(billingProvider("simulated", undefined, true), "simulated");
   assert.equal(billingProvider(undefined, "1", true), null);
   assert.equal(billingProvider("paymongo", "1", true), null);
+});
+
+test("PayMongo: everyone with a live key, only admins (or the local test setting) with a test key, nobody without one", () => {
+  assert.equal(billingProvider("paymongo", undefined, false, "sk_live_abc"), "paymongo");
+  assert.equal(billingProvider("paymongo", undefined, false, "sk_test_abc"), null);
+  assert.equal(billingProvider("paymongo", undefined, true, "sk_test_abc"), "paymongo");
+  assert.equal(billingProvider("paymongo", "1", false, "sk_test_abc"), "paymongo");
+  assert.equal(billingProvider("paymongo", "1", true, undefined), null);
+  assert.equal(billingProvider("paymongo", "1", true, "pk_test_abc"), null);
+  assert.equal(billingProvider("simulated", undefined, false, "sk_live_abc"), null);
+});
+
+test("a coming plan change applies only when the renewal was charged at the new plan's price", () => {
+  const s = sub({ plan: "max", cycle: "month", next: { plan: "pro", cycle: "year" } });
+  assert.deepEqual(planForRenewal(s, 2990), { plan: "pro", cycle: "year" });
+  assert.deepEqual(planForRenewal(s, 999), { plan: "max", cycle: "month" });
+  assert.deepEqual(planForRenewal(sub({ plan: "pro", cycle: "month" }), 299), { plan: "pro", cycle: "month" });
+});
+
+test("a subscription's first payment is still recognised when the same payment comes again", () => {
+  const s = sub();
+  assert.equal(isFirstPayment([], s.id, "inv_1"), true);
+  const first = per("pro", NOV1, DEC1, s.id, { reference: "inv_1" });
+  assert.equal(isFirstPayment([first], s.id, "inv_1"), true);
+  assert.equal(isFirstPayment([first], s.id, "inv_2"), false);
+  assert.equal(isFirstPayment([first, per("pro", DEC1, "2027-01-01T00:00:00Z", s.id, { reference: "inv_2" })], s.id, "inv_2"), false);
+  assert.equal(isFirstPayment([{ ...first, voidedAt: 1 }], s.id, "inv_2"), true);
+  assert.equal(isFirstPayment([per("pro", NOV1, DEC1, "other", { reference: "x" })], s.id, "inv_1"), true);
+});
+
+test("cancelling PayMongo's auto-renew close to the charge happens at once", () => {
+  const now = t(NOV1), h = 3_600_000;
+  assert.equal(cancelNow("paymongo", now + 35 * h, now), true);
+  assert.equal(cancelNow("paymongo", now + 37 * h, now), false);
+  assert.equal(cancelNow("paymongo", null, now), true);
+  assert.equal(cancelNow("simulated", now + h, now), false);
 });
 
 test("auto-renew comes from the subscription paying now", () => {
