@@ -1,9 +1,10 @@
 -- Paid time: one row per payment or gift of free time. A shop's plan is worked out from these on every request
 -- (src/plan-state.ts); voided rows are kept but ignored. subscription_id points at billing_subscription (added
--- later), kept as plain text so this table never needs rebuilding.
+-- later), kept as plain text so this table never needs rebuilding. workspace_id has no foreign key on purpose:
+-- payment records stay for bookkeeping when an owner deletes their account (the shop, queues and tickets go).
 create table "plan_period" (
   "id" text not null primary key,
-  "workspace_id" text not null references "organization" ("id") on delete cascade,
+  "workspace_id" text not null,
   "plan" text not null check ("plan" in ('pro', 'max')),
   "cycle" text not null check ("cycle" in ('month', 'year', 'custom')),
   "starts_at" integer not null,

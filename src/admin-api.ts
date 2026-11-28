@@ -93,7 +93,8 @@ export async function handleAdmin(request: Request, env: Env, session: SessionIn
     const month = periods.filter((x) => x.voidedAt === null && x.amountPhp > 0 && x.createdAt >= from);
     // Paying shops: on a paid plan now (or in grace) thanks to money, not free time.
     let payingShops = 0;
-    for (const [, list] of byShop(periods)) {
+    for (const [id, list] of byShop(periods)) {
+      if (!names.has(id)) continue; // a deleted shop's payments are kept for the books, but it isn't paying
       if (planState(list, now).status === "free") continue;
       if (list.some((x) => x.voidedAt === null && x.amountPhp > 0 && x.startsAt <= now && now < x.endsAt + GRACE_MS)) payingShops++;
     }

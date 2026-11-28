@@ -91,7 +91,7 @@ New D1 table (migration `0006_plan_period.sql`):
 | column | meaning |
 |---|---|
 | `id` | text primary key |
-| `workspace_id` | the shop (`organization.id`), cascade delete with the shop |
+| `workspace_id` | the shop (`organization.id`). No foreign key: payment records are kept for bookkeeping when the owner deletes their account (owner, 2026-11-28) |
 | `plan` | `pro` or `max` |
 | `cycle` | `month`, `year` or `custom` (comp time of any length) |
 | `starts_at`, `ends_at` | ms since epoch, UTC. `ends_at` exclusive |
