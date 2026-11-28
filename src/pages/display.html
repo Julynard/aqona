@@ -102,7 +102,13 @@ const $ = id => document.getElementById(id);
 const pad = n => String(n).padStart(3, '0');
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const BELL = '<svg viewBox="0 0 24 24" fill="none" stroke="#0A2A4A" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>';
-new QRCode($('qr'), { text: JOIN, width: 400, height: 400, colorDark: '#0A2A4A', colorLight: '#FFFFFF' });
+// Paused (the shop is over its plan's counter limit): no QR, so nobody new tries to join. Picked up on reload.
+const PAUSED = __PAUSED__;
+if (PAUSED) {
+  $('qr').remove();
+  document.querySelector('.join .t').textContent = 'This counter is paused.';
+  document.querySelector('.join .s').textContent = 'Please ask the staff.';
+} else new QRCode($('qr'), { text: JOIN, width: 400, height: 400, colorDark: '#0A2A4A', colorLight: '#FFFFFF' });
 
 // Optional chime when a new number is called (browsers need one tap before playing sound).
 let ctx = null;

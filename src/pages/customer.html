@@ -546,7 +546,9 @@ if (ticket) {
   $('ahead').textContent = w === 0 ? 'No one ahead of you' : w + ' ahead of you';
   $('aheadWait').textContent = QUEUE.waitMin ? 'about ' + QUEUE.waitMin + ' min' : '';
   $('nextNo').textContent = pad(QUEUE.nextNum || 1);
-  show('nearPart', !!QUEUE.nearbyOnly);
+  show('nearPart', !!QUEUE.nearbyOnly && !QUEUE.paused);
+  // Paused (the shop is over its plan's counter limit): no new numbers; people already waiting are still served.
+  if (QUEUE.paused) { show('joinBtn', false); $('joinErr').textContent = 'This counter is paused. Please ask the staff.'; }
   $('codeLink').onclick = (e) => { e.preventDefault(); showCode(); };
   showOnly('joinView');
   tsRender();

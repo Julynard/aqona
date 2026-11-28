@@ -448,8 +448,50 @@ setPlan("free");
 check("activity log on Free -> 402", (await site("/api/app/log?workspaceId=" + WS, cookieA)).status === 402);
 check("back on Free, the shop's colours stop showing", !(await pageText("")).includes("--accent:#0F766E"));
 
+// ---------- plans: grace and pausing (the plan comes from paid periods) ----------
+{
+  const DAY = 86_400_000;
+  interface MeWs { id: string; plan: string; billing: { status: string }; banner: string | null; queues: { id: string; slug: string; paused: boolean }[] }
+  const meWs = async (): Promise<MeWs> => ((await (await site("/api/app/me", cookieA)).json()) as { workspaces: MeWs[] }).workspaces.find((w) => w.id === WS)!;
+  const joinAt = (q: string) => site(q + "/api/join", "", { method: "POST", body: "{}", headers: asPhone() });
+  setPlan("pro");
+  const add = await site("/api/app/queues", cookieA, { method: "POST", body: JSON.stringify({ workspaceId: WS, name: "Smoke Two" }) });
+  const q2 = (await add.json()) as { id: string; slug: string };
+  const Q2 = `/q/${q2.slug}`;
+  check("Pro: owner adds a second counter", add.ok && !!q2.slug, String(add.status));
+  const j2 = await joinAt(Q2);
+  const t2 = ((await j2.clone().json()) as TicketJson).id;
+  check("Pro: a customer joins the second counter", j2.ok);
+  setPeriod(Date.now() - 33 * DAY, Date.now() - 3 * DAY);
+  const grace = await meWs();
+  check("plan ended 3 days ago: still Pro, in grace", grace.plan === "pro" && grace.billing.status === "grace", JSON.stringify(grace));
+  check("grace: owner sees the renew banner", /^Your free Pro time ended on .+\. Renew by .+, or extra counters pause\.$/.test(grace.banner ?? ""), String(grace.banner));
+  check("grace: the second counter still takes customers", (await joinAt(Q2)).ok);
+  setPeriod(Date.now() - 40 * DAY, Date.now() - 10 * DAY);
+  const after = await meWs();
+  check("plan ended 10 days ago: back on Free", after.plan === "free" && after.billing.status === "free", JSON.stringify(after));
+  check("after grace: the newest counter is paused, the first is not",
+    after.queues.find((q) => q.id === q2.id)?.paused === true && after.queues.find((q) => `/q/${q.slug}` === Q)?.paused === false, JSON.stringify(after.queues));
+  const nPaused = after.queues.filter((q) => q.paused).length;
+  check("after grace: owner sees how many counters are paused", nPaused === after.queues.length - 1 && after.banner === `You're on Free. ${nPaused === 1 ? "1 counter is" : nPaused + " counters are"} paused.`, String(after.banner));
+  const refused = await joinAt(Q2);
+  check("paused counter refuses new customers (409)", refused.status === 409 && ((await refused.json()) as { error: string }).error === "This counter is paused. Please ask the staff.", String(refused.status));
+  check("the first counter still takes customers", (await joinAt(Q)).ok);
+  check("paused counter's join page says so", (await (await site(Q2)).text()).includes('"paused":true'));
+  check("first counter's join page isn't paused", (await (await site(Q)).text()).includes('"paused":false'));
+  check("paused counter's display screen says so", (await (await site(Q2 + "/display")).text()).includes("const PAUSED = true;"));
+  check("first counter's display screen isn't paused", (await (await site(Q + "/display")).text()).includes("const PAUSED = false;"));
+  check("paused counter's poster says so", (await (await site(Q2 + "/qr", cookieA)).text()).includes("const PAUSED = true;"));
+  check("a customer already waiting at a paused counter can still be notified", (await site(Q2 + "/api/buzz/" + t2, cookieA, { method: "POST" })).ok);
+  check("their ticket page still works", (await site(Q2 + "/t/" + t2)).status === 200);
+  setPlan("pro");
+  check("paying again turns the counter back on", (await joinAt(Q2)).ok);
+  await site("/api/app/queues/" + q2.id, cookieA, { method: "DELETE" });
+  setPlan("free");
+}
+
 // ---------- deleting ----------
-const meA = await (await site("/api/app/me", cookieA)).json() as { workspaces: { queues: { id: string }[] }[] };
+const meA =await (await site("/api/app/me", cookieA)).json() as { workspaces: { queues: { id: string }[] }[] };
 const queueId = meA.workspaces[0]!.queues[0]!.id;
 const last = await postJson<TicketJson>("/api/join", {});
 const phone = new Socket("/ws/t/" + last.id, "");
