@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createHmac } from "node:crypto";
-import { verifySignature, toBillingEvent, splitName, paymongoClient, stillPayable } from "../src/billing/paymongo.ts";
+import { verifySignature, toBillingEvent, splitName, paymongoClient, stillPayable, PayMongoError } from "../src/billing/paymongo.ts";
 
 const SECRET = "whsk_test_secret";
 const sign = (raw: string, t = "1700000000", secret = SECRET): string => createHmac("sha256", secret).update(t + "." + raw).digest("hex");
@@ -39,8 +39,8 @@ test("PayMongo events become our events", () => {
   assert.deepEqual(toBillingEvent(evt("subscription.unpaid", subscription("unpaid"))), { id: "evt_9", type: "subscription.ended", subRef: "subs_7" });
   assert.deepEqual(toBillingEvent(evt("subscription.updated", subscription("cancelled"))), { id: "evt_9", type: "subscription.canceled", subRef: "subs_7" });
   assert.deepEqual(toBillingEvent(evt("subscription.updated", subscription("incomplete_cancelled"))), { id: "evt_9", type: "subscription.canceled", subRef: "subs_7" });
-  assert.deepEqual(toBillingEvent(evt("subscription.invoice.created", invoice("draft"))), { id: "evt_9", type: "renewal.upcoming", subRef: "subs_7" });
-  assert.deepEqual(toBillingEvent(evt("subscription.invoice.finalized", invoice("open"))), { id: "evt_9", type: "renewal.upcoming", subRef: "subs_7" });
+  assert.deepEqual(toBillingEvent(evt("subscription.invoice.created", invoice("draft"))), { id: "evt_9", type: "renewal.upcoming", subRef: "subs_7", invoiceId: "inv_5" });
+  assert.deepEqual(toBillingEvent(evt("subscription.invoice.finalized", invoice("open"))), { id: "evt_9", type: "renewal.upcoming", subRef: "subs_7", invoiceId: "inv_5" });
 });
 
 test("PayMongo events we don't act on, or can't read, are ignored", () => {
@@ -105,7 +105,7 @@ test("what the checkout needs: the payment's client key and whether the first in
     ["GET /v1/payment_intents/pi_1", 200, { data: { id: "pi_1", attributes: { client_key: "pi_1_client_abc", status: "awaiting_payment_method", last_payment_error: { failed_message: "Card declined" } } } }],
   ]);
   const pm = paymongoClient("sk_test_k", "https://api.paymongo.test", f);
-  assert.deepEqual(await pm.subscription("subs_7"), { status: "incomplete", invoice: { id: "inv_1", status: "open", amountPhp: 299 }, paymentIntentId: "pi_1" });
+  assert.deepEqual(await pm.subscription("subs_7"), { status: "incomplete", invoice: { id: "inv_1", status: "open", amountPhp: 299, paidAt: null }, paymentIntentId: "pi_1" });
   assert.deepEqual(await pm.paymentIntent("pi_1"), { clientKey: "pi_1_client_abc", status: "awaiting_payment_method", error: "Card declined" });
 });
 
@@ -128,4 +128,16 @@ test("cancelling at PayMongo is safe to repeat", async () => {
 test("only a checkout PayMongo still waits on can be paid again", () => {
   assert.equal(stillPayable("incomplete"), true);
   for (const st of ["incomplete_cancelled", "cancelled", "active", "past_due", "unpaid", ""]) assert.equal(stillPayable(st), false, st);
+});
+
+test("PayMongo unreachable (no reply at all) is a PayMongo error, not a crash", async () => {
+  const down = (async () => { throw new TypeError("fetch failed"); }) as typeof fetch;
+  await assert.rejects(paymongoClient("sk_test_k", "https://api.paymongo.test", down).subscription("subs_1"), (e: unknown) => e instanceof PayMongoError && e.status === 503);
+  const html = (async () => new Response("<html>bad gateway</html>", { status: 502 })) as typeof fetch;
+  await assert.rejects(paymongoClient("sk_test_k", "https://api.paymongo.test", html).subscription("subs_1"), (e: unknown) => e instanceof PayMongoError && e.status === 502);
+});
+
+test("a paid invoice's time comes from PayMongo", async () => {
+  const { f } = fake([["GET /v1/subscriptions/subs_7", 200, { data: { id: "subs_7", attributes: { status: "active", latest_invoice: { id: "inv_2", status: "paid", amount: 29900, updated_at: 1_700_000_000 } } } }]]);
+  assert.equal((await paymongoClient("sk_test_k", "https://api.paymongo.test", f).subscription("subs_7")).invoice?.paidAt, 1_700_000_000_000);
 });

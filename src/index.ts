@@ -21,7 +21,7 @@ import { createAuth, getSession, signInMethods } from "./auth.ts";
 import { handleAppApi } from "./app-api.ts";
 import { handleAdmin } from "./admin-api.ts";
 import { billingPage, handleBillingApi, paymongoWebhook } from "./billing-api.ts";
-import { recheckCheckouts, stopCancelledRenewals } from "./billing/events.ts";
+import { recheckCheckouts, recheckRenewals, stopCancelledRenewals } from "./billing/events.ts";
 import { allows, canManage, classifyQueuePath, isSuperadmin } from "./access.ts";
 import type { Role } from "./access.ts";
 import { findQueueBySlug, renameQueue, roleIn } from "./queues.ts";
@@ -58,12 +58,15 @@ export default {
     const path = new URL(request.url).pathname;
     return withRobotsHeader(withSecurityHeaders(await handle(request, env), path), path);
   },
-  // Hourly billing check: stop cancelled PayMongo auto-renews whose charge is near, and settle unpaid checkouts
-  // (closed if PayMongo dropped them, applied if paid). See src/billing/events.ts.
+  // Hourly billing check: stop cancelled PayMongo auto-renews whose charge is near, settle unpaid checkouts
+  // (closed if PayMongo dropped them, applied if paid), and catch renewals whose notice was lost. See src/billing/events.ts.
+  // Each part runs even if another fails.
   async scheduled(_controller: ScheduledController, env: Env): Promise<void> {
-    const stopped = await stopCancelledRenewals(env);
-    const checked = await recheckCheckouts(env);
-    if (stopped || checked) console.log(`billing: stopped ${stopped} cancelled auto-renew(s), checked ${checked} unpaid checkout(s)`);
+    const jobs = { stopped: stopCancelledRenewals, checkouts: recheckCheckouts, renewals: recheckRenewals };
+    for (const [name, job] of Object.entries(jobs)) {
+      try { const n = await job(env); if (n) console.log(`billing hourly: ${name} ${n}`); }
+      catch (e) { console.error(`billing hourly: ${name} failed`, e instanceof Error ? e.message : e); }
+    }
   },
 } satisfies ExportedHandler<Env>;
 

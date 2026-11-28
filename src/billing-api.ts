@@ -13,7 +13,7 @@ import { PRICES } from "./plans.ts";
 import { planState } from "./plan-state.ts";
 import { periodsOf, shopAccess } from "./periods.ts";
 import { planBanner, planChip, shortDate } from "./over-limit.ts";
-import { billingProvider, cancelNow, changeKind, currentSubscription, payOpenInvoice, periodForPayment, renewalOf, scheduledSubscription } from "./billing/rules.ts";
+import { billingProvider, cancelNow, changeDate, changeKind, currentSubscription, payOpenInvoice, periodForPayment, renewalOf, scheduledSubscription } from "./billing/rules.ts";
 import type { Provider, Subscription } from "./billing/rules.ts";
 import { insertSubscription, subscriptionById, subscriptionsOf, setSubscription } from "./billing/store.ts";
 import { applyBillingEvent, syncPayMongo } from "./billing/events.ts";
@@ -31,6 +31,8 @@ const PM_DOWN = "We couldn't reach PayMongo. Try again in a minute.";
 const NAME = { pro: "Pro", max: "Max" } as const;
 const CYCLE = { month: "monthly", year: "yearly" } as const;
 const peso = (n: number): string => "₱" + n.toLocaleString("en-US");
+/** When the "checking" page last asked PayMongo about a checkout (per Worker instance; only spaces the calls out). */
+const lastAsked = new Map<string, number>();
 /** A PayMongo checkout not paid yet can be reused for this long (PayMongo drops it after 24 hours). */
 const REUSE_MS = 20 * 3_600_000;
 
@@ -51,7 +53,7 @@ async function billingView(env: Env, request: Request, session: SessionInfo, wor
   const current = currentSubscription(subs, now);
   const renew = renewalOf(current);
   // A PayMongo plan change waits on the subscription paying now and starts at its next renewal.
-  const coming = current?.next && !current.cancelAtPeriodEnd && state.endsAt !== null ? { ...current, ...current.next, startsAt: state.endsAt } : null;
+  const coming = current?.next && !current.cancelAtPeriodEnd && state.endsAt !== null ? { ...current, ...current.next, startsAt: changeDate(current, state.endsAt) } : null;
   return {
     provider: providerFor(env, request, session.user.email), state, current, scheduled: scheduledSubscription(subs, now) ?? coming, subscriptions: subs,
     payments: periods.filter((p) => p.voidedAt === null), prices: PRICES,
@@ -74,7 +76,10 @@ export async function handleBillingApi(request: Request, env: Env, session: Sess
     let sub = await subscriptionById(env.DB, url.searchParams.get("sub") ?? "");
     if (!sub || !(await isOwner(env, session, sub.workspaceId))) return json({ error: NOT_OWNER }, 403);
     // Ask PayMongo directly too, so the page doesn't depend on the webhook arriving first.
-    const payError = sub.provider === "paymongo" && (sub.status === "pending" || sub.status === "past_due") ? await syncPayMongo(env, sub, now) : null;
+    // At most once every 10 seconds per checkout (the page polls every few seconds).
+    const ask = sub.provider === "paymongo" && (sub.status === "pending" || sub.status === "past_due") && (lastAsked.get(sub.id) ?? 0) < now - 10_000;
+    if (ask) { lastAsked.set(sub.id, now); if (lastAsked.size > 1000) lastAsked.clear(); }
+    const payError = ask ? await syncPayMongo(env, sub, now) : null;
     sub = (await subscriptionById(env.DB, sub.id)) ?? sub;
     return json({ status: sub.status, plan: sub.plan, cycle: sub.cycle, startsAt: sub.startsAt, payError });
   }
@@ -118,16 +123,17 @@ export async function handleBillingApi(request: Request, env: Env, session: Sess
     const [subs, periods] = await Promise.all([subscriptionsOf(env.DB, workspaceId), periodsOf(env.DB, workspaceId)]);
     const current = currentSubscription(subs, now);
     const comingChange = !!current?.next && !current.cancelAtPeriodEnd;
-    if (!current || current.status !== "active" || (cancel ? current.cancelAtPeriodEnd : !current.cancelAtPeriodEnd && !comingChange)) {
+    const pastDue = cancel && current?.status === "past_due";
+    if (!current || (current.status !== "active" && !pastDue) || (cancel ? current.cancelAtPeriodEnd : !current.cancelAtPeriodEnd && !comingChange)) {
       return json({ error: cancel ? "There's no auto-renew to cancel." : "Auto-renew is already on." }, 409);
     }
     // Tell the provider first; a subscription this build can't reach is never changed only in our database.
     const api = providerApi(env, current.provider);
     if (!api) return json({ error: "This subscription can't be changed here yet. Message Aqona." }, 409);
     try {
-      if (cancel && cancelNow(current.provider, planState(periods, now).endsAt, now, current.renewalNoticeAt ?? null)) {
-        // PayMongo already announced the next charge, or it's too close to wait for the notice: stop it now
-        // (the paid time stays).
+      if (pastDue || (cancel && cancelNow(current.provider, current.nextChargeAt ?? planState(periods, now).endsAt, now, current.renewalNoticeAt ?? null))) {
+        // A failed renewal still being retried, PayMongo already announced the next charge, or it's too close to
+        // wait for the notice: stop it now (the paid time and its grace stay).
         await api.cancel(current.providerRef, false);
         await setSubscription(env.DB, current.id, { status: "canceled", cancelAtPeriodEnd: false, next: null }, now);
         return json({ ok: true });
@@ -199,7 +205,7 @@ async function paymongoCheckout(env: Env, session: SessionInfo, workspaceId: str
   const current = currentSubscription(subs, now);
   if (kind === "schedule" && current?.provider === "paymongo" && current.status === "active" && endsAt !== null) {
     if (!current.cancelAtPeriodEnd && current.next?.plan === plan && current.next.cycle === cycle) return json({ error: "This change is already set." }, 409);
-    if (!confirmed) return json({ confirm: `Change to ${NAME[plan]} (${CYCLE[cycle]}) on ${shortDate(endsAt)}? From then you pay ${peso(PRICES[plan][cycle])} a ${cycle}. Nothing is charged today.` });
+    if (!confirmed) return json({ confirm: `Change to ${NAME[plan]} (${CYCLE[cycle]}) from your charge on ${shortDate(changeDate(current, endsAt))}? From then you pay ${peso(PRICES[plan][cycle])} a ${cycle}. Nothing is charged today.` });
     await pm.changePlan(current.providerRef, await paymongoPlanId(env, pm, plan, cycle));
     await setSubscription(env.DB, current.id, { next: { plan, cycle }, cancelAtPeriodEnd: false }, now);
     return json({ ok: true, kind });
@@ -217,7 +223,8 @@ async function paymongoCheckout(env: Env, session: SessionInfo, workspaceId: str
     await syncPayMongo(env, again, now);
     const after = (await subscriptionById(env.DB, again.id))?.status;
     if (after === "active") return json({ url: "/app/billing/done?sub=" + again.id, kind });
-    if (after === "pending") await setSubscription(env.DB, again.id, { status: "canceled" }, now);
+    // Still open here but not payable at PayMongo: stop it there too, never only in our database.
+    if (after === "pending") { await pm.cancel(again.providerRef); await setSubscription(env.DB, again.id, { status: "canceled" }, now); }
   }
   const ref = (await pm.createSubscription(await paymongoCustomerId(env, pm, session.user), await paymongoPlanId(env, pm, plan, cycle))).id;
   const id = crypto.randomUUID();

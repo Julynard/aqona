@@ -5,6 +5,9 @@ alter table "billing_subscription" add column "next_cycle" text check ("next_cyc
 -- When PayMongo last announced the next charge (its invoice notice). A "Cancel auto-renew" after that can't wait
 -- for another notice, so it cancels at PayMongo at once. Cleared when a payment comes.
 alter table "billing_subscription" add column "renewal_notice_at" integer;
+-- When PayMongo charges next. It bills from the day of the first payment, which can differ from the end of the
+-- shop's paid time (paid during free time), so cancels go by this date.
+alter table "billing_subscription" add column "next_charge_at" integer;
 -- Ids a provider gave us that we reuse: PayMongo plans (one per plan, cycle and price) and customers (one per
 -- owner, by user id). Only ids: the owner's name and email stay at PayMongo.
 create table "billing_ref" (

@@ -78,7 +78,7 @@ $('shop').textContent = SUB.shop;
 $('plan').textContent = NAME[SUB.plan] + (SUB.cycle === 'year' ? ' · yearly' : ' · monthly');
 $('amt').innerHTML = peso(SUB.amount) + ' <span>/ ' + (SUB.cycle === 'year' ? 'year' : 'month') + '</span>';
 $('when').textContent = later
-  ? 'You pay today. It starts on ' + date(SUB.startsAt) + ', when your current paid time ends, then renews every ' + SUB.cycle + ' until you cancel.'
+  ? 'You pay today, and again every ' + SUB.cycle + ' from today until you cancel. Your ' + NAME[SUB.plan] + ' time starts on ' + date(SUB.startsAt) + ', when your current paid time ends.'
   : 'Starts today. Renews by itself every ' + SUB.cycle + ' until you cancel.';
 function setMethod(m){
   method = m;

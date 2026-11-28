@@ -17,6 +17,8 @@ export interface Subscription {
   next?: { plan: PaidPlan; cycle: "month" | "year" } | null;
   /** When the provider last announced the next charge (PayMongo's invoice notice); cleared when a payment comes. */
   renewalNoticeAt?: number | null;
+  /** When the provider charges next (PayMongo bills from the day of the first payment, whatever the paid time). */
+  nextChargeAt?: number | null;
 }
 
 /** What a provider tells us, in one shape for every provider. */
@@ -25,7 +27,7 @@ export type BillingEvent =
   | { id: string; type: "payment.failed"; subRef: string }
   | { id: string; type: "subscription.activated" | "subscription.canceled" | "subscription.ended"; subRef: string }
   // The provider is about to charge the next renewal (PayMongo: next invoice created): last chance to stop it.
-  | { id: string; type: "renewal.upcoming"; subRef: string };
+  | { id: string; type: "renewal.upcoming"; subRef: string; invoiceId?: string };
 
 const RANK: Record<Plan, number> = { free: 0, pro: 1, max: 2 };
 
@@ -151,7 +153,41 @@ export function renewalOf(current: Subscription | null): { autoRenew: boolean; p
  * is near. The hourly check uses this, so a missed renewal notice can't lead to one more charge.
  */
 export function mustStopNow(sub: Subscription, ownEndsAt: number | null, now: number): boolean {
-  return sub.cancelAtPeriodEnd && (sub.status === "active" || sub.status === "past_due") && cancelNow(sub.provider, ownEndsAt, now);
+  return sub.cancelAtPeriodEnd && (sub.status === "active" || sub.status === "past_due") &&
+    cancelNow(sub.provider, sub.nextChargeAt ?? ownEndsAt, now, sub.renewalNoticeAt ?? null);
+}
+
+/**
+ * PayMongo's next charge after a payment: one cycle after the charge this payment was for (or after the
+ * subscription's start for the first), moved on until it's after the payment. Safe to run twice for one payment.
+ */
+export function nextChargeAt(prev: number | null, anchor: number, cycle: "month" | "year", paidAt: number): number {
+  // Already well after this payment: it was counted before (the same payment handled again).
+  if (prev !== null && prev > paidAt + 2 * 86_400_000) return prev;
+  let next = addCycle(prev ?? anchor, cycle);
+  while (next <= paidAt) next = addCycle(next, cycle);
+  return next;
+}
+
+/** When a PayMongo plan change takes effect: the next charge, or the one after if that invoice is already drafted. */
+export function changeDate(sub: Subscription, fallback: number): number {
+  if (sub.nextChargeAt == null) return fallback;
+  return sub.renewalNoticeAt != null ? addCycle(sub.nextChargeAt, sub.cycle) : sub.nextChargeAt;
+}
+
+/** Whether the hourly check should ask PayMongo about a renewal that was due over an hour ago but isn't recorded. */
+export function recheckRenewal(sub: Subscription, ownEndsAt: number | null, now: number): boolean {
+  const due = sub.nextChargeAt ?? ownEndsAt;
+  return sub.provider === "paymongo" && (sub.status === "active" || sub.status === "past_due") && due !== null && due <= now - 3_600_000;
+}
+
+/**
+ * Whether a subscription's first payment leaves `other` alone. A first payment replaces every other subscription,
+ * except a newer one that's already paid and running: when two checkouts are paid at once, the newer one keeps
+ * auto-renew instead of each cancelling the other.
+ */
+export function keepsOnFirstPayment(paid: Subscription, other: Subscription, now: number): boolean {
+  return other.createdAt > paid.createdAt && other.status !== "pending" && other.startsAt <= now;
 }
 
 /** Whether the hourly check should ask PayMongo about this unpaid checkout (it had an hour to be paid). */

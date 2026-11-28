@@ -61,7 +61,10 @@ export function toBillingEvent(payload: unknown): BillingEvent | null {
       return { id, type: "payment.paid", subRef, paymentId, amountPhp: Math.round(amount) / 100, paidAt: at };
     }
     if (type === "subscription.invoice.payment_failed") return { id, type: "payment.failed", subRef };
-    if (type === "subscription.invoice.created" || type === "subscription.invoice.finalized") return { id, type: "renewal.upcoming", subRef };
+    if (type === "subscription.invoice.created" || type === "subscription.invoice.finalized") {
+      const invoiceId = str(res.id);
+      return invoiceId ? { id, type: "renewal.upcoming", subRef, invoiceId } : { id, type: "renewal.upcoming", subRef };
+    }
     return null;
   }
   const subRef = str(res.id);
@@ -89,11 +92,17 @@ const INTERVAL: Record<Cycle, string> = { month: "monthly", year: "yearly" };
 /** PayMongo's REST API with the secret key. `base` and `f` are swapped in tests. */
 export function paymongoClient(secretKey: string, base = BASE, f: typeof fetch = fetch) {
   async function call(method: string, path: string, attributes?: Record<string, unknown>): Promise<unknown> {
-    const r = await f(base + path, {
-      method,
-      headers: { Authorization: "Basic " + btoa(secretKey + ":"), Accept: "application/json", ...(attributes ? { "Content-Type": "application/json" } : {}) },
-      ...(attributes ? { body: JSON.stringify({ data: { attributes } }) } : {}),
-    });
+    let r: Response;
+    try {
+      r = await f(base + path, {
+        method,
+        headers: { Authorization: "Basic " + btoa(secretKey + ":"), Accept: "application/json", ...(attributes ? { "Content-Type": "application/json" } : {}) },
+        ...(attributes ? { body: JSON.stringify({ data: { attributes } }) } : {}),
+      });
+    } catch (e) {
+      // No reply at all (network down, DNS, connection reset): the same "couldn't reach PayMongo" as an error reply.
+      throw new PayMongoError(503, "unreachable", e instanceof Error ? e.message : String(e));
+    }
     const body: unknown = await r.json().catch(() => ({}));
     if (!r.ok) {
       const e = obj((obj(body).errors as unknown[] | undefined)?.[0]);
@@ -129,13 +138,17 @@ export function paymongoClient(secretKey: string, base = BASE, f: typeof fetch =
     async createSubscription(customerId: string, planId: string): Promise<{ id: string }> {
       return { id: idOf(await call("POST", "/v1/subscriptions", { customer_id: customerId, plan_id: planId })) };
     },
-    async subscription(id: string): Promise<{ status: string; invoice: { id: string; status: string; amountPhp: number } | null; paymentIntentId: string | null }> {
+    async subscription(id: string): Promise<{ status: string; invoice: { id: string; status: string; amountPhp: number; paidAt: number | null } | null; paymentIntentId: string | null }> {
       const a = obj(obj(await call("GET", "/v1/subscriptions/" + encodeURIComponent(id))).attributes);
       const inv = obj(a.latest_invoice);
       const invId = str(inv.id);
       return {
         status: str(a.status) ?? "",
-        invoice: invId ? { id: invId, status: str(inv.status) ?? "", amountPhp: typeof inv.amount === "number" ? Math.round(inv.amount) / 100 : 0 } : null,
+        invoice: invId ? {
+          id: invId, status: str(inv.status) ?? "", amountPhp: typeof inv.amount === "number" ? Math.round(inv.amount) / 100 : 0,
+          // An invoice has no paid time of its own; its last update is when it was paid.
+          paidAt: str(inv.status) === "paid" && typeof inv.updated_at === "number" ? inv.updated_at * 1000 : null,
+        } : null,
         paymentIntentId: str(obj(inv.payment_intent).id),
       };
     },

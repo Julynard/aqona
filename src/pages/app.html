@@ -409,6 +409,9 @@ function billingState(){
   const d = BILL, s = d.state, c = d.current, L = NAME[s.plan], end = s.endsAt ? bdate(s.endsAt) : '';
   if (s.status === 'free') return "You're on Free.";
   if (s.status === 'grace' || (c && c.status === 'past_due')) return d.banner || L + ' · ended on ' + end + '.';
+  // PayMongo bills from the day of the first payment; when that isn't the end of the paid time, say both.
+  if (c && !c.cancelAtPeriodEnd && c.nextChargeAt && Math.abs(c.nextChargeAt - s.endsAt) > 86400000)
+    return L + ' · paid until ' + end + '. Next charge ' + bdate(c.nextChargeAt) + ' (' + peso(d.prices[c.plan][c.cycle]) + ' a ' + c.cycle + ')';
   if (c && !c.cancelAtPeriodEnd) return L + ' · renews on ' + end + ' (' + peso(d.prices[c.plan][c.cycle]) + ' a ' + c.cycle + ')';
   if (c) return L + ' · ends on ' + end + '. Auto-renew is off.';
   if (s.comp) return 'Free ' + L + ' time until ' + end + '.';
@@ -422,7 +425,7 @@ function renderBilling(){
       '<div class="sub" style="margin:0">Paid plans are coming soon. Message Aqona if you want Pro now.</div></div>' + paymentsHtml();
     return;
   }
-  const actions = !c ? '' : c.status === 'past_due' ? '<button class="btn ink" onclick="payNow()">Pay now</button>'
+  const actions = !c ? '' : c.status === 'past_due' ? '<button class="btn ink" onclick="payNow()">Pay now</button><button class="btn" onclick="setRenew(false)">Stop auto-renew</button>'
     : c.cancelAtPeriodEnd ? '<button class="btn ink" onclick="setRenew(true)">' + (sc ? 'Keep ' + NAME[c.plan] + ' instead' : 'Turn auto-renew back on') + '</button>'
     : (sc ? '<button class="btn ink" onclick="setRenew(true)">Keep ' + NAME[c.plan] + ' instead</button>' : '') + '<button class="btn" onclick="setRenew(false)">Cancel auto-renew</button>';
   const opts = [['pro','month'],['pro','year'],['max','month'],['max','year']].map(([p, cy]) => {
@@ -463,7 +466,8 @@ async function startCheckout(){
 async function payNow(){ PICK = { plan: BILL.current.plan, cycle: BILL.current.cycle }; await startCheckout(); }
 async function setRenew(on){
   const end = BILL.state.endsAt ? bdate(BILL.state.endsAt) : 'the end of your paid time';
-  if (!on && !confirm('Turn off auto-renew? You keep ' + NAME[BILL.state.plan] + ' until ' + end + '.')) return;
+  const pastDue = BILL.current && BILL.current.status === 'past_due';
+  if (!on && !confirm(pastDue ? "Stop auto-renew? We won't try to charge you again." : 'Turn off auto-renew? You keep ' + NAME[BILL.state.plan] + ' until ' + end + '.')) return;
   try { await api('/billing/' + (on ? 'resume' : 'cancel'), { method: 'POST', body: JSON.stringify({ workspaceId: shop.id }) }); location.reload(); }
   catch (e) { $('billErr').textContent = e.message; }
 }

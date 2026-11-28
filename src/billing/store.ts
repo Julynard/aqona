@@ -5,12 +5,12 @@ import type { BillingEvent, KnownPrice, Provider, Subscription } from "./rules.t
 interface SubRow {
   id: string; workspaceId: string; provider: Provider; providerRef: string; plan: Subscription["plan"]; cycle: Subscription["cycle"];
   status: Subscription["status"]; cancelAtPeriodEnd: number; startsAt: number; createdAt: number;
-  nextPlan: Subscription["plan"] | null; nextCycle: Subscription["cycle"] | null; renewalNoticeAt: number | null;
+  nextPlan: Subscription["plan"] | null; nextCycle: Subscription["cycle"] | null; renewalNoticeAt: number | null; nextChargeAt: number | null;
 }
 
 const COLUMNS = `id, workspace_id as workspaceId, provider, provider_ref as providerRef, plan, cycle, status,
   cancel_at_period_end as cancelAtPeriodEnd, starts_at as startsAt, created_at as createdAt, next_plan as nextPlan, next_cycle as nextCycle,
-  renewal_notice_at as renewalNoticeAt`;
+  renewal_notice_at as renewalNoticeAt, next_charge_at as nextChargeAt`;
 const toSub = ({ nextPlan, nextCycle, ...r }: SubRow): Subscription =>
   ({ ...r, cancelAtPeriodEnd: !!r.cancelAtPeriodEnd, next: nextPlan && nextCycle ? { plan: nextPlan, cycle: nextCycle } : null });
 
@@ -35,12 +35,13 @@ export async function insertSubscription(db: D1Database, s: Omit<Subscription, "
     .bind(s.id, s.workspaceId, s.provider, s.providerRef, s.plan, s.cycle, s.status, s.cancelAtPeriodEnd ? 1 : 0, s.startsAt, createdBy, now, now).run();
 }
 
-export async function setSubscription(db: D1Database, id: string, patch: Partial<Pick<Subscription, "status" | "cancelAtPeriodEnd" | "plan" | "cycle" | "next" | "renewalNoticeAt">>, now = Date.now()): Promise<void> {
+export async function setSubscription(db: D1Database, id: string, patch: Partial<Pick<Subscription, "status" | "cancelAtPeriodEnd" | "plan" | "cycle" | "next" | "renewalNoticeAt" | "nextChargeAt">>, now = Date.now()): Promise<void> {
   const sets: string[] = [], vals: unknown[] = [];
   if (patch.status !== undefined) { sets.push("status = ?"); vals.push(patch.status); }
   if (patch.cancelAtPeriodEnd !== undefined) { sets.push("cancel_at_period_end = ?"); vals.push(patch.cancelAtPeriodEnd ? 1 : 0); }
   if (patch.plan !== undefined) { sets.push("plan = ?"); vals.push(patch.plan); }
   if (patch.cycle !== undefined) { sets.push("cycle = ?"); vals.push(patch.cycle); }
+  if (patch.nextChargeAt !== undefined) { sets.push("next_charge_at = ?"); vals.push(patch.nextChargeAt); }
   if (patch.renewalNoticeAt !== undefined) { sets.push("renewal_notice_at = ?"); vals.push(patch.renewalNoticeAt); }
   if (patch.next !== undefined) { sets.push("next_plan = ?", "next_cycle = ?"); vals.push(patch.next?.plan ?? null, patch.next?.cycle ?? null); }
   if (!sets.length) return;
@@ -71,11 +72,16 @@ export async function pendingCheckouts(db: D1Database, provider: Provider): Prom
   return r.results.map(toSub);
 }
 
-/** Cancelled auto-renews still waiting to be stopped at the provider, with the end of their own paid time. */
-export async function cancelledStillRenewing(db: D1Database, provider: Provider): Promise<{ sub: Subscription; ownEndsAt: number | null }[]> {
+/** A provider's renewing subscriptions (active or past due), with the end of their own paid time. */
+export async function renewingSubscriptions(db: D1Database, provider: Provider): Promise<{ sub: Subscription; ownEndsAt: number | null }[]> {
   const r = await db.prepare(`select ${COLUMNS}, (select max(p.ends_at) from "plan_period" p where p.subscription_id = s.id and p.voided_at is null) as ownEndsAt
-    from "billing_subscription" s where provider = ? and cancel_at_period_end = 1 and status in ('active', 'past_due')`).bind(provider).all<SubRow & { ownEndsAt: number | null }>();
+    from "billing_subscription" s where provider = ? and status in ('active', 'past_due')`).bind(provider).all<SubRow & { ownEndsAt: number | null }>();
   return r.results.map(({ ownEndsAt, ...row }) => ({ sub: toSub(row), ownEndsAt }));
+}
+
+/** Whether a provider payment (by its reference, e.g. a PayMongo invoice id) is already recorded. */
+export async function paymentRecorded(db: D1Database, provider: Provider, reference: string): Promise<boolean> {
+  return !!(await db.prepare('select 1 as x from "plan_period" where method = ? and reference = ?').bind(provider, reference).first());
 }
 
 /** Whether this event was already handled (it is marked only after it was handled in full). */

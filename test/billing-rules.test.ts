@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { periodForPayment, nextStatus, currentSubscription, scheduledSubscription, changeKind, billingProvider, renewalOf, planForRenewal, isFirstPayment, cancelNow, payOpenInvoice, mustStopNow, recheckCheckout } from "../src/billing/rules.ts";
+import { periodForPayment, nextStatus, currentSubscription, scheduledSubscription, changeKind, billingProvider, renewalOf, planForRenewal, isFirstPayment, cancelNow, payOpenInvoice, mustStopNow, recheckCheckout, nextChargeAt, changeDate, recheckRenewal, keepsOnFirstPayment } from "../src/billing/rules.ts";
 import type { Subscription } from "../src/billing/rules.ts";
 import { addCycle, planState } from "../src/plan-state.ts";
 import type { PlanPeriod, PaidPlan } from "../src/plan-state.ts";
@@ -180,6 +180,48 @@ test("after a price change, a renewal at an old price still records the right pl
   assert.deepEqual(planForRenewal(sub({ plan: "max", cycle: "month" }), 777, known), { plan: "max", cycle: "month" });
 });
 
+test("PayMongo's next charge: one cycle after the last, never in the past", () => {
+  const nov29 = t("2026-11-29T02:00:00Z");
+  assert.equal(nextChargeAt(null, nov29, "month", nov29), t("2026-12-29T02:00:00Z"));
+  assert.equal(nextChargeAt(t("2026-12-29T02:00:00Z"), nov29, "month", t("2026-12-29T03:00:00Z")), t("2027-01-29T02:00:00Z"));
+  // Paid late after retries: the schedule stays on its day.
+  assert.equal(nextChargeAt(t("2026-12-29T02:00:00Z"), nov29, "month", t("2027-01-01T00:00:00Z")), t("2027-01-29T02:00:00Z"));
+  // A stale date is moved past the payment.
+  assert.equal(nextChargeAt(t("2026-10-29T02:00:00Z"), nov29, "month", t("2026-12-30T00:00:00Z")), t("2027-01-29T02:00:00Z"));
+  assert.equal(nextChargeAt(null, nov29, "year", nov29), t("2027-11-29T02:00:00Z"));
+  // The same payment handled twice: the date already moved on, so it stays.
+  assert.equal(nextChargeAt(t("2027-01-29T02:00:00Z"), nov29, "month", t("2026-12-29T03:00:00Z")), t("2027-01-29T02:00:00Z"));
+});
+
+test("a PayMongo plan change lands at the next charge, or the one after if that invoice is already drafted", () => {
+  const charge = t("2026-12-29T02:00:00Z");
+  assert.equal(changeDate(sub({ provider: "paymongo", nextChargeAt: charge }), 0), charge);
+  assert.equal(changeDate(sub({ provider: "paymongo", nextChargeAt: charge, renewalNoticeAt: charge - 864e5 }), 0), t("2027-01-29T02:00:00Z"));
+  assert.equal(changeDate(sub({ provider: "paymongo" }), 123), 123);
+});
+
+test("the hourly check asks PayMongo about a renewal that's due but not recorded", () => {
+  const now = t(DEC1), h = 3_600_000;
+  const s1 = sub({ provider: "paymongo", status: "active", nextChargeAt: now - 2 * h });
+  assert.equal(recheckRenewal(s1, null, now), true);
+  assert.equal(recheckRenewal({ ...s1, nextChargeAt: now - 30 * 60_000 }, null, now), false);
+  assert.equal(recheckRenewal({ ...s1, nextChargeAt: now + h }, null, now), false);
+  assert.equal(recheckRenewal({ ...s1, status: "past_due" }, null, now), true);
+  assert.equal(recheckRenewal({ ...s1, status: "canceled" }, null, now), false);
+  assert.equal(recheckRenewal({ ...s1, provider: "simulated" }, null, now), false);
+  assert.equal(recheckRenewal({ ...s1, nextChargeAt: null }, now - 2 * h, now), true);
+  assert.equal(recheckRenewal({ ...s1, nextChargeAt: null }, null, now), false);
+});
+
+test("two checkouts paid at once: the newer one keeps auto-renew", () => {
+  const now = t(DEC1);
+  const older = sub({ createdAt: now - 60_000, startsAt: now - 60_000 }), newer = sub({ createdAt: now, startsAt: now });
+  assert.equal(keepsOnFirstPayment(older, newer, now), true); // the older one's payment leaves the newer, already paid one alone
+  assert.equal(keepsOnFirstPayment(newer, older, now), false); // the newer one's payment replaces the older
+  assert.equal(keepsOnFirstPayment(older, { ...newer, status: "pending" }, now), false); // an unpaid checkout is replaced
+  assert.equal(keepsOnFirstPayment(older, { ...newer, startsAt: now + 864e5 }, now), false); // a change scheduled for later is replaced
+});
+
 test("a cancelled PayMongo auto-renew is stopped once its charge is near, notice or not", () => {
   const now = t(NOV1), h = 3_600_000;
   const marked = sub({ provider: "paymongo", cancelAtPeriodEnd: true });
@@ -191,6 +233,11 @@ test("a cancelled PayMongo auto-renew is stopped once its charge is near, notice
   assert.equal(mustStopNow({ ...marked, status: "canceled" }, now + h, now), false);
   assert.equal(mustStopNow({ ...marked, status: "pending" }, now + h, now), false);
   assert.equal(mustStopNow({ ...marked, provider: "simulated" }, now + h, now), false);
+  // PayMongo's own charge date counts, not the end of the paid time (they differ when paid during free time).
+  assert.equal(mustStopNow({ ...marked, nextChargeAt: now + 10 * h }, now + 20 * 24 * h, now), true);
+  assert.equal(mustStopNow({ ...marked, nextChargeAt: now + 20 * 24 * h }, now + 10 * h, now), false);
+  // A renewal notice that already came: stop now.
+  assert.equal(mustStopNow({ ...marked, nextChargeAt: now + 20 * 24 * h, renewalNoticeAt: now - h }, null, now), true);
 });
 
 test("the hourly check asks PayMongo about unpaid checkouts older than an hour", () => {
