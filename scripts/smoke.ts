@@ -490,8 +490,53 @@ check("back on Free, the shop's colours stop showing", !(await pageText("")).inc
   setPlan("free");
 }
 
+// ---------- admin screen (Aqona's own people only; 404 for everyone else) ----------
+{
+  const ADMIN = "smoke-admin@aqona.test";
+  const cookieAdmin = await devLogin(ADMIN, B);
+  if ((await site("/api/admin/shops", cookieAdmin)).status !== 200) {
+    console.log(`FAIL admin set-up: set SUPERADMIN_EMAILS=${ADMIN} in .dev.vars and restart npm run dev`);
+    fails++;
+  } else {
+    const adminPost = (p: string, body: unknown, cookie = cookieAdmin) => site(p, cookie, { method: "POST", body: JSON.stringify(body) });
+    const planOfA = async () => ((await (await site("/api/app/me", cookieA)).json()) as { workspaces: { id: string; plan: string }[] }).workspaces.find((w) => w.id === WS)!.plan;
+    const signedOut = await site("/admin");
+    check("signed out: /admin -> 404, no redirect", signedOut.status === 404 && !signedOut.headers.get("location"), String(signedOut.status));
+    check("signed out: admin API -> 404", (await site("/api/admin/shops")).status === 404);
+    check("a shop owner: /admin -> 404", (await site("/admin", cookieA)).status === 404);
+    check("a shop owner: admin API -> 404", (await site("/api/admin/shops", cookieA)).status === 404);
+    check("a shop owner can't give free time (404)", (await adminPost("/api/admin/periods", { workspaceId: WS, kind: "comp", plan: "pro", days: 30 }, cookieA)).status === 404);
+    const page = await site("/admin", cookieAdmin);
+    check("admin opens /admin, not indexed", page.status === 200 && page.headers.get("X-Robots-Tag") === "noindex");
+    const shops = (await (await site("/api/admin/shops", cookieAdmin)).json()) as { shops: { id: string; ownerEmail: string }[] };
+    check("admin sees the shop and its owner", shops.shops.some((s) => s.id === WS && s.ownerEmail.startsWith("smoke-a-")));
+    const before = ((await (await site("/api/admin/overview", cookieAdmin)).json()) as { monthCount: number }).monthCount;
+    const comp = await adminPost("/api/admin/periods", { workspaceId: WS, kind: "comp", plan: "pro", days: 30, note: "pilot" });
+    check("admin gives 30 days of free Pro", comp.ok && !!((await comp.json()) as { id?: string }).id, String(comp.status));
+    check("the shop is on Pro now", (await planOfA()) === "pro");
+    const detail = (await (await site("/api/admin/shops/" + WS, cookieAdmin)).json()) as { next: { month: { startsAt: number; endsAt: number } } };
+    const manual = (reference: string, extra: Record<string, unknown> = {}) => adminPost("/api/admin/periods",
+      { workspaceId: WS, kind: "manual", plan: "pro", cycle: "month", amountPhp: 299, startsAt: detail.next.month.startsAt, endsAt: detail.next.month.endsAt, reference, ...extra });
+    check("payment with a blank reference saves", (await manual("")).ok);
+    check("a second payment with a blank reference saves too", (await manual(" ")).ok);
+    check("a reference is recorded once", (await manual(`smoke-ref-${run}`)).ok && (await manual(`smoke-ref-${run}`)).status === 409);
+    check("end before start is refused (400)", (await manual("", { endsAt: detail.next.month.startsAt - 1 })).status === 400);
+    check("free time needs 1 to 366 days (400)", (await adminPost("/api/admin/periods", { workspaceId: WS, kind: "comp", plan: "pro", days: 0 })).status === 400);
+    check("unknown shop (404)", (await adminPost("/api/admin/periods", { workspaceId: "nope", kind: "comp", plan: "pro", days: 5 })).status === 404);
+    const after = ((await (await site("/api/admin/overview", cookieAdmin)).json()) as { monthCount: number; signups: unknown[] });
+    check("this month's payments count the 3 just recorded", after.monthCount === before + 3, `${before} -> ${after.monthCount}`);
+    check("sign-ups list covers 30 days", after.signups.length === 30);
+    const periods = ((await (await site("/api/admin/shops/" + WS, cookieAdmin)).json()) as { periods: { id: string; voidedAt: number | null }[] }).periods;
+    for (const p of periods.filter((x) => x.voidedAt === null)) await adminPost(`/api/admin/periods/${p.id}/void`, {});
+    check("after voiding every record the shop is on Free", (await planOfA()) === "free");
+    check("voiding twice is refused (409)", (await adminPost(`/api/admin/periods/${periods[0]!.id}/void`, {})).status === 409);
+    check("voiding from another site is refused", (await fetch(B + `/api/admin/periods/${periods[0]!.id}/void`, { method: "POST", headers: { Cookie: cookieAdmin, Origin: "https://evil.example" } })).status === 403);
+    await site("/api/app/account", cookieAdmin, { method: "DELETE", body: JSON.stringify({ confirm: "DELETE" }) });
+  }
+}
+
 // ---------- deleting ----------
-const meA =await (await site("/api/app/me", cookieA)).json() as { workspaces: { queues: { id: string }[] }[] };
+const meA = await(await site("/api/app/me", cookieA)).json() as { workspaces: { queues: { id: string }[] }[] };
 const queueId = meA.workspaces[0]!.queues[0]!.id;
 const last = await postJson<TicketJson>("/api/join", {});
 const phone = new Socket("/ws/t/" + last.id, "");

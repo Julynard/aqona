@@ -14,11 +14,13 @@ import PRIVACY_HTML from "./pages/privacy.html";
 import ABOUT_HTML from "./pages/about.html";
 import INVITE_HTML from "./pages/invite.html";
 import DISPLAY_HTML from "./pages/display.html";
+import ADMIN_HTML from "./pages/admin.html";
 
 export { QueueDO } from "./queue-do.ts";
 import { createAuth, getSession, signInMethods } from "./auth.ts";
 import { handleAppApi } from "./app-api.ts";
-import { allows, canManage, classifyQueuePath } from "./access.ts";
+import { handleAdmin } from "./admin-api.ts";
+import { allows, canManage, classifyQueuePath, isSuperadmin } from "./access.ts";
 import type { Role } from "./access.ts";
 import { findQueueBySlug, renameQueue, roleIn } from "./queues.ts";
 import type { QueueRow } from "./queues.ts";
@@ -87,6 +89,16 @@ async function handle(request: Request, env: Env): Promise<Response> {
     if (p === "/app") return session ? html(APP_HTML) : redirect("/login?next=/app");
     if (request.method !== "GET" && !sameOrigin(request, ownOrigins)) return crossSite();
     return handleAppApi(request, env, auth, session);
+  }
+
+  // Aqona's admin screen. Anyone who isn't one of Aqona's own people (signed out included) gets a plain
+  // "Not found", the same as any unknown address, so the page doesn't reveal it exists.
+  if (p === "/admin" || p.startsWith("/api/admin/")) {
+    const session = hasSessionCookie(request) ? await getSession(createAuth(env, request), request) : null;
+    if (!session || !isSuperadmin(session.user.email, env.SUPERADMIN_EMAILS)) return new Response("Not found", { status: 404 });
+    if (p === "/admin") return html(ADMIN_HTML);
+    if (request.method !== "GET" && !sameOrigin(request, ownOrigins)) return crossSite();
+    return handleAdmin(request, env, session);
   }
 
   // A staff invite link. Anyone with the link sees which shop it's for; joining needs the invited email.

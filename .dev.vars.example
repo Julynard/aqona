@@ -14,3 +14,5 @@ TURNSTILE_SECRET_KEY=1x0000000000000000000000000000000AA
 # GOOGLE_CLIENT_SECRET=
 # Optional: Better Auth Infrastructure (dashboard + abuse protection); sends sign-in events to Better Auth
 # BETTER_AUTH_API_KEY=
+# Aqona's own people (admin screen /admin). Local: the smoke test's admin. Deployed: a Secret with real emails.
+SUPERADMIN_EMAILS=smoke-admin@aqona.test

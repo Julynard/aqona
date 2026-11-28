@@ -1,0 +1,145 @@
+// The admin screen's API (/api/admin/*), for Aqona's own people (SUPERADMIN_EMAILS) only. Everyone else,
+// signed out included, gets the same 404 as any unknown address (src/index.ts checks before calling this).
+// Shops and their plan state, payments, sign-ups; record an outside payment, give free time, void a record.
+
+import type { SessionInfo } from "./auth.ts";
+import { isSuperadmin } from "./access.ts";
+import { PRICES, limitsFor } from "./plans.ts";
+import { BILLING_TZ, GRACE_MS, compPeriod, nextPeriod, planState } from "./plan-state.ts";
+import type { Cycle, PaidPlan } from "./plan-state.ts";
+import { allPeriods, cleanText, insertPeriod, periodProblem, periodsOf, voidPeriod } from "./periods.ts";
+import type { NewPeriod, PeriodRow } from "./periods.ts";
+import { zonedParts, zonedTimeToUtc } from "./reset-time.ts";
+
+const DAY_MS = 86_400_000;
+const json = (obj: unknown, status = 200): Response => new Response(JSON.stringify(obj), { status, headers: { "Content-Type": "application/json", "Cache-Control": "no-store" } });
+const notFound = (): Response => new Response("Not found", { status: 404 });
+
+/** First moment of the current month in Asia/Manila. */
+export function monthStart(now: number): number {
+  const p = zonedParts(now, BILLING_TZ);
+  return zonedTimeToUtc(p.year, p.month, 1, 0, 0, BILLING_TZ);
+}
+
+const manilaDate = (ms: number): string => {
+  const p = zonedParts(ms, BILLING_TZ);
+  return `${p.year}-${String(p.month).padStart(2, "0")}-${String(p.day).padStart(2, "0")}`;
+};
+
+/** New shops per Asia/Manila day for the last `days` days (oldest first, days with none included). */
+export function signupsByDay(createdAtIso: readonly string[], now: number, days = 30): { date: string; count: number }[] {
+  const counts = new Map<string, number>();
+  for (const iso of createdAtIso) {
+    const ms = Date.parse(iso);
+    if (Number.isFinite(ms)) counts.set(manilaDate(ms), (counts.get(manilaDate(ms)) ?? 0) + 1);
+  }
+  const out: { date: string; count: number }[] = [];
+  for (let i = days - 1; i >= 0; i--) { const date = manilaDate(now - i * DAY_MS); out.push({ date, count: counts.get(date) ?? 0 }); }
+  return out;
+}
+
+interface ShopRow { id: string; name: string; createdAt: string; ownerEmail: string | null; counters: number; people: number }
+
+const SHOPS_SQL = `select o.id, o.name, o."createdAt" as createdAt, u.email as ownerEmail,
+  (select count(*) from queue q where q.workspace_id = o.id) as counters,
+  (select count(*) from "member" m2 where m2."organizationId" = o.id) as people
+  from "organization" o left join "member" m on m."organizationId" = o.id and m.role = 'owner' left join "user" u on u.id = m."userId"`;
+
+async function shopRows(db: D1Database, id?: string): Promise<ShopRow[]> {
+  const r = id ? await db.prepare(SHOPS_SQL + " where o.id = ?").bind(id).all<ShopRow>() : await db.prepare(SHOPS_SQL + ' order by o."createdAt" desc').all<ShopRow>();
+  return r.results;
+}
+
+const byShop = (periods: PeriodRow[]): Map<string, PeriodRow[]> => {
+  const m = new Map<string, PeriodRow[]>();
+  for (const p of periods) { const list = m.get(p.workspaceId) ?? []; list.push(p); m.set(p.workspaceId, list); }
+  return m;
+};
+
+function shopView(s: ShopRow, periods: PeriodRow[], now: number) {
+  const state = planState(periods, now);
+  return { ...s, state, paused: Math.max(0, s.counters - limitsFor(state.plan).queues) };
+}
+
+const num = (v: unknown): number => (typeof v === "number" ? v : typeof v === "string" && v.trim() ? Number(v) : NaN);
+
+export async function handleAdmin(request: Request, env: Env, session: SessionInfo | null): Promise<Response> {
+  if (!session || !isSuperadmin(session.user.email, env.SUPERADMIN_EMAILS)) return notFound();
+  const url = new URL(request.url);
+  const p = url.pathname;
+  const now = Date.now();
+  let m: RegExpMatchArray | null;
+
+  if (p === "/api/admin/shops" && request.method === "GET") {
+    const [shops, periods] = await Promise.all([shopRows(env.DB), allPeriods(env.DB)]);
+    const per = byShop(periods);
+    return json({ shops: shops.map((s) => shopView(s, per.get(s.id) ?? [], now)) });
+  }
+
+  if ((m = p.match(/^\/api\/admin\/shops\/([^/]{1,80})$/)) && request.method === "GET") {
+    const [shop] = await shopRows(env.DB, m[1]!);
+    if (!shop) return json({ error: "No such shop." }, 404);
+    const periods = await periodsOf(env.DB, shop.id);
+    return json({
+      shop: shopView(shop, periods, now), periods,
+      next: { month: nextPeriod(periods, "month", now), year: nextPeriod(periods, "year", now) }, prices: PRICES,
+    });
+  }
+
+  if (p === "/api/admin/overview" && request.method === "GET") {
+    const [shops, periods] = await Promise.all([shopRows(env.DB), allPeriods(env.DB)]);
+    const names = new Map(shops.map((s) => [s.id, s.name]));
+    const from = monthStart(now);
+    const month = periods.filter((x) => x.voidedAt === null && x.amountPhp > 0 && x.createdAt >= from);
+    // Paying shops: on a paid plan now (or in grace) thanks to money, not free time.
+    let payingShops = 0;
+    for (const [, list] of byShop(periods)) {
+      if (planState(list, now).status === "free") continue;
+      if (list.some((x) => x.voidedAt === null && x.amountPhp > 0 && x.startsAt <= now && now < x.endsAt + GRACE_MS)) payingShops++;
+    }
+    return json({
+      payments: periods.slice(0, 200).map((x) => ({ ...x, shop: names.get(x.workspaceId) ?? "(deleted shop)" })),
+      monthTotal: month.reduce((a, x) => a + x.amountPhp, 0), monthCount: month.length, payingShops,
+      signups: signupsByDay(shops.map((s) => s.createdAt), now),
+    });
+  }
+
+  if (request.method !== "POST") return json({ error: "not found" }, 404);
+  let body: Record<string, unknown> = {};
+  try { const v: unknown = JSON.parse((await request.text()).slice(0, 10_000) || "{}"); if (v && typeof v === "object" && !Array.isArray(v)) body = v as Record<string, unknown>; else throw 0; }
+  catch { return json({ error: "bad request" }, 400); }
+  const by = session.user.email;
+
+  if (p === "/api/admin/periods") {
+    const workspaceId = typeof body.workspaceId === "string" ? body.workspaceId : "";
+    if (!workspaceId || !(await shopRows(env.DB, workspaceId)).length) return json({ error: "No such shop." }, 404);
+    const plan = body.plan as PaidPlan;
+    const note = cleanText(body.note, 500);
+    let rec: NewPeriod;
+    if (body.kind === "comp") {
+      const days = num(body.days);
+      if (!Number.isInteger(days) || days < 1 || days > 366) return json({ error: "Enter 1 to 366 days." }, 400);
+      const dates = compPeriod(await periodsOf(env.DB, workspaceId), days, now);
+      rec = { workspaceId, plan, cycle: "custom", ...dates, amountPhp: 0, method: "comp", reference: null, note, recordedBy: by };
+    } else if (body.kind === "manual") {
+      rec = {
+        workspaceId, plan, cycle: body.cycle as Cycle, startsAt: num(body.startsAt), endsAt: num(body.endsAt), amountPhp: num(body.amountPhp),
+        method: "manual", reference: cleanText(body.reference, 100), note, recordedBy: by,
+      };
+    } else return json({ error: "Pick a payment or free time." }, 400);
+    const problem = periodProblem(rec);
+    if (problem) return json({ error: problem }, 400);
+    const r = await insertPeriod(env.DB, rec, now);
+    if ("error" in r) return json({ error: "That reference is already recorded." }, 409);
+    return json({ id: r.id });
+  }
+
+  if ((m = p.match(/^\/api\/admin\/periods\/([0-9a-f-]{1,40})\/void$/))) {
+    const r = await voidPeriod(env.DB, m[1]!, by, now);
+    if (r === "missing") return json({ error: "No such record." }, 404);
+    if (r === "already") return json({ error: "Already voided." }, 409);
+    return json({ ok: true });
+  }
+
+  return json({ error: "not found" }, 404);
+}
