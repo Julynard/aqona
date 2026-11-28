@@ -662,6 +662,9 @@ const onboardC = await (await site("/api/app/onboard", cookieC, { method: "POST"
 check("a deleted queue's address is never reused", !!onboardC.slug && `/q/${onboardC.slug}` !== Q, JSON.stringify(onboardC));
 await site("/api/app/account", cookieC, { method: "DELETE", body: JSON.stringify({ confirm: "DELETE" }) });
 check("account delete needs DELETE typed", (await site("/api/app/account", cookieA, { method: "DELETE", body: JSON.stringify({ confirm: "yes" }) })).status === 400);
+// B's shop has a subscription this build can't reach (added in the billing checks): deleting must not leave it renewing.
+check("account delete is refused while auto-renew can't be stopped (409)", (await site("/api/app/account", cookieB, { method: "DELETE", body: JSON.stringify({ confirm: "DELETE" }) })).status === 409);
+localSql(`update billing_subscription set status = 'canceled' where provider = 'paymongo' and provider_ref = 'sub_smoke_${run}'`);
 for (const [who, c] of [["A", cookieA], ["B", cookieB]] as const) {
   check(`account ${who} deleted`, (await site("/api/app/account", c, { method: "DELETE", body: JSON.stringify({ confirm: "DELETE" }) })).ok);
   check(`account ${who}'s session no longer works`, (await site("/api/app/me", c)).status === 401);
@@ -670,6 +673,9 @@ for (const [who, c] of [["A", cookieA], ["B", cookieB]] as const) {
 const keptPeriods = (JSON.parse(execFileSync("npx", ["wrangler", "d1", "execute", "aqona", "--local", "--json", "--command",
   `select count(*) as n from plan_period where workspace_id = '${WS_SQL}'`], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] })) as { results: { n: number }[] }[])[0]!.results[0]!.n;
 check("deleting the account keeps the shop's payment records", keptPeriods > 0, String(keptPeriods));
+const leftRenewing = (JSON.parse(execFileSync("npx", ["wrangler", "d1", "execute", "aqona", "--local", "--json", "--command",
+  `select count(*) as n from billing_subscription where workspace_id = '${WS_SQL}'`], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] })) as { results: { n: number }[] }[])[0]!.results[0]!.n;
+check("deleting the account removes its subscriptions", leftRenewing === 0, String(leftRenewing));
 
 console.log(fails ? `\n${fails} FAILED, ${passes} passed` : `\n${passes} checks, ALL PASSED`);
 process.exit(fails ? 1 : 0);

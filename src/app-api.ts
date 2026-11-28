@@ -10,6 +10,7 @@ import { shopAccess } from "./periods.ts";
 import { planBanner, planChip, staffPaused } from "./over-limit.ts";
 import { currentSubscription, renewalOf } from "./billing/rules.ts";
 import { subscriptionsOf } from "./billing/store.ts";
+import { providerApi } from "./billing/events.ts";
 import { providerFor } from "./billing-api.ts";
 import type { Role } from "./access.ts";
 import type { QueueRow } from "./queues.ts";
@@ -318,8 +319,15 @@ export async function handleAppApi(request: Request, env: Env, auth: Auth, sessi
 
   if (p === "/api/app/account" && request.method === "DELETE") {
     if (body.confirm !== "DELETE") return json({ error: 'Type DELETE to confirm.' }, 400);
+    const owned = (await workspacesOf(env.DB, userId)).filter((x) => x.role === "owner");
+    // Stop every auto-renew at its provider first, so nobody is charged for a shop that no longer exists.
+    // One we can't reach stops the deletion (nothing is deleted yet). Payment records themselves are kept.
+    const renewing = (await Promise.all(owned.map((w) => subscriptionsOf(env.DB, w.id)))).flat()
+      .filter((x) => x.status === "pending" || x.status === "active" || x.status === "past_due");
+    if (renewing.some((x) => !providerApi(x.provider))) return json({ error: "We couldn't stop your plan's auto-renew. Message Aqona before deleting your account." }, 409);
+    for (const x of renewing) await providerApi(x.provider)!.cancel(x.providerRef, false);
     // Workspaces this person owns go with them (one owner per workspace), including every queue's live data.
-    for (const w of (await workspacesOf(env.DB, userId)).filter((x) => x.role === "owner")) {
+    for (const w of owned) {
       for (const q of await queuesOf(env.DB, w.id)) await deleteQueue(env, q);
       const logo = (await brandingFor(env.DB, w.id)).branding.logoKey;
       if (logo) await env.LOGOS.delete(logo);
