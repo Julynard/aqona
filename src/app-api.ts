@@ -85,8 +85,9 @@ export async function handleAppApi(request: Request, env: Env, auth: Auth, sessi
   let m: RegExpMatchArray | null;
 
   if (p === "/api/app/me" && request.method === "GET") {
-    const off = await shopsOff(env.DB);
-    const workspaces = await Promise.all((await workspacesOf(env.DB, userId)).map(async (w) => {
+    const mine = await workspacesOf(env.DB, userId);
+    const off = await shopsOff(env.DB, mine.map((w) => w.id));
+    const workspaces = await Promise.all(mine.map(async (w) => {
       // The plan comes from the shop's paid periods; counters and staff over its limits are paused.
       const a = await shopAccess(env.DB, w.id);
       const queues = (await queuesOf(env.DB, w.id)).map((q) => ({ id: q.id, slug: q.slug, name: q.name, paused: a.paused.has(q.id) }));

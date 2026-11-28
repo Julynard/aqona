@@ -353,7 +353,6 @@ export class QueueCore {
     return { ok: true, changed, ticket: t };
   }
 
-  /** Save a phone's push address for a ticket. Replaces an older copy of the same address. */
   /** Clear waiting: removes every ticket not called yet (oldest first). Called, done and no-show tickets stay. */
   clearWaiting(): Ticket[] {
     const removed = [...this.tickets.values()].filter((t) => t.status === "waiting");
@@ -365,6 +364,7 @@ export class QueueCore {
     return removed;
   }
 
+  /** Save a phone's push address for a ticket. Replaces an older copy of the same address. */
   subscribe(id: string, sub: unknown): boolean {
     const t = this.tickets.get(id);
     if (!t || !sub || typeof sub !== "object") return false;

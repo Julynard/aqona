@@ -255,7 +255,8 @@ async function reportRoute(request: Request, env: Env, row: QueueRow, forward: s
   // The device address is only the rate-limit key; it is never stored.
   const g = await guardJoin({
     limiter: env.REPORT_LIMIT, secret: env.TURNSTILE_SECRET_KEY, token: request.headers.get("x-captcha-response"),
-    ip: request.headers.get("cf-connecting-ip"), hostname: new URL(request.url).hostname, queueId: row.id, action: "report",
+    // Limited per device and shop (not per counter): a shop's counters share one allowance.
+    ip: request.headers.get("cf-connecting-ip"), hostname: new URL(request.url).hostname, queueId: row.workspace_id, action: "report",
   });
   if (!g.ok) return json({ error: g.error }, g.status);
   await insertReport(env.DB, { workspaceId: row.workspace_id, queueId: row.id, reason: r.reason, details: r.details });

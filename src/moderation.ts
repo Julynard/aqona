@@ -41,11 +41,10 @@ export async function setShopOff(db: D1Database, workspaceId: string, off: boole
   const change = off
     ? db.prepare('insert or ignore into "shop_block" (workspace_id, reason, blocked_by, blocked_at) values (?, ?, ?, ?)').bind(workspaceId, reason, by, now)
     : db.prepare('delete from "shop_block" where workspace_id = ?').bind(workspaceId);
-  const r = await change.run();
-  if (!r.meta.changes) return false;
-  await db.prepare('insert into "shop_block_event" (id, workspace_id, action, reason, by, at) values (?, ?, ?, ?, ?, ?)')
-    .bind(crypto.randomUUID(), workspaceId, off ? "off" : "on", reason, by, now).run();
-  return true;
+  // One transaction: the history line is written only if the switch changed (changes() of the statement before).
+  const [r] = await db.batch([change, db.prepare('insert into "shop_block_event" (id, workspace_id, action, reason, by, at) select ?, ?, ?, ?, ?, ? where changes() > 0')
+    .bind(crypto.randomUUID(), workspaceId, off ? "off" : "on", reason, by, now)]);
+  return (r?.meta.changes ?? 0) > 0;
 }
 
 export interface BlockEvent { action: "off" | "on"; reason: string; by: string; at: number }
@@ -53,9 +52,13 @@ export async function blockHistory(db: D1Database, workspaceId: string): Promise
   return (await db.prepare('select action, reason, by, at from "shop_block_event" where workspace_id = ? order by at desc').bind(workspaceId).all<BlockEvent>()).results;
 }
 
-/** Ids of every shop that's turned off. */
-export async function shopsOff(db: D1Database): Promise<Set<string>> {
-  return new Set((await db.prepare('select workspace_id as id from "shop_block"').all<{ id: string }>()).results.map((r) => r.id));
+/** Ids of the shops that are turned off: all of them, or only among `ids`. */
+export async function shopsOff(db: D1Database, ids?: readonly string[]): Promise<Set<string>> {
+  if (ids && !ids.length) return new Set();
+  const q = ids
+    ? db.prepare(`select workspace_id as id from "shop_block" where workspace_id in (${ids.map(() => "?").join(", ")})`).bind(...ids)
+    : db.prepare('select workspace_id as id from "shop_block"');
+  return new Set((await q.all<{ id: string }>()).results.map((r) => r.id));
 }
 
 export interface ReportRow {

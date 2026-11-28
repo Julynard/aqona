@@ -11,6 +11,7 @@ create table "shop_report" (
   "handled_by" text
 );
 create index "shop_report_open_idx" on "shop_report" ("handled_at", "created_at");
+create index "shop_report_ws_idx" on "shop_report" ("workspace_id", "handled_at");
 -- Shops Aqona turned off (one row while off). Read with every queue address lookup (src/queues.ts).
 create table "shop_block" (
   "workspace_id" text not null primary key,

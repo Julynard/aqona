@@ -684,6 +684,13 @@ const meBill = async (): Promise<MeBill> => ((await (await site("/api/app/me", c
     check("a report needs a known reason (400)", (await report({ reason: "nope" }, repIp)).status === 400);
     check("a 4th report from one device in a minute is refused (429)",
       (await report({ reason: "spam" }, repIp)).ok && (await report({ reason: "spam" }, repIp)).ok && (await report({ reason: "spam" }, repIp)).status === 429);
+    // The limit is per shop: another counter of the same shop doesn't give a device 3 more.
+    const otherQ = ((await (await site("/api/app/me", cookieA)).json()) as { workspaces: { id: string; queues: { slug: string }[] }[] })
+      .workspaces.find((w) => w.id === WS)!.queues.map((q) => "/q/" + q.slug).find((x) => x !== Q);
+    const reportAt = (q: string, ip: string) => site(q + "/api/report", "", { method: "POST", headers: { "CF-Connecting-IP": ip, "x-captcha-response": TOKEN }, body: JSON.stringify({ reason: "spam" }) });
+    const ip2 = repIp + "7";
+    check("the report limit is per shop, not per counter", !!otherQ && (await reportAt(Q, ip2)).ok && (await reportAt(otherQ, ip2)).ok && (await reportAt(Q, ip2)).ok &&
+      (await reportAt(otherQ, ip2)).status === 429, String(otherQ));
     type Rep = { id: string; workspaceId: string; details: string; off: number } & Record<string, unknown>;
     const openReps = async () => ((await (await site("/api/admin/reports?state=open", cookieAdmin)).json()) as { reports: Rep[] }).reports;
     const mine = (await openReps()).find((r) => r.details === `smoke ${run}`);
