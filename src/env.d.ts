@@ -16,6 +16,8 @@ interface Env {
   TURNSTILE_SECRET_KEY?: string;
   /** Aqona's own people: emails, comma-separated. They pass every queue permission check. Deployed: a Secret. */
   SUPERADMIN_EMAILS?: string;
+  /** Payments: "simulated" (test checkout; on the live site only for SUPERADMIN_EMAILS) or unset ("coming soon"). */
+  PAYMENT_PROVIDER?: string;
 }
 
 // Durable Objects default to Cloudflare.Env; keep the two in step.
@@ -34,5 +36,6 @@ declare namespace Cloudflare {
     TURNSTILE_SECRET_KEY?: string;
     /** Aqona's own people: emails, comma-separated. They pass every queue permission check. Deployed: a Secret. */
     SUPERADMIN_EMAILS?: string;
+    PAYMENT_PROVIDER?: string;
   }
 }
