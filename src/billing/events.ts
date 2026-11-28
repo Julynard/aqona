@@ -4,9 +4,9 @@
 // payment id is recorded once (unique per method) and every other step can run twice.
 
 import { periodsOf, insertPeriod } from "../periods.ts";
-import { isFirstPayment, nextStatus, periodForPayment, planForRenewal } from "./rules.ts";
+import { isFirstPayment, mustStopNow, nextStatus, periodForPayment, planForRenewal } from "./rules.ts";
 import type { BillingEvent, Provider, Subscription } from "./rules.ts";
-import { eventSeen, recordEvent, setSubscription, subscriptionByRef, subscriptionsOf } from "./store.ts";
+import { cancelledStillRenewing, eventSeen, knownPrices, recordEvent, setSubscription, subscriptionByRef, subscriptionsOf } from "./store.ts";
 import { PAYMONGO_TEST_NOTE, paymongoLive, providerApi } from "./providers.ts";
 
 const live = (s: Subscription): boolean => s.status === "pending" || s.status === "active" || s.status === "past_due";
@@ -31,7 +31,7 @@ export async function applyBillingEvent(env: Env, provider: Provider, ev: Billin
     // Also true when this first payment comes again after a failure partway, so the steps below still run.
     const first = isFirstPayment(periods, sub.id, ev.paymentId);
     // The plan this renewal paid for, from the amount charged (PayMongo applies plan changes at the next cycle).
-    const { plan, cycle } = first ? sub : planForRenewal(sub, ev.amountPhp);
+    const { plan, cycle } = first ? sub : planForRenewal(sub, ev.amountPhp, provider === "paymongo" ? await knownPrices(db, provider) : []);
     const r = await insertPeriod(db, {
       workspaceId: sub.workspaceId, plan, cycle, ...periodForPayment(periods, { ...sub, plan, cycle }, ev.paidAt), amountPhp: ev.amountPhp, method: provider,
       reference: ev.paymentId, note: provider === "paymongo" && !paymongoLive(env) ? PAYMONGO_TEST_NOTE : null, recordedBy: provider, subscriptionId: sub.id,
@@ -72,4 +72,18 @@ export async function applyBillingEvent(env: Env, provider: Provider, ev: Billin
   }, now);
   await recordEvent(db, provider, ev, now);
   return repeat ? "duplicate" : "applied";
+}
+
+/**
+ * Hourly (Worker cron): every PayMongo auto-renew the owner cancelled is stopped at PayMongo once its charge is less
+ * than 36 hours away, even if PayMongo's renewal notice never came. One that fails is tried again next hour.
+ */
+export async function stopCancelledRenewals(env: Env, now = Date.now()): Promise<number> {
+  let stopped = 0;
+  for (const { sub, ownEndsAt } of await cancelledStillRenewing(env.DB, "paymongo")) {
+    if (!mustStopNow(sub, ownEndsAt, now)) continue;
+    try { await cancelOther(env, sub, false, now); stopped++; }
+    catch (e) { console.error("billing: couldn't stop a cancelled auto-renew", sub.providerRef, e instanceof Error ? e.message : e); }
+  }
+  return stopped;
 }

@@ -728,6 +728,23 @@ else {
     pmCalls.slice(mark).includes(`POST /v1/subscriptions/${hookRef}/cancel`) && (await billing()).current === null, JSON.stringify(pmCalls.slice(mark)));
   check("...the paid time stays", (await billing()).state.plan === "pro");
   check("cancelled at PayMongo: cancelled here", (await send(event(`evt_f_${run}`, "subscription.updated", { id: hookRef, type: "subscription", attributes: { status: "cancelled" } }))).body.result === "applied" && (await billing()).current === null);
+  // The hourly check: a cancelled auto-renew whose charge is under 36 hours away is stopped at PayMongo even
+  // without PayMongo's notice; one further away is left for later.
+  const seedMarked = (ref: string, endsIn: number) => {
+    localSql(`insert into billing_subscription (id, workspace_id, provider, provider_ref, plan, cycle, status, cancel_at_period_end, starts_at, created_by, created_at, updated_at) values ('${ref}', '${WS_SQL}', 'paymongo', '${ref}', 'pro', 'month', 'active', 1, ${Date.now() - 864e5}, 'smoke', ${Date.now() - 864e5}, ${Date.now() - 864e5})`);
+    localSql(`insert into plan_period (id, workspace_id, plan, cycle, starts_at, ends_at, amount_php, method, subscription_id, reference, recorded_by, created_at) values ('p-${ref}', '${WS_SQL}', 'pro', 'month', ${Date.now() - 864e5}, ${Date.now() + endsIn}, 299, 'paymongo', '${ref}', 'inv-${ref}', 'paymongo', ${Date.now()})`);
+  };
+  const soonRef = `subs_soon_${run}`, laterRef = `subs_later_${run}`;
+  seedMarked(soonRef, 10 * 3_600_000); seedMarked(laterRef, 10 * 86_400_000);
+  mark = pmCalls.length;
+  const cron = await fetch(B + "/__scheduled?cron=17+*+*+*+*");
+  if (cron.status === 404) { console.log("FAIL hourly check: run the dev server with --test-scheduled (npm run dev does)"); fails++; }
+  else {
+    const statusOf = async (ref: string) => (await billing()).subscriptions.find((x) => x.id === ref)?.status;
+    check("hourly check: a cancelled auto-renew charged within 36 hours is stopped at PayMongo", pmCalls.slice(mark).includes(`POST /v1/subscriptions/${soonRef}/cancel`) && (await statusOf(soonRef)) === "canceled", JSON.stringify(pmCalls.slice(mark)));
+    check("hourly check: one charged in 10 days is left alone", !pmCalls.slice(mark).some((c) => c.includes(laterRef)) && (await statusOf(laterRef)) === "active");
+  }
+  localSql(`update billing_subscription set status = 'canceled' where id = '${laterRef}'`);
   // A first payment recorded once but cut short before its status was saved: PayMongo's retry finishes it.
   const retryRef = `subs_retry_${run}`, retryId = `retry-${run}`;
   localSql(`insert into billing_subscription (id, workspace_id, provider, provider_ref, plan, cycle, status, cancel_at_period_end, starts_at, created_by, created_at, updated_at) values ('${retryId}', '${WS_SQL}', 'paymongo', '${retryRef}', 'pro', 'month', 'pending', 0, ${Date.now()}, 'smoke', ${Date.now()}, ${Date.now()})`);

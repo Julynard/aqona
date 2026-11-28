@@ -96,16 +96,22 @@ export function billingProvider(setting: string | undefined, testEveryone: strin
   return null;
 }
 
+/** A price a plan had when a provider plan was made for it (PayMongo plans keep their price). */
+export interface KnownPrice { plan: PaidPlan; cycle: "month" | "year"; amountPhp: number }
+
 /**
  * The plan a renewal paid for, from the amount charged. PayMongo's notices don't say which plan an invoice was for,
  * and a plan change (or calling one off) only reaches invoices drafted after it, so the amount is what counts:
  * the coming plan's price, else the subscription's own, else any plan with that price. Nothing matching: its own.
  */
-export function planForRenewal(sub: Subscription, amountPhp: number): { plan: PaidPlan; cycle: "month" | "year" } {
+export function planForRenewal(sub: Subscription, amountPhp: number, known: readonly KnownPrice[] = []): { plan: PaidPlan; cycle: "month" | "year" } {
   const cycles = ["month", "year"] as const;
   const options = [...(sub.next ? [sub.next] : []), { plan: sub.plan, cycle: sub.cycle },
     ...(["pro", "max"] as const).flatMap((plan) => cycles.map((cycle) => ({ plan, cycle })))];
-  const hit = options.find((o) => PRICES[o.plan][o.cycle] === amountPhp);
+  // Today's price, or any price this plan had when a provider plan was made for it (old subscriptions keep theirs).
+  const costs = (o: { plan: PaidPlan; cycle: "month" | "year" }) =>
+    PRICES[o.plan][o.cycle] === amountPhp || known.some((k) => k.plan === o.plan && k.cycle === o.cycle && k.amountPhp === amountPhp);
+  const hit = options.find(costs);
   if (!hit) console.log(`billing: renewal of ${amountPhp} matches no price; keeping ${sub.plan}/${sub.cycle}`);
   return hit ? { plan: hit.plan, cycle: hit.cycle } : { plan: sub.plan, cycle: sub.cycle };
 }
@@ -138,4 +144,12 @@ export function cancelNow(provider: Provider, endsAt: number | null, now: number
 /** Auto-renew as the owner sees it, from the subscription paying now (banners and the plan chip). */
 export function renewalOf(current: Subscription | null): { autoRenew: boolean; pastDue: boolean; hasSubscription: boolean } {
   return { autoRenew: !!current && current.status === "active" && !current.cancelAtPeriodEnd, pastDue: current?.status === "past_due", hasSubscription: !!current };
+}
+
+/**
+ * Whether a cancelled PayMongo auto-renew must be stopped at PayMongo now: its charge (the end of its own paid time)
+ * is near. The hourly check uses this, so a missed renewal notice can't lead to one more charge.
+ */
+export function mustStopNow(sub: Subscription, ownEndsAt: number | null, now: number): boolean {
+  return sub.cancelAtPeriodEnd && (sub.status === "active" || sub.status === "past_due") && cancelNow(sub.provider, ownEndsAt, now);
 }

@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createHmac } from "node:crypto";
-import { verifySignature, toBillingEvent, splitName, paymongoClient } from "../src/billing/paymongo.ts";
+import { verifySignature, toBillingEvent, splitName, paymongoClient, stillPayable } from "../src/billing/paymongo.ts";
 
 const SECRET = "whsk_test_secret";
 const sign = (raw: string, t = "1700000000", secret = SECRET): string => createHmac("sha256", secret).update(t + "." + raw).digest("hex");
@@ -123,4 +123,9 @@ test("cancelling at PayMongo is safe to repeat", async () => {
     ["GET /v1/subscriptions/subs_7", 200, { data: { id: "subs_7", attributes: { status: "active" } } }],
   ]);
   await assert.rejects(paymongoClient("sk_test_k", "https://api.paymongo.test", live.f).cancel("subs_7"), /PayMongo/);
+});
+
+test("only a checkout PayMongo still waits on can be paid again", () => {
+  assert.equal(stillPayable("incomplete"), true);
+  for (const st of ["incomplete_cancelled", "cancelled", "active", "past_due", "unpaid", ""]) assert.equal(stillPayable(st), false, st);
 });

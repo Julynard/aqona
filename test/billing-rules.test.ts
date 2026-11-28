@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { periodForPayment, nextStatus, currentSubscription, scheduledSubscription, changeKind, billingProvider, renewalOf, planForRenewal, isFirstPayment, cancelNow, payOpenInvoice } from "../src/billing/rules.ts";
+import { periodForPayment, nextStatus, currentSubscription, scheduledSubscription, changeKind, billingProvider, renewalOf, planForRenewal, isFirstPayment, cancelNow, payOpenInvoice, mustStopNow } from "../src/billing/rules.ts";
 import type { Subscription } from "../src/billing/rules.ts";
 import { addCycle, planState } from "../src/plan-state.ts";
 import type { PlanPeriod, PaidPlan } from "../src/plan-state.ts";
@@ -169,4 +169,26 @@ test("auto-renew comes from the subscription paying now", () => {
   assert.deepEqual(renewalOf(sub()), { autoRenew: true, pastDue: false, hasSubscription: true });
   assert.deepEqual(renewalOf(sub({ cancelAtPeriodEnd: true })), { autoRenew: false, pastDue: false, hasSubscription: true });
   assert.deepEqual(renewalOf(sub({ status: "past_due" })), { autoRenew: false, pastDue: true, hasSubscription: true });
+});
+
+test("after a price change, a renewal at an old price still records the right plan", () => {
+  // Old PayMongo plans keep charging their old prices: Pro monthly was 249, Pro yearly 2490.
+  const known = [{ plan: "pro" as const, cycle: "month" as const, amountPhp: 249 }, { plan: "pro" as const, cycle: "year" as const, amountPhp: 2490 }];
+  assert.deepEqual(planForRenewal(sub({ plan: "pro", cycle: "month" }), 249, known), { plan: "pro", cycle: "month" });
+  assert.deepEqual(planForRenewal(sub({ plan: "max", cycle: "month", next: { plan: "pro", cycle: "year" } }), 2490, known), { plan: "pro", cycle: "year" });
+  assert.deepEqual(planForRenewal(sub({ plan: "max", cycle: "month" }), 2490, known), { plan: "pro", cycle: "year" });
+  assert.deepEqual(planForRenewal(sub({ plan: "max", cycle: "month" }), 777, known), { plan: "max", cycle: "month" });
+});
+
+test("a cancelled PayMongo auto-renew is stopped once its charge is near, notice or not", () => {
+  const now = t(NOV1), h = 3_600_000;
+  const marked = sub({ provider: "paymongo", cancelAtPeriodEnd: true });
+  assert.equal(mustStopNow(marked, now + 30 * h, now), true);
+  assert.equal(mustStopNow(marked, now + 40 * h, now), false);
+  assert.equal(mustStopNow(marked, null, now), true);
+  assert.equal(mustStopNow({ ...marked, status: "past_due" }, now + h, now), true);
+  assert.equal(mustStopNow({ ...marked, cancelAtPeriodEnd: false }, now + h, now), false);
+  assert.equal(mustStopNow({ ...marked, status: "canceled" }, now + h, now), false);
+  assert.equal(mustStopNow({ ...marked, status: "pending" }, now + h, now), false);
+  assert.equal(mustStopNow({ ...marked, provider: "simulated" }, now + h, now), false);
 });

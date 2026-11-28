@@ -72,6 +72,9 @@ export function toBillingEvent(payload: unknown): BillingEvent | null {
   return null;
 }
 
+/** Whether PayMongo still waits for this subscription's first payment (it drops unpaid ones after 24 hours). */
+export const stillPayable = (status: string): boolean => status === "incomplete";
+
 /** PayMongo needs a first and last name for a customer. Only the shop owner's, never queue customers'. */
 export function splitName(name: string, email: string): { first: string; last: string } {
   const words = name.trim().split(/\s+/).filter(Boolean);

@@ -1,6 +1,6 @@
 // Subscriptions and provider events in D1 (tables billing_subscription and billing_event, migration 0007).
 
-import type { BillingEvent, Provider, Subscription } from "./rules.ts";
+import type { BillingEvent, KnownPrice, Provider, Subscription } from "./rules.ts";
 
 interface SubRow {
   id: string; workspaceId: string; provider: Provider; providerRef: string; plan: Subscription["plan"]; cycle: Subscription["cycle"];
@@ -54,6 +54,22 @@ export async function getRef(db: D1Database, provider: Provider, kind: string, k
 }
 export async function setRef(db: D1Database, provider: Provider, kind: string, key: string, ref: string, now = Date.now()): Promise<void> {
   await db.prepare('insert or replace into "billing_ref" (provider, kind, key, ref, created_at) values (?, ?, ?, ?, ?)').bind(provider, kind, key, ref, now).run();
+}
+
+/** Every price a provider plan was made with (keys like "pro_month_299"), so old prices are still recognised. */
+export async function knownPrices(db: D1Database, provider: Provider): Promise<KnownPrice[]> {
+  const r = await db.prepare('select key from "billing_ref" where provider = ? and kind = ?').bind(provider, "plan").all<{ key: string }>();
+  return r.results.flatMap(({ key }) => {
+    const [plan, cycle, amount] = key.split("_");
+    return (plan === "pro" || plan === "max") && (cycle === "month" || cycle === "year") && amount && /^\d+$/.test(amount) ? [{ plan, cycle, amountPhp: Number(amount) }] : [];
+  });
+}
+
+/** Cancelled auto-renews still waiting to be stopped at the provider, with the end of their own paid time. */
+export async function cancelledStillRenewing(db: D1Database, provider: Provider): Promise<{ sub: Subscription; ownEndsAt: number | null }[]> {
+  const r = await db.prepare(`select ${COLUMNS}, (select max(p.ends_at) from "plan_period" p where p.subscription_id = s.id and p.voided_at is null) as ownEndsAt
+    from "billing_subscription" s where provider = ? and cancel_at_period_end = 1 and status in ('active', 'past_due')`).bind(provider).all<SubRow & { ownEndsAt: number | null }>();
+  return r.results.map(({ ownEndsAt, ...row }) => ({ sub: toSub(row), ownEndsAt }));
 }
 
 /** Whether this event was already handled (it is marked only after it was handled in full). */

@@ -18,7 +18,7 @@ import type { Provider, Subscription } from "./billing/rules.ts";
 import { insertSubscription, subscriptionById, subscriptionsOf, setSubscription } from "./billing/store.ts";
 import { applyBillingEvent } from "./billing/events.ts";
 import { paymongoCustomerId, paymongoLive, paymongoOf, paymongoPlanId, providerApi } from "./billing/providers.ts";
-import { PayMongoError, toBillingEvent, verifySignature } from "./billing/paymongo.ts";
+import { PayMongoError, stillPayable, toBillingEvent, verifySignature } from "./billing/paymongo.ts";
 import { simulated } from "./billing/simulated.ts";
 import { fill, safeJson } from "./html.ts";
 
@@ -209,9 +209,16 @@ async function paymongoCheckout(env: Env, session: SessionInfo, workspaceId: str
     await pm.cancel(current.providerRef);
     await setSubscription(env.DB, current.id, { status: "canceled", cancelAtPeriodEnd: false }, now);
   }
-  // The same checkout started a moment ago and not paid yet: use it again instead of a new one at PayMongo.
+  // The same checkout started a moment ago and not paid yet: use it again instead of a new one at PayMongo, if
+  // PayMongo still waits on it. One PayMongo dropped (or that was paid meanwhile) is brought up to date instead.
   const again = subs.find((s) => s.provider === "paymongo" && s.status === "pending" && s.plan === plan && s.cycle === cycle && s.createdAt > now - REUSE_MS);
-  if (again) return json({ url: "/app/billing/pay/" + again.id, kind });
+  if (again) {
+    if (stillPayable((await pm.subscription(again.providerRef)).status)) return json({ url: "/app/billing/pay/" + again.id, kind });
+    await syncPayMongo(env, again, now);
+    const after = (await subscriptionById(env.DB, again.id))?.status;
+    if (after === "active") return json({ url: "/app/billing/done?sub=" + again.id, kind });
+    if (after === "pending") await setSubscription(env.DB, again.id, { status: "canceled" }, now);
+  }
   const ref = (await pm.createSubscription(await paymongoCustomerId(env, pm, session.user), await paymongoPlanId(env, pm, plan, cycle))).id;
   const id = crypto.randomUUID();
   await insertSubscription(env.DB, { id, workspaceId, provider: "paymongo", providerRef: ref, plan, cycle, status: "pending", cancelAtPeriodEnd: false, startsAt: now }, session.user.email, now);

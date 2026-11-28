@@ -5,7 +5,7 @@
   "description": "QR code queue buzzer: customers scan, staff buzz their phone. Runs on Cloudflare Workers.",
   "type": "module",
   "scripts": {
-    "dev": "wrangler dev",
+    "dev": "wrangler dev --test-scheduled",
     "dev:lan": "wrangler dev --ip 0.0.0.0",
     "deploy": "npm run db:migrate && wrangler deploy",
     "test": "node --test \"test/**/*.test.ts\"",
