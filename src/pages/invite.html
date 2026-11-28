@@ -46,7 +46,19 @@
   </div>
   <div class="foot"><a href="/about">About</a><a href="/privacy">Privacy notice</a><a href="/">Home</a></div>
 </div>
-<script>
+<script nonce="__NONCE__">
+const ACTIONS = {
+  accept,
+  signOut,
+};
+// Buttons, fields and forms name the action they run (data-click, data-change, data-input, data-submit);
+// the page's security policy refuses inline event handlers. Only actions listed in ACTIONS can run,
+// each called with the element and the event.
+for (const type of ['click', 'change', 'input', 'submit']) document.addEventListener(type, e => {
+  const el = e.target.closest && e.target.closest('[data-' + type + ']');
+  const fn = el && Object.hasOwn(ACTIONS, el.dataset[type]) ? ACTIONS[el.dataset[type]] : null;
+  if (fn) fn(el, e);
+});
 const INVITE = __INVITE__;
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -89,17 +101,5 @@ if (INVITE.state !== 'ok') {
   }
 }
 
-const ACTIONS = {
-  accept,
-  signOut,
-};
-// Buttons, fields and forms name the action they run (data-click, data-change, data-input, data-submit);
-// the page's security policy refuses inline event handlers. Only actions listed in ACTIONS can run,
-// each called with the element and the event.
-for (const type of ['click', 'change', 'input', 'submit']) document.addEventListener(type, e => {
-  const el = e.target.closest && e.target.closest('[data-' + type + ']');
-  const fn = el && Object.hasOwn(ACTIONS, el.dataset[type]) ? ACTIONS[el.dataset[type]] : null;
-  if (fn) fn(el, e);
-});
 </script>
 </body></html>

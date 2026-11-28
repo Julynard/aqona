@@ -5,7 +5,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Anton&family=Inter:wght@400;500;600;700;800&family=Space+Grotesk:wght@700&display=swap" rel="stylesheet">
-<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js" integrity="sha512-CNgIRecGo7nphbeZ04Sc13ka07paqdeTu0WR1IM4kNcpmBAUSHSQX0FslNhTDadL4O5SAGapGt4FodqL8My0mA==" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+<script nonce="__NONCE__" src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js" integrity="sha512-CNgIRecGo7nphbeZ04Sc13ka07paqdeTu0WR1IM4kNcpmBAUSHSQX0FslNhTDadL4O5SAGapGt4FodqL8My0mA==" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
 <style>
   :root{--accent:#0B6FB8;--paper:#CFE4F5;--ink:#0A2A4A;--soft:#33506E;--mute:#6B7280;--ground:#F6F7F9;--line:#E3E6EA;--hi:#FFE58A}
   *{box-sizing:border-box}
@@ -570,7 +570,50 @@
   </div>
 </dialog>
 
-<script>
+<script nonce="__NONCE__">
+const ACTIONS = {
+  go: el => go(el.dataset.key),
+  signOut,
+  clearWaiting,
+  exitKiosk,
+  toBilling,
+  copyDisplayLink,
+  saveDisplay,
+  downloadQr,
+  copyLink: el => copyLink(el),
+  teamInvite: (el, e) => teamInvite(e),
+  openUpgrade: el => openUpgrade(el.dataset.key),
+  openUpgradeTeam: () => openUpgrade(PLAN === 'free' ? 'team' : 'staff'),
+  saveSettings: (el, e) => saveSettings(e),
+  wifiForm,
+  toggleWifiPass: el => { const p = $('wifiPass'); p.type = p.type === 'password' ? 'text' : 'password'; el.textContent = p.type === 'password' ? 'Show' : 'Hide'; },
+  startNewDay,
+  setShopLocation,
+  saveBranding: (el, e) => saveBranding(e),
+  uploadLogo: el => uploadLogo(el.files[0]),
+  removeLogo,
+  resetBranding,
+  loadReports,
+  loadLog,
+  closeUpgrade,
+  upgradeGo,
+  pickColour: el => pickColour(el.dataset.kind, el.dataset.hex),
+  pickColourCustom: el => pickColour(el.dataset.kind, el.value.toUpperCase()),
+  addCounterHere,
+  setHome: el => setHome(el.dataset.kind, el.dataset.id, el.value),
+  removeStaff: el => removeStaff(el.dataset.id, el.dataset.name),
+  cancelInvite: el => cancelInvite(el.dataset.id),
+  copyInvite: el => copyInvite(el.dataset.id, el.dataset.link),
+  act: el => el.dataset.a === 'buzz' ? act('buzz', el.dataset.id, el) : act(el.dataset.a, el.dataset.id),
+};
+// Buttons, fields and forms name the action they run (data-click, data-change, data-input, data-submit);
+// the page's security policy refuses inline event handlers. Only actions listed in ACTIONS can run,
+// each called with the element and the event.
+for (const type of ['click', 'change', 'input', 'submit']) document.addEventListener(type, e => {
+  const el = e.target.closest && e.target.closest('[data-' + type + ']');
+  const fn = el && Object.hasOwn(ACTIONS, el.dataset[type]) ? ACTIONS[el.dataset[type]] : null;
+  if (fn) fn(el, e);
+});
 const JOIN = '__JOIN__';
 const BASE = '__BASE__'; // this queue's address, e.g. /q/anas-milk-tea
 const CAN_MANAGE = __CAN_MANAGE__; // owner (or superadmin): Team and Settings. Staff only run the queue.
@@ -1034,7 +1077,7 @@ go(location.hash.slice(1));
 
 // ---------- QR ----------
 if (location.protocol !== 'https:') $('httpWarn').classList.remove('hide');
-new QRCode($('qr'), { text: JOIN, width: 512, height: 512, colorDark: '#0A2A4A', colorLight: '#FFFFFF' });
+window.QRCode && new QRCode($('qr'), { text: JOIN, width: 512, height: 512, colorDark: '#0A2A4A', colorLight: '#FFFFFF' });
 function downloadQr(){
   const c = $('qr').querySelector('canvas');
   if (!c) return;
@@ -1303,47 +1346,4 @@ async function startNewDay(){
   if (!ws || ws.readyState !== 1) poll();
 }
 
-const ACTIONS = {
-  go: el => go(el.dataset.key),
-  signOut,
-  clearWaiting,
-  exitKiosk,
-  toBilling,
-  copyDisplayLink,
-  saveDisplay,
-  downloadQr,
-  copyLink: el => copyLink(el),
-  teamInvite: (el, e) => teamInvite(e),
-  openUpgrade: el => openUpgrade(el.dataset.key),
-  openUpgradeTeam: () => openUpgrade(PLAN === 'free' ? 'team' : 'staff'),
-  saveSettings: (el, e) => saveSettings(e),
-  wifiForm,
-  toggleWifiPass: el => { const p = $('wifiPass'); p.type = p.type === 'password' ? 'text' : 'password'; el.textContent = p.type === 'password' ? 'Show' : 'Hide'; },
-  startNewDay,
-  setShopLocation,
-  saveBranding: (el, e) => saveBranding(e),
-  uploadLogo: el => uploadLogo(el.files[0]),
-  removeLogo,
-  resetBranding,
-  loadReports,
-  loadLog,
-  closeUpgrade,
-  upgradeGo,
-  pickColour: el => pickColour(el.dataset.kind, el.dataset.hex),
-  pickColourCustom: el => pickColour(el.dataset.kind, el.value.toUpperCase()),
-  addCounterHere,
-  setHome: el => setHome(el.dataset.kind, el.dataset.id, el.value),
-  removeStaff: el => removeStaff(el.dataset.id, el.dataset.name),
-  cancelInvite: el => cancelInvite(el.dataset.id),
-  copyInvite: el => copyInvite(el.dataset.id, el.dataset.link),
-  act: el => el.dataset.a === 'buzz' ? act('buzz', el.dataset.id, el) : act(el.dataset.a, el.dataset.id),
-};
-// Buttons, fields and forms name the action they run (data-click, data-change, data-input, data-submit);
-// the page's security policy refuses inline event handlers. Only actions listed in ACTIONS can run,
-// each called with the element and the event.
-for (const type of ['click', 'change', 'input', 'submit']) document.addEventListener(type, e => {
-  const el = e.target.closest && e.target.closest('[data-' + type + ']');
-  const fn = el && Object.hasOwn(ACTIONS, el.dataset[type]) ? ACTIONS[el.dataset[type]] : null;
-  if (fn) fn(el, e);
-});
 </script></body></html>

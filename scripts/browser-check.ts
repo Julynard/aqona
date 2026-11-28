@@ -82,7 +82,8 @@ async function page(name: string, path: string, cookie = "", clicks: [string, st
   for (const [what, action, proof] of clicks) {
     await p.evalIn(action);
     await sleep(700);
-    check(`${name}: ${what}`, (await p.evalIn(proof)) === true);
+    const ok = (await p.evalIn(proof)) === true;
+    check(`${name}: ${what}`, ok, ok ? "" : String(await p.evalIn("(document.querySelector('#list') || document.body).innerText.replace(/\\s+/g, ' ').slice(0, 300)")));
   }
   if (attack) { await p.close(); return; } // the page was attacked on purpose: its blocked-script log is expected
   const csp = (await p.evalIn("window.__csp")) as string[];
@@ -99,7 +100,11 @@ try {
   await page("privacy", "/privacy");
   await page("attack", "/privacy", "", [["an injected inline handler is blocked", `document.body.insertAdjacentHTML('beforeend', '<img src="x" onerror="window.__pwned=1">'); 0`,
     `new Promise(r => setTimeout(() => r(window.__pwned === undefined && window.__csp.length > 0), 500))`]], true);
-  await page("login", "/login", "", [["Google button or email form is there", "0", `!!${q("#emailForm, form")}`]]);
+  await page("login", "/login", "", [
+    // A form's submit goes through its action (data-submit): handled in the page, never sent as a plain GET.
+    ["Email me a code is handled by the page (not sent as a plain form)", `window.__sub = new Event('submit', { bubbles: true, cancelable: true }); ${q("#stepEmail")}.dispatchEvent(window.__sub); 0`,
+      `window.__sub.defaultPrevented === true`],
+  ]);
   await page("join page", Q, "", [
     ["Report link points at the form", "0", `${q(".reportLink")}.getAttribute('href').endsWith('/report')`],
     // (A click from here isn't a real tap, so only check that the button started taking a number.)
@@ -112,10 +117,13 @@ try {
     ["Kiosk mode button works", `${q("[data-click=go][data-key=kiosk]")}.click()`, "location.hash === '#kiosk'"],
     ["Exit kiosk works", `${q(".kioskbar button")}.click()`, "location.hash !== '#kiosk'"],
     ["the sidebar opens Settings", `${q("[data-click=go][data-key=settings]")}.click()`, "location.hash === '#settings'"],
+    ["a settings box saves when ticked (change event)", `${q("#dispOn")}.click()`, `new Promise(r => setTimeout(() => r(/Saved/.test(${q("#dispMsg")}.textContent)), 1500))`],
     ["Wi-Fi password Show/Hide works", `${q("#wifiShow")}.click()`, `${q("#wifiPass")}.type === 'text' && ${q("#wifiShow")}.textContent === 'Hide'`],
     ["back to the counter", `${q("[data-click=go][data-key=queue]")}.click()`, "location.hash === '#queue'"],
     ["Notify on a ticket works", `[...document.querySelectorAll('#list button')].find(b => /Notify/.test(b.textContent)).click()`, `[...document.querySelectorAll('#list')].some(l => /Notified|Sending|Alert/.test(l.textContent))`],
-    ["Done on a ticket works", `[...document.querySelectorAll('#list button')].find(b => b.textContent === 'Done').click()`, `new Promise(r => setTimeout(() => r(/Done/.test(document.querySelector('#list').textContent)), 1500))`],
+    // The ticket's Done button goes away once it's done.
+    ["Done on a ticket works", `window.__done = document.querySelector('#list [data-a=done]').dataset.id; document.querySelector('#list [data-a=done]').click()`,
+      `new Promise(r => setTimeout(() => r(!document.querySelector('#list [data-a=done][data-id="' + window.__done + '"]')), 1500))`],
   ]);
   await page("poster", Q + "/qr", owner);
   if (invite.link) await page("staff invite", new URL(invite.link).pathname);

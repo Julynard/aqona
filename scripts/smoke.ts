@@ -885,10 +885,14 @@ else {
 }
 
 // ---------- strict script policy: every page's scripts carry this response's nonce ----------
-for (const [what, path, cookie] of [["home", "/", ""], ["login", "/login", ""], ["join page", Q, ""], ["counter page", Q + "/staff", cookieA], ["dashboard", "/app", cookieA]] as const) {
+const lastTicket = await postJson<TicketJson>("/api/join", {});
+for (const [what, path, cookie] of [["home", "/", ""], ["login", "/login", ""], ["join page", Q, ""], ["ticket page", Q + "/t/" + lastTicket.id, ""],
+  ["display", Q + "/display", ""], ["report form", Q + "/report", ""], ["counter page", Q + "/staff", cookieA], ["poster", Q + "/qr", cookieA],
+  ["dashboard", "/app", cookieA]] as const) {
   const r = await site(path, cookie);
   const nonce = (r.headers.get("Content-Security-Policy") ?? "").match(/'nonce-([A-Za-z0-9+/=]+)'/)?.[1];
-  const tags = [...(await r.text()).matchAll(/<script\b[^>]*>/g)].map((m) => m[0]);
+  // Data blocks (JSON-LD) aren't run, so they carry no nonce.
+  const tags = [...(await r.text()).matchAll(/<script\b[^>]*>/g)].map((m) => m[0]).filter((t) => !t.includes("application/ld+json"));
   check(`${what}: script policy with a nonce, and every script tag carries it`, !!nonce && tags.length > 0 && tags.every((t) => t.includes(`nonce="${nonce}"`)), JSON.stringify({ nonce, tags: tags.slice(0, 3) }));
 }
 const n1 = (await site("/login")).headers.get("Content-Security-Policy"), n2 = (await site("/login")).headers.get("Content-Security-Policy");

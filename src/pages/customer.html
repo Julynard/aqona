@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-title" content="Aqona">
 <meta name="theme-color" content="#E9EDF1">
 <link rel="icon" href="/icon.svg" type="image/svg+xml">
-<script src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit" async defer></script>
+<script nonce="__NONCE__" src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit" async defer></script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Anton&family=Inter:wght@400;500;600;700;800&family=Space+Grotesk:wght@700&display=swap" rel="stylesheet">
@@ -217,7 +217,21 @@
   </div>
 </div>
 
-<script>
+<script nonce="__NONCE__">
+const ACTIONS = {
+  join,
+  ack,
+  newNumber: () => { location.href = BASE; },
+  enablePush: () => enablePush(true),
+};
+// Buttons, fields and forms name the action they run (data-click, data-change, data-input, data-submit);
+// the page's security policy refuses inline event handlers. Only actions listed in ACTIONS can run,
+// each called with the element and the event.
+for (const type of ['click', 'change', 'input', 'submit']) document.addEventListener(type, e => {
+  const el = e.target.closest && e.target.closest('[data-' + type + ']');
+  const fn = el && Object.hasOwn(ACTIONS, el.dataset[type]) ? ACTIONS[el.dataset[type]] : null;
+  if (fn) fn(el, e);
+});
 let ticket = __TICKET__;
 let view = __VIEW__;
 const QUEUE = __QUEUE__;
@@ -564,18 +578,4 @@ if (ticket) {
   tsRender();
 }
 
-const ACTIONS = {
-  join,
-  ack,
-  newNumber: () => { location.href = BASE; },
-  enablePush: () => enablePush(true),
-};
-// Buttons, fields and forms name the action they run (data-click, data-change, data-input, data-submit);
-// the page's security policy refuses inline event handlers. Only actions listed in ACTIONS can run,
-// each called with the element and the event.
-for (const type of ['click', 'change', 'input', 'submit']) document.addEventListener(type, e => {
-  const el = e.target.closest && e.target.closest('[data-' + type + ']');
-  const fn = el && Object.hasOwn(ACTIONS, el.dataset[type]) ? ACTIONS[el.dataset[type]] : null;
-  if (fn) fn(el, e);
-});
 </script></body></html>

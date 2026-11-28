@@ -9,7 +9,8 @@
  * - nosniff: files are only run as the type we say they are.
  * - HSTS: browsers that have visited once only use https from then on (ignored on local http).
  * Pages also get a strict script rule (contentSecurityPolicy): only <script> tags carrying this response's nonce
- * run, plus what they load. Inline event handlers, javascript: links and injected scripts don't.
+ * run, plus what they load. The nonce is put into our page templates before any visitor text (src/html.ts fill),
+ * so inline event handlers, javascript: links and scripts injected into the page don't run.
  */
 export const SECURITY_HEADERS: Readonly<Record<string, string>> = {
   "Content-Security-Policy": "frame-ancestors 'none'; base-uri 'self'; object-src 'none'",
@@ -35,7 +36,7 @@ export function newNonce(): string {
  */
 export function contentSecurityPolicy(nonce: string, path: string): string {
   const frame = DISPLAY_PAGE.test(path) ? "" : "; frame-ancestors 'none'";
-  return `script-src 'nonce-${nonce}' 'strict-dynamic' 'unsafe-inline' https:; object-src 'none'; base-uri 'self'${frame}`;
+  return `script-src 'nonce-${nonce}' 'strict-dynamic' 'unsafe-inline' https:; worker-src 'self'; object-src 'none'; base-uri 'self'${frame}`;
 }
 
 /**

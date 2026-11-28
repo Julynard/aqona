@@ -66,6 +66,7 @@ test("pages only run our own scripts: the policy names this response's nonce", (
   assert.match(csp, /base-uri 'self'/);
   assert.match(csp, /frame-ancestors 'none'/);
   assert.doesNotMatch(csp, /'unsafe-eval'/);
+  assert.match(csp, /worker-src 'self'/);
   // The display screen can still be framed, with the same script rule.
   const tv = contentSecurityPolicy("abc123", "/q/anas/display");
   assert.match(tv, /script-src 'nonce-abc123'/);

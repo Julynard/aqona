@@ -1,13 +1,23 @@
 // Helpers for filling page templates.
 
+import { AsyncLocalStorage } from "node:async_hooks";
+
+// This request's script nonce (src/security.ts). Page templates mark their own script tags nonce="__NONCE__";
+// fill() puts the nonce there in the same single pass as the other values, so text a visitor typed is never
+// given it, even if it looked like a script tag.
+const pageNonce = new AsyncLocalStorage<string>();
+export const withPageNonce = <T>(nonce: string, fn: () => T): T => pageNonce.run(nonce, fn);
+
 // Values are put into the page as JSON / plain text; escape "<" so a name can't close the <script> tag.
 // Placeholders are filled with a replace function, because a plain replacement string treats "$'" / "$&" in a
 // customer's name as special patterns and would paste other parts of the page into the script.
 export const safeJson = (v: unknown): string => JSON.stringify(v).replace(/</g, "\\u003c");
 // Fill every __NAME__ placeholder in one pass, so text pasted in (a customer's name, the queue name)
 // is never scanned again: a name like "__VAPID__" stays a name.
-export const fill = (page: string, vals: Record<string, string>): string =>
-  page.replace(/__([A-Z_]+?)__/g, (all, k: string) => (Object.hasOwn(vals, k) ? vals[k]! : all));
+export const fill = (page: string, vals: Record<string, string>): string => {
+  const nonce = pageNonce.getStore();
+  return page.replace(/__([A-Z_]+?)__/g, (all, k: string) => (Object.hasOwn(vals, k) ? vals[k]! : k === "NONCE" && nonce ? nonce : all));
+};
 export const escHtml = (s: string): string => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 
 /**

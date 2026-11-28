@@ -5,7 +5,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Anton&family=Inter:wght@400;500;600;700;800&family=Space+Grotesk:wght@700&display=swap" rel="stylesheet">
-<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js" integrity="sha512-CNgIRecGo7nphbeZ04Sc13ka07paqdeTu0WR1IM4kNcpmBAUSHSQX0FslNhTDadL4O5SAGapGt4FodqL8My0mA==" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+<script nonce="__NONCE__" src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js" integrity="sha512-CNgIRecGo7nphbeZ04Sc13ka07paqdeTu0WR1IM4kNcpmBAUSHSQX0FslNhTDadL4O5SAGapGt4FodqL8My0mA==" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
 <style>
   :root{--accent:#0B6FB8;--paper:#CFE4F5;--ink:#0A2A4A;--soft:#33506E;--mute:#6B7280;--ground:#F6F7F9;--line:#E3E6EA;--hi:#FFE58A;--danger:#B42318}
   *{box-sizing:border-box}
@@ -273,7 +273,26 @@
   </main>
 </div>
 
-<script>
+<script nonce="__NONCE__">
+const ACTIONS = {
+  signOut,
+  onbStep: el => onbStep(Number(el.dataset.step)),
+  onboard: (el, e) => onboard(e),
+  onbInvite: (el, e) => onbInvite(e),
+  openShop: () => { location.href = '/app#home'; location.reload(); },
+  payNow,
+  setRenew: el => setRenew(el.dataset.on === '1'),
+  startCheckout,
+  deleteAccount: (el, e) => deleteAccount(e),
+};
+// Buttons, fields and forms name the action they run (data-click, data-change, data-input, data-submit);
+// the page's security policy refuses inline event handlers. Only actions listed in ACTIONS can run,
+// each called with the element and the event.
+for (const type of ['click', 'change', 'input', 'submit']) document.addEventListener(type, e => {
+  const el = e.target.closest && e.target.closest('[data-' + type + ']');
+  const fn = el && Object.hasOwn(ACTIONS, el.dataset[type]) ? ACTIONS[el.dataset[type]] : null;
+  if (fn) fn(el, e);
+});
 const ORIGIN = location.origin;
 const $ = id => document.getElementById(id);
 // Email in the account menu: one line ("…" when long); click to copy it.
@@ -711,7 +730,7 @@ function render(){
     '</div></details>';
 
   if (q) {
-    new QRCode($('homeQr'), { text: link, width: 400, height: 400, colorDark: '#0A2A4A', colorLight: '#FFFFFF' });
+    window.QRCode && new QRCode($('homeQr'), { text: link, width: 400, height: 400, colorDark: '#0A2A4A', colorLight: '#FFFFFF' });
     $('copyLink').onclick = async () => {
       try { await navigator.clipboard.writeText(link); $('copyLink').textContent = 'Copied'; } catch(e) { prompt('Copy this link:', link); }
       setTimeout(() => { $('copyLink').textContent = 'Copy link'; }, 2000);
@@ -739,24 +758,5 @@ async function signOut(){
 }
 load().catch(err => { if (err.message !== 'log in') $('loading').textContent = 'Could not load your shop. Please refresh.'; });
 
-const ACTIONS = {
-  signOut,
-  onbStep: el => onbStep(Number(el.dataset.step)),
-  onboard: (el, e) => onboard(e),
-  onbInvite: (el, e) => onbInvite(e),
-  openShop: () => { location.href = '/app#home'; location.reload(); },
-  payNow,
-  setRenew: el => setRenew(el.dataset.on === '1'),
-  startCheckout,
-  deleteAccount: (el, e) => deleteAccount(e),
-};
-// Buttons, fields and forms name the action they run (data-click, data-change, data-input, data-submit);
-// the page's security policy refuses inline event handlers. Only actions listed in ACTIONS can run,
-// each called with the element and the event.
-for (const type of ['click', 'change', 'input', 'submit']) document.addEventListener(type, e => {
-  const el = e.target.closest && e.target.closest('[data-' + type + ']');
-  const fn = el && Object.hasOwn(ACTIONS, el.dataset[type]) ? ACTIONS[el.dataset[type]] : null;
-  if (fn) fn(el, e);
-});
 </script>
 </body></html>

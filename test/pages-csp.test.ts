@@ -30,3 +30,21 @@ test("every action a page uses is in its ACTIONS list, and every listed action i
     for (const a of listed) assert.ok(used.has(a), `${f}: ACTIONS has "${a}" but nothing uses it`);
   }
 });
+
+test("every script tag in a page template carries the nonce placeholder (filled before any user text goes in)", () => {
+  for (const { f, s } of pages) {
+    // (Data blocks such as JSON-LD aren't run, so they need no nonce.)
+    for (const tag of (s.match(/<script\b[^>]*>/g) ?? []).filter((t) => !/type="application\/ld\+json"/.test(t))) assert.match(tag, /\snonce="__NONCE__"/, `${f}: ${tag}`);
+  }
+});
+
+test("each page wires its actions before anything else runs, so one failing line can't kill every button", () => {
+  for (const { f, s } of pages) {
+    const at = s.indexOf("const ACTIONS = {");
+    if (at < 0) continue;
+    const script = s.lastIndexOf("<script", at);
+    const before = s.slice(s.indexOf(">", script) + 1, at);
+    // Only comments and blank lines may come before the action list.
+    assert.equal(before.replace(/\/\/[^\n]*/g, "").trim(), "", `${f}: code before ACTIONS`);
+  }
+});
