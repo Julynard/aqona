@@ -28,6 +28,7 @@ const RULES: { re: RegExp; method: "GET" | "POST"; need: Need }[] = [
   { re: /^\/api\/state$/, method: "GET", need: "staff" },
   { re: new RegExp(`^/api/(buzz|done|remove)/${ID}$`), method: "POST", need: "staff" },
   { re: /^\/ws\/staff$/, method: "GET", need: "staff" },
+  { re: /^\/api\/clear-waiting$/, method: "POST", need: "staff" },
   // Settings and "Start new day"
   { re: /^\/api\/(reset|settings)$/, method: "POST", need: "owner" },
 ];

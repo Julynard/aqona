@@ -88,3 +88,8 @@ test("only free, pro and max are plans", () => {
   for (const p of ["free", "pro", "max"]) assert.ok(isPlan(p), p);
   for (const p of ["Pro", "plus", "", null, 1, undefined]) assert.equal(isPlan(p), false, String(p));
 });
+
+test("Clear waiting needs staff, POST only", () => {
+  assert.deepEqual(classifyQueuePath("/api/clear-waiting", "POST"), { need: "staff", forward: "/api/clear-waiting" });
+  assert.equal(classifyQueuePath("/api/clear-waiting", "GET"), null);
+});

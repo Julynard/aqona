@@ -565,3 +565,21 @@ test("Wi-Fi settings: checked, shown on the display, and on the poster only if t
   assert.ok(core.setSettings({ wifiOn: false }, 1).ok);
   assert.equal(core.displayView().wifi, undefined);
 });
+
+test("Clear waiting removes only waiting tickets and keeps the numbering", () => {
+  const q = new QueueCore();
+  const [t1, t2, t3, t4, t5] = Array.from({ length: 5 }, () => join(q).ticket);
+  q.act("buzz", t2!.id, NOW);
+  q.act("buzz", t3!.id, NOW); q.act("ack", t3!.id, NOW);
+  q.act("done", t4!.id, NOW);
+  const removed = q.clearWaiting();
+  assert.deepEqual(removed.map((t) => t.num), [t1!.num, t5!.num]);
+  assert.deepEqual([...q.tickets.values()].map((t) => t.status).sort(), ["buzzing", "coming", "done"]);
+  assert.equal(q.waitingCount(), 0);
+  assert.equal(q.status(t1!.id), "gone");
+  assert.equal(join(q).ticket.num, t5!.num + 1);
+  assert.deepEqual(q.clearWaiting().map((t) => t.status), ["waiting"]); // only the one just joined
+  assert.deepEqual(q.clearWaiting(), []);
+  const changes = q.takeChanges();
+  assert.ok(changes.del.includes(t1!.id) && changes.del.includes(t5!.id));
+});

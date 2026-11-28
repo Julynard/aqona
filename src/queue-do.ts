@@ -297,6 +297,20 @@ export class QueueDO extends DurableObject<Env> {
       return json({ ok: r.ok, status: this.core.status(id) });
     }
 
+    // Clear waiting (staff): every ticket not called yet goes, as if each were removed.
+    if (p === "/api/clear-waiting" && post) {
+      const removed = this.core.clearWaiting();
+      if (removed.length) {
+        for (const t of removed) this.#log("clearwaiting", t.num, actor || "Staff", now);
+        this.#save();
+        this.#notifyCustomers();
+        for (const t of removed) for (const ws of this.ctx.getWebSockets("t:" + t.id)) try { ws.close(1000, "removed"); } catch {}
+        this.#broadcastStaff();
+        await this.#syncAlarm();
+      }
+      return json({ ok: true, removed: removed.length });
+    }
+
     if (p === "/api/reset" && post) {
       this.#applyReset(this.core.reset(now), actor || "Staff");
       await this.#syncAlarm();
