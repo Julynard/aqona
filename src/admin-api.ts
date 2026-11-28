@@ -10,6 +10,9 @@ import type { Cycle, PaidPlan } from "./plan-state.ts";
 import { allPeriods, cleanText, insertPeriod, periodProblem, periodsOf, voidPeriod } from "./periods.ts";
 import type { NewPeriod, PeriodRow } from "./periods.ts";
 import { zonedParts, zonedTimeToUtc } from "./reset-time.ts";
+import { endSimulatedTime, subscriptionById, subscriptionsOf } from "./billing/store.ts";
+import { applyBillingEvent } from "./billing/events.ts";
+import { simulated } from "./billing/simulated.ts";
 
 const DAY_MS = 86_400_000;
 const json = (obj: unknown, status = 200): Response => new Response(JSON.stringify(obj), { status, headers: { "Content-Type": "application/json", "Cache-Control": "no-store" } });
@@ -79,9 +82,9 @@ export async function handleAdmin(request: Request, env: Env, session: SessionIn
   if ((m = p.match(/^\/api\/admin\/shops\/([^/]{1,80})$/)) && request.method === "GET") {
     const [shop] = await shopRows(env.DB, m[1]!);
     if (!shop) return json({ error: "No such shop." }, 404);
-    const periods = await periodsOf(env.DB, shop.id);
+    const [periods, subscriptions] = await Promise.all([periodsOf(env.DB, shop.id), subscriptionsOf(env.DB, shop.id)]);
     return json({
-      shop: shopView(shop, periods, now), periods,
+      shop: shopView(shop, periods, now), periods, subscriptions,
       next: { month: nextPeriod(periods, "month", now), year: nextPeriod(periods, "year", now) }, prices: PRICES,
     });
   }
@@ -90,12 +93,14 @@ export async function handleAdmin(request: Request, env: Env, session: SessionIn
     const [shops, periods] = await Promise.all([shopRows(env.DB), allPeriods(env.DB)]);
     const names = new Map(shops.map((s) => [s.id, s.name]));
     const from = monthStart(now);
-    const month = periods.filter((x) => x.voidedAt === null && x.amountPhp > 0 && x.createdAt >= from);
+    // Money received: test (simulated) payments never count.
+    const real = (x: PeriodRow) => x.voidedAt === null && x.amountPhp > 0 && x.method !== "simulated";
+    const month = periods.filter((x) => real(x) && x.createdAt >= from);
     // Paying shops: on a paid plan now (or in grace) thanks to money, not free time.
     let payingShops = 0;
     for (const [, list] of byShop(periods)) {
       if (planState(list, now).status === "free") continue;
-      if (list.some((x) => x.voidedAt === null && x.amountPhp > 0 && x.startsAt <= now && now < x.endsAt + GRACE_MS)) payingShops++;
+      if (list.some((x) => real(x) && x.startsAt <= now && now < x.endsAt + GRACE_MS)) payingShops++;
     }
     return json({
       payments: periods.slice(0, 200).map((x) => ({ ...x, shop: names.get(x.workspaceId) ?? "(deleted shop)" })),
@@ -132,6 +137,22 @@ export async function handleAdmin(request: Request, env: Env, session: SessionIn
     const r = await insertPeriod(env.DB, rec, now);
     if ("error" in r) return json({ error: "That reference is already recorded." }, 409);
     return json({ id: r.id });
+  }
+
+  // Time machine for test subscriptions: a renewal paid or failed now, the subscription ending now, or skipping grace.
+  if (p === "/api/admin/simulate") {
+    const sub = await subscriptionById(env.DB, typeof body.subscriptionId === "string" ? body.subscriptionId : "");
+    if (!sub) return json({ error: "No such subscription." }, 404);
+    const action = body.action;
+    if (action !== "renew-paid" && action !== "renew-failed" && action !== "end" && action !== "skip-grace") return json({ error: "Unknown action." }, 400);
+    if (sub.provider !== "simulated") return json({ error: "Only test subscriptions can be time-travelled." }, 409);
+    if (action === "renew-paid") await applyBillingEvent(env, "simulated", simulated.paidEvent(sub, now), now);
+    if (action === "renew-failed" || action === "end") {
+      await applyBillingEvent(env, "simulated", simulated.event(action === "end" ? "subscription.ended" : "payment.failed", sub), now);
+      await endSimulatedTime(env.DB, sub.workspaceId, now);
+    }
+    if (action === "skip-grace") await endSimulatedTime(env.DB, sub.workspaceId, now - GRACE_MS - 1);
+    return json({ ok: true, state: planState(await periodsOf(env.DB, sub.workspaceId), now) });
   }
 
   if ((m = p.match(/^\/api\/admin\/periods\/([0-9a-f-]{1,40})\/void$/))) {

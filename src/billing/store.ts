@@ -45,12 +45,13 @@ export async function recordEvent(db: D1Database, provider: Provider, ev: Billin
 }
 
 /**
- * Test subscriptions only: moves the end of the subscription's latest simulated period (the admin's time machine,
- * so grace and pausing can be tried without waiting a month). Never touches manual, free-time or real payments.
+ * The admin's time machine (test payments only): as if the clock jumped, every simulated period of the shop that
+ * runs past `endsAt` now ends then, so grace and pausing can be tried without waiting a month.
+ * Never touches manual, free-time or real payments.
  */
-export async function moveSimulatedEnd(db: D1Database, subscriptionId: string, endsAt: number): Promise<number> {
+export async function endSimulatedTime(db: D1Database, workspaceId: string, endsAt: number): Promise<number> {
   const r = await db.prepare(`update "plan_period" set ends_at = ?1, starts_at = min(starts_at, ?1 - 86400000)
-    where id = (select id from "plan_period" where subscription_id = ?2 and method = 'simulated' and voided_at is null order by ends_at desc limit 1)`)
-    .bind(endsAt, subscriptionId).run();
+    where workspace_id = ?2 and method = 'simulated' and voided_at is null and ends_at > ?1`)
+    .bind(endsAt, workspaceId).run();
   return r.meta.changes;
 }

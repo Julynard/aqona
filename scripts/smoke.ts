@@ -567,7 +567,26 @@ const meBill = async (): Promise<MeBill> => ((await (await site("/api/app/me", c
     fails++;
   } else {
     const adminPost = (p: string, body: unknown, cookie = cookieAdmin) => site(p, cookie, { method: "POST", body: JSON.stringify(body) });
-    // (time machine checks go here, while the shop still has its test subscriptions)
+    // Time machine for test subscriptions (the shop is on Max from the billing checks above).
+    const tm = (subscriptionId: string, action: string, cookie = cookieAdmin) => adminPost("/api/admin/simulate", { subscriptionId, action }, cookie);
+    const bNow = await billing();
+    const maxSub = bNow.current!;
+    const proSub = bNow.subscriptions.find((x) => x.plan === "pro" && x.cycle === "month")!;
+    const total = async () => ((await (await site("/api/admin/overview", cookieAdmin)).json()) as { monthTotal: number }).monthTotal;
+    const total0 = await total();
+    check("time machine: a shop owner can't use it (404)", (await tm(maxSub.id, "renew-paid", cookieA)).status === 404);
+    check("time machine: unknown subscription (404)", (await tm("00000000-0000-0000-0000-000000000000", "renew-paid")).status === 404);
+    check("time machine: unknown action (400)", (await tm(maxSub.id, "explode")).status === 400);
+    const detailTm = (await (await site("/api/admin/shops/" + WS, cookieAdmin)).json()) as { subscriptions: { id: string }[] };
+    check("admin sees the shop's subscriptions", detailTm.subscriptions.some((x) => x.id === maxSub.id) && detailTm.subscriptions.some((x) => x.id === proSub.id));
+    check("renewal failed: grace with the card warning", (await tm(maxSub.id, "renew-failed")).ok && await (async () => {
+      const m = await meBill();
+      return m.plan === "max" && m.billing.status === "grace" && m.billing.pastDue && (m.banner ?? "").startsWith("We couldn't charge your card for Max.");
+    })());
+    check("renewal paid: back to active", (await tm(maxSub.id, "renew-paid")).ok && (await meBill()).billing.status === "active");
+    check("test payments don't count as money received", (await total()) === total0, `${total0} -> ${await total()}`);
+    check("subscription ended: grace", (await tm(maxSub.id, "end")).ok && (await meBill()).billing.status === "grace" && (await billing()).subscriptions.find((x) => x.id === maxSub.id)?.status === "ended");
+    check("skip past grace: Free", (await tm(maxSub.id, "skip-grace")).ok && (await meBill()).plan === "free");
     setPlan("free"); // start the admin checks from Free
     const planOfA = async () => ((await (await site("/api/app/me", cookieA)).json()) as { workspaces: { id: string; plan: string }[] }).workspaces.find((w) => w.id === WS)!.plan;
     const signedOut = await site("/admin");
