@@ -13,12 +13,18 @@ import { zonedParts, zonedTimeToUtc } from "./reset-time.ts";
 import { endSimulatedTime, subscriptionById, subscriptionsOf } from "./billing/store.ts";
 import { applyBillingEvent } from "./billing/events.ts";
 import { simulated } from "./billing/simulated.ts";
+import { PAYMONGO_TEST_NOTE } from "./billing/providers.ts";
 
 const DAY_MS = 86_400_000;
 const json = (obj: unknown, status = 200): Response => new Response(JSON.stringify(obj), { status, headers: { "Content-Type": "application/json", "Cache-Control": "no-store" } });
 const notFound = (): Response => new Response("Not found", { status: 404 });
 
 /** First moment of the current month in Asia/Manila. */
+/** Money received: test payments (simulated, or PayMongo with a test key) and free time never count. */
+export function isMoneyReceived(x: Pick<PeriodRow, "voidedAt" | "amountPhp" | "method" | "note">): boolean {
+  return x.voidedAt === null && x.amountPhp > 0 && x.method !== "simulated" && x.note !== PAYMONGO_TEST_NOTE;
+}
+
 export function monthStart(now: number): number {
   const p = zonedParts(now, BILLING_TZ);
   return zonedTimeToUtc(p.year, p.month, 1, 0, 0, BILLING_TZ);
@@ -93,8 +99,7 @@ export async function handleAdmin(request: Request, env: Env, session: SessionIn
     const [shops, periods] = await Promise.all([shopRows(env.DB), allPeriods(env.DB)]);
     const names = new Map(shops.map((s) => [s.id, s.name]));
     const from = monthStart(now);
-    // Money received: test (simulated) payments never count.
-    const real = (x: PeriodRow) => x.voidedAt === null && x.amountPhp > 0 && x.method !== "simulated";
+    const real = isMoneyReceived;
     const month = periods.filter((x) => real(x) && x.createdAt >= from);
     // Paying shops: on a paid plan now (or in grace) thanks to money, not free time.
     let payingShops = 0;

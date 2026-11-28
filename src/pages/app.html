@@ -424,7 +424,7 @@ function renderBilling(){
   }
   const actions = !c ? '' : c.status === 'past_due' ? '<button class="btn ink" onclick="payNow()">Pay now</button>'
     : c.cancelAtPeriodEnd ? '<button class="btn ink" onclick="setRenew(true)">' + (sc ? 'Keep ' + NAME[c.plan] + ' instead' : 'Turn auto-renew back on') + '</button>'
-    : '<button class="btn" onclick="setRenew(false)">Cancel auto-renew</button>';
+    : (sc ? '<button class="btn ink" onclick="setRenew(true)">Keep ' + NAME[c.plan] + ' instead</button>' : '') + '<button class="btn" onclick="setRenew(false)">Cancel auto-renew</button>';
   const opts = [['pro','month'],['pro','year'],['max','month'],['max','year']].map(([p, cy]) => {
     const cur = c && c.plan === p && c.cycle === cy;
     return '<button type="button" class="bopt" aria-pressed="' + (PICK.plan === p && PICK.cycle === cy) + '" data-plan="' + p + '" data-cycle="' + cy + '">' +
@@ -451,7 +451,13 @@ function paymentsHtml(){
 }
 async function startCheckout(){
   $('payBtn').disabled = true; $('payErr').textContent = '';
-  try { const d = await api('/billing/checkout', { method: 'POST', body: JSON.stringify({ workspaceId: shop.id, plan: PICK.plan, cycle: PICK.cycle }) }); location.href = d.url; }
+  const send = confirm => api('/billing/checkout', { method: 'POST', body: JSON.stringify({ workspaceId: shop.id, plan: PICK.plan, cycle: PICK.cycle, confirm }) });
+  try {
+    let d = await send(false);
+    // A plan change that needs no payment (PayMongo switches at the next renewal): ask first.
+    if (d.confirm) { if (!window.confirm(d.confirm)) { $('payBtn').disabled = false; return; } d = await send(true); }
+    if (d.url) location.href = d.url; else location.reload();
+  }
   catch (e) { $('payErr').textContent = e.message; $('payBtn').disabled = false; }
 }
 async function payNow(){ PICK = { plan: BILL.current.plan, cycle: BILL.current.cycle }; await startCheckout(); }

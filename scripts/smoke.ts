@@ -4,6 +4,7 @@
 // It signs up throwaway accounts with email codes read from the LOCAL database, so it only works
 // against `wrangler dev` (EMAIL_MODE=console). Never point it at the live site.
 import { execFileSync } from "node:child_process";
+import { createHmac } from "node:crypto";
 import { devLogin } from "./dev-login.ts";
 
 interface TicketJson { id: string; num: number; name: string; status: string }
@@ -640,6 +641,44 @@ const meBill = async (): Promise<MeBill> => ((await (await site("/api/app/me", c
     check("voiding from another site is refused", (await fetch(B + `/api/admin/periods/${periods[0]!.id}/void`, { method: "POST", headers: { Cookie: cookieAdmin, Origin: "https://evil.example" } })).status === 403);
     await site("/api/app/account", cookieAdmin, { method: "DELETE", body: JSON.stringify({ confirm: "DELETE" }) });
   }
+}
+
+// ---------- PayMongo webhook (needs PAYMONGO_WEBHOOK_SECRET in the environment and the same in the dev server's) ----------
+// The dev server runs without PAYMONGO_SECRET_KEY, so nothing here reaches PayMongo itself.
+const HOOK_SECRET = process.env.PAYMONGO_WEBHOOK_SECRET ?? "";
+if (!HOOK_SECRET) console.log("SKIP PayMongo webhook checks: set PAYMONGO_WEBHOOK_SECRET for both npm run dev and the smoke test");
+else {
+  const hookRef = `subs_smoke_${run}`;
+  localSql(`insert into billing_subscription (id, workspace_id, provider, provider_ref, plan, cycle, status, cancel_at_period_end, starts_at, created_by, created_at, updated_at) values (lower(hex(randomblob(16))), '${WS_SQL}', 'paymongo', '${hookRef}', 'pro', 'month', 'pending', 0, ${Date.now()}, 'smoke', ${Date.now()}, ${Date.now()})`);
+  const hook = (body: string, sig?: string) => fetch(B + "/api/billing/webhook/paymongo", { method: "POST", headers: { "Content-Type": "application/json", ...(sig === undefined ? {} : { "Paymongo-Signature": sig }) }, body });
+  const signed = (body: string, secret = HOOK_SECRET) => { const t = String(Math.floor(Date.now() / 1000)); return `t=${t},te=${createHmac("sha256", secret).update(t + "." + body).digest("hex")},li=`; };
+  const event = (id: string, type: string, data: unknown) => JSON.stringify({ data: { id, type: "event", attributes: { type, livemode: false, created_at: Math.floor(Date.now() / 1000), data } } });
+  const invoice = (id: string, ref = hookRef, status = "paid") => ({ id, type: "invoice", attributes: { amount: 29900, currency: "PHP", resource_id: ref, status } });
+  const send = async (body: string) => { const r = await hook(body, signed(body)); return { status: r.status, body: (await r.json().catch(() => ({}))) as { result?: string; used?: boolean } }; };
+  const paid1 = event(`evt_a_${run}`, "subscription.invoice.paid", invoice(`inv_1_${run}`));
+  check("webhook without a signature is refused (401)", (await hook(paid1)).status === 401);
+  check("webhook with a wrong signature is refused (401)", (await hook(paid1, signed(paid1, "whsk_wrong"))).status === 401);
+  check("webhook signed for another body is refused (401)", (await hook(paid1, signed(paid1 + " "))).status === 401);
+  check("bad signature changed nothing", (await billing()).state.status === "free");
+  check("signed but not JSON (400)", (await send("not json")).status === 400);
+  check("an event we don't use is accepted and ignored", (await send(event(`evt_x_${run}`, "payment.paid", { id: "pay_1", type: "payment", attributes: {} }))).body.used === false);
+  check("a paid invoice for a subscription we don't know is ignored", (await send(event(`evt_u_${run}`, "subscription.invoice.paid", invoice("inv_u", "subs_unknown")))).body.result === "unknown");
+  check("first paid invoice: applied", (await send(paid1)).body.result === "applied");
+  const h1 = await billing();
+  check("first paid invoice: the shop is on Pro with auto-renew", h1.state.plan === "pro" && h1.state.status === "active" && h1.current?.status === "active" && !h1.current.cancelAtPeriodEnd);
+  check("the same event again counts once", (await send(paid1)).body.result === "duplicate");
+  check("the same invoice in another event counts once", (await send(event(`evt_b_${run}`, "subscription.invoice.paid", invoice(`inv_1_${run}`)))).body.result === "duplicate");
+  const mine = (b: BillingJson) => b.payments.filter((x) => x.method === "paymongo");
+  check("one PayMongo payment recorded", mine(await billing()).length === 1);
+  const testNote = ((await (await site("/api/app/billing?workspaceId=" + WS, cookieA)).json()) as { payments: { method: string; note: string | null }[] }).payments.find((x) => x.method === "paymongo")?.note ?? "";
+  check("a payment with a test key is marked as test mode", testNote.includes("test mode"), testNote);
+  check("a renewal notice leaves auto-renew alone when it's on", (await send(event(`evt_c_${run}`, "subscription.invoice.created", invoice(`inv_2_${run}`, hookRef, "draft")))).body.result === "applied" && (await billing()).current?.status === "active");
+  check("renewal failed: past due", (await send(event(`evt_d_${run}`, "subscription.invoice.payment_failed", invoice(`inv_2_${run}`, hookRef, "open")))).body.result === "applied" && (await billing()).current?.status === "past_due");
+  check("renewal paid: active, next month added after the first", (await send(event(`evt_e_${run}`, "subscription.invoice.paid", invoice(`inv_2_${run}`)))).body.result === "applied" && await (async () => {
+    const b = await billing(), ps = mine(b).sort((x, y) => x.startsAt - y.startsAt);
+    return b.current?.status === "active" && ps.length === 2 && ps[1]!.startsAt === (b.payments as unknown as { endsAt: number; method: string; startsAt: number }[]).filter((x) => x.method === "paymongo").sort((x, y) => x.startsAt - y.startsAt)[0]!.endsAt;
+  })());
+  check("cancelled at PayMongo: cancelled here", (await send(event(`evt_f_${run}`, "subscription.updated", { id: hookRef, type: "subscription", attributes: { status: "cancelled" } }))).body.result === "applied" && (await billing()).current === null);
 }
 
 // ---------- deleting ----------

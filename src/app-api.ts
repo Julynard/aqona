@@ -10,7 +10,7 @@ import { shopAccess } from "./periods.ts";
 import { planBanner, planChip, staffPaused } from "./over-limit.ts";
 import { currentSubscription, renewalOf } from "./billing/rules.ts";
 import { subscriptionsOf } from "./billing/store.ts";
-import { providerApi } from "./billing/events.ts";
+import { providerApi } from "./billing/providers.ts";
 import { providerFor } from "./billing-api.ts";
 import type { Role } from "./access.ts";
 import type { QueueRow } from "./queues.ts";
@@ -324,8 +324,10 @@ export async function handleAppApi(request: Request, env: Env, auth: Auth, sessi
     // One we can't reach stops the deletion (nothing is deleted yet). Payment records themselves are kept.
     const renewing = (await Promise.all(owned.map((w) => subscriptionsOf(env.DB, w.id)))).flat()
       .filter((x) => x.status === "pending" || x.status === "active" || x.status === "past_due");
-    if (renewing.some((x) => !providerApi(x.provider))) return json({ error: "We couldn't stop your plan's auto-renew. Message Aqona before deleting your account." }, 409);
-    for (const x of renewing) await providerApi(x.provider)!.cancel(x.providerRef, false);
+    if (renewing.some((x) => !providerApi(env, x.provider))) return json({ error: "We couldn't stop your plan's auto-renew. Message Aqona before deleting your account." }, 409);
+    for (const x of renewing) await providerApi(env, x.provider)!.cancel(x.providerRef, false);
+    // The PayMongo customer id we kept for this person is no longer needed (PayMongo keeps its own records).
+    await env.DB.prepare('delete from "billing_ref" where kind = ? and key = ?').bind("customer", userId).run();
     // Workspaces this person owns go with them (one owner per workspace), including every queue's live data.
     for (const w of owned) {
       for (const q of await queuesOf(env.DB, w.id)) await deleteQueue(env, q);

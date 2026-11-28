@@ -21,6 +21,7 @@
 <main class="card" aria-live="polite">
   <h1 id="head">Checking your payment…</h1>
   <p id="sub">This takes a few seconds. You can leave this page; your plan updates as soon as the payment comes through.</p>
+  <a class="btn hide" id="retry" href="/app#billing">Try again</a>
   <a class="btn hide" id="back" href="/app#billing">Back to your shop</a>
 </main>
 <script>
@@ -34,6 +35,10 @@ const started = Date.now();
 async function check(){
   try {
     const d = await (await fetch('/api/app/billing/status?sub=' + encodeURIComponent(SUB.id), { cache: 'no-store' })).json();
+    if (d.status === 'pending' && d.payError && SUB.retry) {
+      $('head').textContent = 'The payment didn\'t go through.'; $('sub').textContent = d.payError + ' Nothing was charged.';
+      $('retry').href = SUB.retry; $('retry').classList.remove('hide'); $('back').classList.remove('hide'); return;
+    }
     if (d.status && d.status !== 'pending') {
       if (d.status === 'active' && d.startsAt > Date.now()) { $('head').textContent = 'Your change to ' + NAME[d.plan] + ' is set.'; $('sub').textContent = 'It starts on ' + date(d.startsAt) + ', when your current paid time ends.'; }
       else if (d.status === 'active') { $('head').textContent = "You're on " + NAME[d.plan] + '.'; $('sub').textContent = 'Auto-renew is on. You can turn it off any time in Billing.'; }

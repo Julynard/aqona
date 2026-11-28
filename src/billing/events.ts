@@ -4,20 +4,16 @@
 // payment id is recorded once (unique per method) and every other step can run twice.
 
 import { periodsOf, insertPeriod } from "../periods.ts";
-import { nextStatus, periodForPayment } from "./rules.ts";
+import { isFirstPayment, nextStatus, periodForPayment, planForRenewal } from "./rules.ts";
 import type { BillingEvent, Provider, Subscription } from "./rules.ts";
 import { eventSeen, recordEvent, setSubscription, subscriptionByRef, subscriptionsOf } from "./store.ts";
-import { simulated } from "./simulated.ts";
-
-/** The provider's own calls (cancel / resume at the provider). null = this build can't reach that provider yet. */
-const PROVIDERS: Record<Provider, typeof simulated | null> = { simulated, paymongo: null };
-export const providerApi = (p: Provider): typeof simulated | null => PROVIDERS[p];
+import { PAYMONGO_TEST_NOTE, paymongoLive, providerApi } from "./providers.ts";
 
 const live = (s: Subscription): boolean => s.status === "pending" || s.status === "active" || s.status === "past_due";
 
 /** Cancels another subscription at its own provider, then in our database. Never only in our database. */
 async function cancelOther(env: Env, o: Subscription, atPeriodEnd: boolean, now: number): Promise<void> {
-  const api = providerApi(o.provider);
+  const api = providerApi(env, o.provider);
   if (!api) throw new Error(`billing: can't reach ${o.provider} to cancel ${o.providerRef}`);
   await api.cancel(o.providerRef, atPeriodEnd);
   await setSubscription(env.DB, o.id, atPeriodEnd ? { cancelAtPeriodEnd: true } : { status: "canceled", cancelAtPeriodEnd: false }, now);
@@ -31,17 +27,28 @@ export async function applyBillingEvent(env: Env, provider: Provider, ev: Billin
 
   if (ev.type === "payment.paid") {
     const periods = await periodsOf(db, sub.workspaceId);
-    const first = !periods.some((p) => p.voidedAt === null && p.subscriptionId === sub.id);
-    const dates = periodForPayment(periods, sub, ev.paidAt);
+    // Also true when this first payment comes again after a failure partway, so the steps below still run.
+    const first = isFirstPayment(periods, sub.id, ev.paymentId);
+    // A plan change waiting for the next renewal applies once a renewal is charged at the new plan's price.
+    const { plan, cycle } = first ? sub : planForRenewal(sub, ev.amountPhp);
     const r = await insertPeriod(db, {
-      workspaceId: sub.workspaceId, plan: sub.plan, cycle: sub.cycle, ...dates, amountPhp: ev.amountPhp, method: provider,
-      reference: ev.paymentId, note: null, recordedBy: provider, subscriptionId: sub.id,
+      workspaceId: sub.workspaceId, plan, cycle, ...periodForPayment(periods, { ...sub, plan, cycle }, ev.paidAt), amountPhp: ev.amountPhp, method: provider,
+      reference: ev.paymentId, note: provider === "paymongo" && !paymongoLive(env) ? PAYMONGO_TEST_NOTE : null, recordedBy: provider, subscriptionId: sub.id,
     }, now);
-    // The same payment twice (a repeat or two at once): recorded once, nothing else changes.
-    if ("error" in r) { await recordEvent(db, provider, ev, now); return "duplicate"; }
+    if (plan !== sub.plan || cycle !== sub.cycle) await setSubscription(db, sub.id, { plan, cycle, next: null }, now);
     // A first payment replaces every other subscription: the one paying now, an unpaid checkout, and any change
     // scheduled for later (an upgrade or a fresh payment must never leave two plans renewing).
     if (first) for (const o of await subscriptionsOf(db, sub.workspaceId)) if (o.id !== sub.id && live(o)) await cancelOther(env, o, false, now);
+    // The same payment twice (a repeat or two at once): recorded once.
+    if ("error" in r) { await recordEvent(db, provider, ev, now); return "duplicate"; }
+  }
+
+  // The provider is about to charge the next renewal. If the owner cancelled auto-renew, stop it now (PayMongo
+  // can only cancel at once, so this is the latest moment that still keeps the paid time).
+  if (ev.type === "renewal.upcoming") {
+    if (sub.cancelAtPeriodEnd && live(sub)) await cancelOther(env, sub, false, now);
+    await recordEvent(db, provider, ev, now);
+    return "applied";
   }
 
   // A subscription that starts later was confirmed (downgrade or change of cycle): the one paying now stops

@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Pay · Aqona</title>
+<meta name="robots" content="noindex">
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Anton&family=Inter:wght@400;500;600;700;800&family=Space+Grotesk:wght@700&display=swap" rel="stylesheet">
+<style>
+  :root{--accent:#0B6FB8;--paper:#CFE4F5;--ink:#0A2A4A;--soft:#33506E;--mute:#6B7280;--ground:#F6F7F9;--hi:#FFE58A;--danger:#B42318}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--ground);color:var(--ink);font-family:Inter,system-ui,sans-serif;min-height:100vh;display:flex;flex-direction:column;align-items:center;padding:32px 16px}
+  .brand{font-family:'Space Grotesk',Inter,sans-serif;font-weight:700;font-size:26px;letter-spacing:-.03em;text-decoration:none;color:var(--ink);margin-bottom:24px}.brand b{color:var(--accent)}
+  .card{width:100%;max-width:440px;background:#fff;border:2px solid var(--ink);border-radius:8px;overflow:hidden}
+  .test{background:var(--hi);padding:12px 20px;font-weight:800;font-size:14px;border-bottom:2px solid var(--ink)}
+  .body{padding:22px 20px;display:flex;flex-direction:column;gap:14px}
+  .shop{font-size:14px;color:var(--soft)}
+  .plan{font-family:Anton,Impact,sans-serif;font-size:40px;line-height:1}
+  .amt{font-family:Anton,Impact,sans-serif;font-size:34px}.amt span{font-family:Inter,sans-serif;font-size:14px;font-weight:700;color:var(--soft)}
+  .note{font-size:14px;color:var(--soft);line-height:1.5}
+  .tabs{display:flex;gap:8px}.tabs button{flex:1;padding:10px}.tabs button[aria-pressed=true]{background:var(--paper)}
+  label{display:flex;flex-direction:column;gap:6px;font-size:13px;font-weight:700;color:var(--soft)}
+  input{font:inherit;font-size:16px;border:2px solid #CBD0D6;border-radius:6px;padding:11px 12px;color:var(--ink);width:100%}
+  input:focus{outline:none;border-color:var(--accent)}
+  .two{display:flex;gap:10px}.two label{flex:1}
+  .safe{font-size:12px;color:var(--mute);line-height:1.5}
+  a.back{display:block;text-align:center;color:var(--soft);font-weight:700;font-size:14px}
+  button{font:inherit;cursor:pointer;border:2px solid var(--ink);border-radius:6px;padding:12px 16px;font-weight:800;font-size:15px;background:#fff;color:var(--ink);width:100%}
+  button.pay{background:var(--ink);color:#fff}
+  button:disabled{opacity:.6;cursor:default}
+  .row{display:flex;gap:10px}
+  .err{color:var(--danger);font-weight:700;font-size:14px;min-height:1em}
+</style></head><body>
+<a class="brand" href="/app"><b>aqo</b>na</a>
+<main class="card">
+  <div class="test hide" id="test" role="note">PayMongo test mode. No real money is taken.</div>
+  <div class="body">
+    <div class="shop" id="shop"></div>
+    <div class="plan" id="plan"></div>
+    <div class="amt" id="amt"></div>
+    <div class="note" id="when"></div>
+    <div class="tabs" role="group" aria-label="Pay with">
+      <button type="button" id="tabCard" aria-pressed="true">Card</button>
+      <button type="button" id="tabMaya" aria-pressed="false">Maya</button>
+    </div>
+    <form id="cardForm" autocomplete="on" novalidate>
+      <div style="display:flex;flex-direction:column;gap:12px">
+        <label>Card number<input id="num" inputmode="numeric" autocomplete="cc-number" placeholder="1234 5678 9012 3456" maxlength="23" required></label>
+        <div class="two">
+          <label>Expiry (MM/YY)<input id="exp" inputmode="numeric" autocomplete="cc-exp" placeholder="MM/YY" maxlength="7" required></label>
+          <label>CVC<input id="cvc" inputmode="numeric" autocomplete="cc-csc" placeholder="123" maxlength="4" required></label>
+        </div>
+        <label>Name on card<input id="name" autocomplete="cc-name" maxlength="100" required></label>
+      </div>
+    </form>
+    <div class="note hide" id="mayaNote">You'll go to Maya to log in and approve the payment, then come back here.</div>
+    <div class="err" id="err" role="alert"></div>
+    <button class="pay" id="pay"></button>
+    <div class="safe">Your card or Maya details go straight to PayMongo, our payment provider. Aqona never sees or stores them. Auto-renews until you cancel in Billing.</div>
+    <a class="back" id="back" href="/app#billing">Cancel</a>
+  </div>
+</main>
+<style>.hide{display:none}</style>
+<script>
+// Card details are sent from this page straight to PayMongo with the public key; they never reach Aqona.
+// Then the payment is attached to this subscription's first invoice. Aqona grants the plan only when PayMongo
+// confirms the payment (webhook, or Aqona asking PayMongo on the next page).
+const SUB = __SUB__;
+const $ = id => document.getElementById(id);
+const NAME = { pro: 'Pro', max: 'Max' };
+const peso = n => '₱' + Number(n).toLocaleString('en-US');
+const date = ms => new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'Asia/Manila' }).format(ms);
+const later = SUB.startsAt > Date.now() + 60000;
+let method = 'card';
+$('test').classList.toggle('hide', !SUB.test);
+$('back').href = '/app?shop=' + encodeURIComponent(SUB.workspaceId) + '#billing';
+$('shop').textContent = SUB.shop;
+$('plan').textContent = NAME[SUB.plan] + (SUB.cycle === 'year' ? ' · yearly' : ' · monthly');
+$('amt').innerHTML = peso(SUB.amount) + ' <span>/ ' + (SUB.cycle === 'year' ? 'year' : 'month') + '</span>';
+$('when').textContent = later
+  ? 'You pay today. It starts on ' + date(SUB.startsAt) + ', when your current paid time ends, then renews every ' + SUB.cycle + ' until you cancel.'
+  : 'Starts today. Renews by itself every ' + SUB.cycle + ' until you cancel.';
+function setMethod(m){
+  method = m;
+  $('tabCard').setAttribute('aria-pressed', m === 'card'); $('tabMaya').setAttribute('aria-pressed', m === 'maya');
+  $('cardForm').classList.toggle('hide', m !== 'card'); $('mayaNote').classList.toggle('hide', m !== 'maya');
+  $('pay').textContent = m === 'card' ? 'Pay ' + peso(SUB.amount) : 'Continue to Maya';
+  $('err').textContent = '';
+}
+$('tabCard').onclick = () => setMethod('card');
+$('tabMaya').onclick = () => setMethod('maya');
+setMethod('card');
+$('num').oninput = e => { const d = e.target.value.replace(/\D/g, '').slice(0, 19); e.target.value = d.replace(/(.{4})(?=.)/g, '$1 '); };
+$('exp').oninput = e => { const d = e.target.value.replace(/\D/g, '').slice(0, 4); e.target.value = d.length > 2 ? d.slice(0, 2) + '/' + d.slice(2) : d; };
+$('cvc').oninput = e => { e.target.value = e.target.value.replace(/\D/g, '').slice(0, 4); };
+async function paymongo(path, attributes){
+  const r = await fetch('https://api.paymongo.com' + path, {
+    method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Basic ' + btoa(SUB.publicKey + ':') },
+    body: JSON.stringify({ data: { attributes } }),
+  });
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error((d.errors && d.errors[0] && d.errors[0].detail) || 'The payment didn\'t go through. Please try again.');
+  return d.data;
+}
+function cardDetails(){
+  const num = $('num').value.replace(/\D/g, ''), exp = $('exp').value.replace(/\D/g, ''), cvc = $('cvc').value, name = $('name').value.trim();
+  if (num.length < 12) throw new Error('Enter your card number.');
+  if (exp.length !== 4 || +exp.slice(0, 2) < 1 || +exp.slice(0, 2) > 12) throw new Error('Enter the expiry as MM/YY.');
+  if (cvc.length < 3) throw new Error('Enter the 3 or 4 digits on the back of your card.');
+  if (!name) throw new Error('Enter the name on your card.');
+  return { type: 'card', details: { card_number: num, exp_month: +exp.slice(0, 2), exp_year: 2000 + +exp.slice(2), cvc }, billing: { name, email: SUB.email } };
+}
+$('pay').onclick = async () => {
+  $('err').textContent = '';
+  let pmAttrs;
+  try { pmAttrs = method === 'card' ? cardDetails() : { type: 'paymaya', billing: { email: SUB.email } }; }
+  catch (e) { $('err').textContent = e.message; return; }
+  $('pay').disabled = true; $('pay').textContent = 'Paying…';
+  try {
+    const pm = await paymongo('/v1/payment_methods', pmAttrs);
+    const pi = await paymongo('/v1/payment_intents/' + encodeURIComponent(SUB.paymentIntent) + '/attach', { payment_method: pm.id, client_key: SUB.clientKey, return_url: SUB.returnUrl });
+    const a = pi.attributes || {};
+    if (a.status === 'awaiting_next_action' && a.next_action && a.next_action.redirect) { location.href = a.next_action.redirect.url; return; }
+    if (a.status === 'succeeded' || a.status === 'processing') { location.href = SUB.returnUrl; return; }
+    throw new Error((a.last_payment_error && a.last_payment_error.failed_message) || 'The payment didn\'t go through. Try another card.');
+  } catch (e) {
+    $('err').textContent = e.message || 'No connection. Check your internet and try again.';
+    $('pay').disabled = false; setMethod(method); $('err').textContent = e.message || 'No connection. Check your internet and try again.';
+  }
+};
+</script></body></html>
