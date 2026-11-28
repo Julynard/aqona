@@ -1073,7 +1073,11 @@ async function poll(){
   try {
     const r = await fetch(BASE+'/api/state', {cache:'no-store'});
     if (r.status === 401) { location.href = '/login?next=' + encodeURIComponent(location.pathname); return; }
-    if (r.status === 403) return stopWith("You're no longer on this queue's team.");
+    if (r.status === 403) {
+      // Aqona turned the shop off: the page itself now says it's unavailable.
+      if ((await r.clone().json().catch(() => ({}))).error === 'unavailable') { location.reload(); return; }
+      return stopWith("You're no longer on this queue's team.");
+    }
     if (r.status === 404 || r.status === 410) return stopWith('This queue was deleted.');
     render(await r.json());
   } catch(e){}

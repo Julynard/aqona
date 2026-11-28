@@ -40,6 +40,7 @@
   tr.click{cursor:pointer}tr.click:hover td{background:var(--ground)}
   tr.void td{text-decoration:line-through;color:var(--mute)}
   .small{font-size:12px;color:var(--mute)}
+  .offtag{display:inline-block;margin-left:6px;padding:1px 6px;border-radius:4px;background:#FEE4E2;color:#B42318;font-size:12px;font-weight:800}
   .st{font-weight:800;white-space:nowrap}.st.active{color:var(--ok)}.st.grace{color:#B45309}.st.free{color:var(--mute)}
   .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px}
   .kpi .n{font-family:Anton,Impact,sans-serif;font-size:38px;line-height:1.1}.kpi .l{font-size:13px;color:var(--soft)}
@@ -61,7 +62,7 @@
 </header>
 <main>
   <nav class="tabs" aria-label="Admin">
-    <a href="#shops" data-tab="shops">Shops</a><a href="#payments" data-tab="payments">Payments</a><a href="#signups" data-tab="signups">Sign-ups</a>
+    <a href="#shops" data-tab="shops">Shops</a><a href="#reports" data-tab="reports">Reports</a><a href="#payments" data-tab="payments">Payments</a><a href="#signups" data-tab="signups">Sign-ups</a>
   </nav>
 
   <!-- Shops -->
@@ -71,6 +72,7 @@
       <span class="row" id="filters">
         <button class="chip" data-f="all" aria-pressed="true">All</button><button class="chip" data-f="paid" aria-pressed="false">Paid</button>
         <button class="chip" data-f="grace" aria-pressed="false">Grace</button><button class="chip" data-f="ending" aria-pressed="false">Ending in 7 days</button>
+        <button class="chip" data-f="off" aria-pressed="false">Turned off</button>
       </span>
     </div>
     <div class="card tablewrap"><table>
@@ -83,6 +85,12 @@
   <section id="tab-shop" class="hide">
     <a href="#shops" class="link small" style="font-weight:700;color:var(--ink)">← All shops</a>
     <div style="margin:10px 0 16px"><h1 id="dName"></h1><div class="small" id="dSub" style="font-size:14px;margin-top:6px"></div></div>
+    <!-- Abuse protection: turn the shop off (its queue pages say "unavailable"; nothing is deleted) or back on -->
+    <div class="card pad" id="offCard" style="margin-bottom:16px">
+      <div class="row" style="justify-content:space-between"><b id="offState"></b><button class="btn sm" id="offBtn"></button></div>
+      <div class="small" id="offRenew" style="margin-top:6px"></div>
+      <div class="small" id="offHistory" style="margin-top:6px"></div>
+    </div>
     <div class="card tablewrap" style="margin-bottom:16px"><table>
       <thead><tr><th>Plan</th><th>From</th><th>To</th><th>Amount</th><th>How</th><th>Reference / note</th><th>By</th><th></th></tr></thead>
       <tbody id="periods"></tbody>
@@ -120,6 +128,17 @@
         <button class="btn ink" type="submit">Give free time</button>
       </form>
     </div>
+  </section>
+
+  <!-- Reports from customers -->
+  <section id="tab-reports" class="hide">
+    <div class="row" style="margin-bottom:12px" id="repFilters">
+      <button class="chip" data-r="open" aria-pressed="true">Open</button><button class="chip" data-r="handled" aria-pressed="false">Handled</button>
+    </div>
+    <div class="card tablewrap"><table>
+      <thead><tr><th>When</th><th>Shop</th><th>What's wrong</th><th>Details</th><th></th></tr></thead>
+      <tbody id="repList"><tr><td colspan="5" class="small">Loading…</td></tr></tbody>
+    </table></div>
   </section>
 
   <!-- Payments -->
@@ -163,7 +182,7 @@ async function api(path, body){
 let SHOPS = [], FILTER = 'all';
 function shopRow(s){
   const st = s.state;
-  return '<tr class="click" data-id="' + esc(s.id) + '"><td><b>' + esc(s.name) + '</b><div class="small">' + esc(s.ownerEmail || 'no owner') + '</div></td>' +
+  return '<tr class="click" data-id="' + esc(s.id) + '"><td><b>' + esc(s.name) + '</b>' + (s.off ? '<span class="offtag">Off</span>' : '') + '<div class="small">' + esc(s.ownerEmail || 'no owner') + '</div></td>' +
     '<td><span class="st ' + st.status + '">' + esc(stateText(st)) + '</span></td><td>' + (st.endsAt ? fmt(st.endsAt) : '–') + '</td>' +
     '<td>' + s.counters + (s.paused ? ' <span class="small">(' + s.paused + ' paused)</span>' : '') + '</td><td>' + s.people + '</td><td>' + fmt(Date.parse(s.createdAt)) + '</td></tr>';
 }
@@ -171,7 +190,7 @@ function renderShops(){
   const q = $('q').value.trim().toLowerCase(), now = Date.now();
   const list = SHOPS.filter(s => (!q || (s.name + ' ' + (s.ownerEmail || '')).toLowerCase().includes(q)) &&
     (FILTER === 'all' || (FILTER === 'paid' && s.state.status !== 'free') || (FILTER === 'grace' && s.state.status === 'grace') ||
-     (FILTER === 'ending' && s.state.status === 'active' && s.state.endsAt - now <= 7 * DAY)));
+     (FILTER === 'ending' && s.state.status === 'active' && s.state.endsAt - now <= 7 * DAY) || (FILTER === 'off' && s.off)));
   $('shopList').innerHTML = list.length ? list.map(shopRow).join('') : '<tr><td colspan="6" class="small">No shops match.</td></tr>';
 }
 $('shopList').onclick = e => { const tr = e.target.closest('tr[data-id]'); if (tr) location.hash = 'shop/' + tr.dataset.id; };
@@ -201,8 +220,45 @@ async function loadShop(id){
     (s.provider === 'simulated' && s.status !== 'pending' && s.status !== 'canceled' ? '<span class="row">' +
       [['renew-paid', 'Renew now (paid)'], ['renew-failed', 'Renew now (failed)'], ['end', 'End subscription'], ['skip-grace', 'Skip grace']]
         .map(([a, l]) => '<button class="btn sm" data-sim="' + a + '" data-sub="' + esc(s.id) + '">' + l + '</button>').join('') + '</span>' : '') + '</td></tr>').join('');
+  renderOff(d);
   fillPay();
 }
+// ---------- Turn a shop off / back on ----------
+function renderOff(d){
+  const off = d.shop.off;
+  $('offState').textContent = off ? 'This shop is turned off. Its queue pages say "This shop is unavailable."' : 'This shop is on.';
+  $('offBtn').textContent = off ? 'Turn shop back on' : 'Turn shop off';
+  $('offBtn').className = 'btn sm' + (off ? ' ink' : ' bad');
+  $('offRenew').textContent = d.autoRenew ? 'This shop pays by auto-renew. Turning it off doesn\'t stop that.' : '';
+  $('offHistory').innerHTML = (d.blockHistory || []).map(e => (e.action === 'off' ? 'Turned off' : 'Turned back on') + ' ' + fmt(e.at) + ' by ' + esc(e.by) + (e.reason ? ': ' + esc(e.reason) : '')).join('<br>');
+}
+async function setOff(id, off){
+  let reason = '';
+  if (off) { reason = prompt('Why turn this shop off? (kept with the switch, up to 200 characters)') || ''; if (!reason.trim()) return false; }
+  else if (!confirm('Turn this shop back on? Its queue pages work again.')) return false;
+  try { await api('/shops/' + encodeURIComponent(id) + (off ? '/block' : '/unblock'), { reason }); return true; } catch (err) { alert(err.message); return false; }
+}
+$('offBtn').onclick = async () => { if (await setOff(SHOP.shop.id, !SHOP.shop.off)) await loadShop(SHOP.shop.id); };
+
+// ---------- Reports ----------
+let REP = 'open';
+const REASON = { fake: "Fake or a scam", offensive: 'Offensive', spam: 'Spam', other: 'Something else' };
+async function loadReports(){
+  const list = (await api('/reports?state=' + REP)).reports;
+  $('repList').innerHTML = list.length ? list.map(r => '<tr><td>' + fmt(r.createdAt) + '</td><td><a class="link" href="#shop/' + encodeURIComponent(r.workspaceId) + '"><b>' + esc(r.shop || '(deleted shop)') + '</b></a>' +
+    (r.off ? '<span class="offtag">Off</span>' : '') + '<div class="small">' + (r.slug ? '<a class="link" href="/q/' + esc(r.slug) + '" target="_blank" rel="noopener">' + esc(r.counter || r.slug) + '</a>' : '') +
+    (REP === 'open' && r.openForShop > 1 ? ' · ' + r.openForShop + ' open reports' : '') + '</div></td><td>' + esc(REASON[r.reason] || r.reason) + '</td><td>' + esc(r.details) + '</td><td>' +
+    (REP === 'open' ? '<span class="row">' + (r.off || !r.shop ? '' : '<button class="btn sm bad" data-off="' + esc(r.workspaceId) + '">Turn shop off</button>') +
+      '<button class="btn sm" data-handled="' + esc(r.id) + '">Mark handled</button></span>' : '<span class="small">' + fmt(r.handledAt) + ' · ' + esc(r.handledBy || '') + '</span>') + '</td></tr>').join('') :
+    '<tr><td colspan="5" class="small">' + (REP === 'open' ? 'No open reports.' : 'No handled reports yet.') + '</td></tr>';
+}
+$('repFilters').onclick = e => { const b = e.target.closest('[data-r]'); if (!b) return; REP = b.dataset.r;
+  document.querySelectorAll('#repFilters [data-r]').forEach(x => x.setAttribute('aria-pressed', String(x === b))); loadReports().catch(err => alert(err.message)); };
+$('repList').onclick = async e => {
+  const off = e.target.closest('[data-off]'), done = e.target.closest('[data-handled]');
+  if (off && await setOff(off.dataset.off, true)) await loadReports();
+  if (done) { try { await api('/reports/' + done.dataset.handled + '/handled', {}); await loadReports(); } catch (err) { alert(err.message); } }
+};
 $('subs').onclick = async e => {
   const b = e.target.closest('[data-sim]'); if (!b) return;
   b.disabled = true;
@@ -246,13 +302,14 @@ async function loadOverview(){
 // ---------- tabs (kept in the address) ----------
 async function go(){
   const h = location.hash.slice(1) || 'shops';
-  const tab = h.startsWith('shop/') ? 'shop' : ['shops', 'payments', 'signups'].includes(h) ? h : 'shops';
+  const tab = h.startsWith('shop/') ? 'shop' : ['shops', 'reports', 'payments', 'signups'].includes(h) ? h : 'shops';
   document.querySelectorAll('main > section').forEach(s => s.classList.toggle('hide', s.id !== 'tab-' + tab));
   document.querySelectorAll('.tabs a').forEach(a => a.toggleAttribute('aria-current', a.dataset.tab === (tab === 'shop' ? 'shops' : tab)));
   document.querySelectorAll('.tabs a[aria-current]').forEach(a => a.setAttribute('aria-current', 'page'));
   try {
     if (tab === 'shops') await loadShops();
     if (tab === 'shop') await loadShop(decodeURIComponent(h.slice(5)));
+    if (tab === 'reports') await loadReports();
     if (tab === 'payments' || tab === 'signups') await loadOverview();
   } catch (e) { alert(e.message); }
 }

@@ -5,6 +5,7 @@ import STAFF_HTML from "./pages/staff.html";
 import POSTER_HTML from "./pages/poster.html";
 import CUSTOMER_HTML from "./pages/customer.html";
 import REPORT_HTML from "./pages/report.html";
+import UNAVAILABLE_HTML from "./pages/unavailable.html";
 import { REPORT_REASONS, insertReport, parseReport } from "./moderation.ts";
 import SW_JS from "./pages/sw.txt";
 import ICON_SVG from "./pages/icon.svg";
@@ -162,6 +163,12 @@ async function handle(request: Request, env: Env): Promise<Response> {
     if (!route) return notFound();
     // "Report this shop" works for every shop, also one Aqona turned off.
     if (route.forward === "/report" || route.forward === "/api/report") return reportRoute(request, env, row, route.forward);
+    // A shop Aqona turned off: unavailable to everyone (customers, staff, owner) except Aqona's own people.
+    if (row.blocked && !(await isAdminViewer(env, request))) {
+      return isPage(route.forward)
+        ? html(fill(UNAVAILABLE_HTML, { REPORT: `/q/${row.slug}/report` }), 403)
+        : json({ error: "unavailable", message: "This shop is unavailable." }, 403);
+    }
     let role: Role | null = null;
     let actor = "";
     // The shop's plan and what's over its limits, read once and only where it matters.
@@ -189,6 +196,13 @@ async function handle(request: Request, env: Env): Promise<Response> {
   }
 
   return new Response("Not found", { status: 404 });
+}
+
+/** Whether the visitor is one of Aqona's own people (only checked for a shop that's turned off). */
+async function isAdminViewer(env: Env, request: Request): Promise<boolean> {
+  if (!hasSessionCookie(request)) return false;
+  const session = await getSession(createAuth(env, request), request);
+  return !!session && isSuperadmin(session.user.email, env.SUPERADMIN_EMAILS);
 }
 
 // Better Auth's session cookie ("__Secure-" in front on https). No cookie: skip the database lookup.

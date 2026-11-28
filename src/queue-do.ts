@@ -219,6 +219,12 @@ export class QueueDO extends DurableObject<Env> {
     if (p === "/api/state") return json(this.staffState());
 
     // Activity log for one local date (the Worker checks the owner and the plan), plus the dates that have one.
+    // Aqona turned the shop off: every open page reconnects and is then told the shop is unavailable.
+    if (p === "/internal/kick" && post) {
+      for (const ws of this.ctx.getWebSockets()) try { ws.close(1000, "unavailable"); } catch {}
+      return json({ ok: true });
+    }
+
     if (p === "/internal/log") {
       const date = url.searchParams.get("date") ?? localDate(now, this.core.meta.settings.timeZone);
       const events = this.sql.exec<{ at: number; kind: string; num: number | null; actor: string }>("SELECT at, kind, num, actor FROM events WHERE date = ? ORDER BY at DESC LIMIT 5000", date).toArray() as unknown as LogEvent[];

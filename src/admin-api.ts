@@ -14,6 +14,9 @@ import { endSimulatedTime, subscriptionById, subscriptionsOf } from "./billing/s
 import { applyBillingEvent } from "./billing/events.ts";
 import { simulated } from "./billing/simulated.ts";
 import { PAYMONGO_TEST_NOTE } from "./billing/providers.ts";
+import { currentSubscription, renewalOf } from "./billing/rules.ts";
+import { blockHistory, blockReasonProblem, markHandled, reportsList, setShopOff, shopsOff } from "./moderation.ts";
+import { forgetSlug, queuesOf } from "./queues.ts";
 
 const DAY_MS = 86_400_000;
 const json = (obj: unknown, status = 200): Response => new Response(JSON.stringify(obj), { status, headers: { "Content-Type": "application/json", "Cache-Control": "no-store" } });
@@ -80,17 +83,19 @@ export async function handleAdmin(request: Request, env: Env, session: SessionIn
   let m: RegExpMatchArray | null;
 
   if (p === "/api/admin/shops" && request.method === "GET") {
-    const [shops, periods] = await Promise.all([shopRows(env.DB), allPeriods(env.DB)]);
+    const [shops, periods, off] = await Promise.all([shopRows(env.DB), allPeriods(env.DB), shopsOff(env.DB)]);
     const per = byShop(periods);
-    return json({ shops: shops.map((s) => shopView(s, per.get(s.id) ?? [], now)) });
+    return json({ shops: shops.map((s) => ({ ...shopView(s, per.get(s.id) ?? [], now), off: off.has(s.id) })) });
   }
 
   if ((m = p.match(/^\/api\/admin\/shops\/([^/]{1,80})$/)) && request.method === "GET") {
     const [shop] = await shopRows(env.DB, m[1]!);
     if (!shop) return json({ error: "No such shop." }, 404);
-    const [periods, subscriptions] = await Promise.all([periodsOf(env.DB, shop.id), subscriptionsOf(env.DB, shop.id)]);
+    const [periods, subscriptions, off, history] = await Promise.all([periodsOf(env.DB, shop.id), subscriptionsOf(env.DB, shop.id), shopsOff(env.DB), blockHistory(env.DB, shop.id)]);
     return json({
-      shop: shopView(shop, periods, now), periods, subscriptions,
+      shop: { ...shopView(shop, periods, now), off: off.has(shop.id) }, periods, subscriptions, blockHistory: history,
+      // Turning a shop off doesn't touch billing: the admin sees when it still renews by itself.
+      autoRenew: renewalOf(currentSubscription(subscriptions, now)).autoRenew,
       next: { month: nextPeriod(periods, "month", now), year: nextPeriod(periods, "year", now) }, prices: PRICES,
     });
   }
@@ -115,11 +120,40 @@ export async function handleAdmin(request: Request, env: Env, session: SessionIn
     });
   }
 
+  // Reports from customers: open (newest first) or handled.
+  if (p === "/api/admin/reports" && request.method === "GET") {
+    return json({ reports: await reportsList(env.DB, url.searchParams.get("state") === "handled" ? "handled" : "open") });
+  }
+
   if (request.method !== "POST") return json({ error: "not found" }, 404);
   let body: Record<string, unknown> = {};
   try { const v: unknown = JSON.parse((await request.text()).slice(0, 10_000) || "{}"); if (v && typeof v === "object" && !Array.isArray(v)) body = v as Record<string, unknown>; else throw 0; }
   catch { return json({ error: "bad request" }, 400); }
   const by = session.user.email;
+
+  if ((m = p.match(/^\/api\/admin\/reports\/([0-9a-f-]{36})\/handled$/))) {
+    return (await markHandled(env.DB, m[1]!, by, now)) ? json({ ok: true }) : json({ error: "No such open report." }, 404);
+  }
+
+  // Turn a shop off or back on. Nothing is deleted; billing isn't touched.
+  if ((m = p.match(/^\/api\/admin\/shops\/([^/]{1,80})\/(block|unblock)$/))) {
+    const [shop] = await shopRows(env.DB, m[1]!);
+    if (!shop) return json({ error: "No such shop." }, 404);
+    const off = m[2] === "block";
+    const problem = off ? blockReasonProblem(body.reason) : null;
+    if (problem) return json({ error: problem }, 400);
+    const reason = typeof body.reason === "string" ? body.reason.trim().slice(0, 200) : "";
+    if (!(await setShopOff(env.DB, shop.id, off, by, reason, now))) return json({ error: off ? "This shop is already off." : "This shop is already on." }, 409);
+    // This instance sees it at once (others within 30 s); pages open now are disconnected and see "unavailable".
+    for (const q of await queuesOf(env.DB, shop.id)) {
+      forgetSlug(q.slug);
+      if (off) {
+        try { await env.QUEUE.get(env.QUEUE.idFromName(q.id)).fetch(new Request("https://queue/internal/kick", { method: "POST" })); }
+        catch (e) { console.error("admin: couldn't disconnect a queue's pages", q.id, e instanceof Error ? e.message : e); }
+      }
+    }
+    return json({ ok: true });
+  }
 
   if (p === "/api/admin/periods") {
     const workspaceId = typeof body.workspaceId === "string" ? body.workspaceId : "";

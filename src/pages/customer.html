@@ -386,6 +386,7 @@ async function join(){
     const r = await fetch(BASE+'/api/join',{method:'POST',headers:{'Content-Type':'application/json','x-captcha-response':token},body:JSON.stringify(body)});
     if (!r.ok) {
       const err = (await r.json().catch(() => ({}))).error;
+      if (err === 'unavailable') { location.reload(); return; }
       throw new Error(err === 'nearby' ? nearbyError(code, where) : JOIN_ERRORS[err] || 'Could not join. Please try again.');
     }
     ticket = await r.json();
@@ -523,6 +524,8 @@ async function poll(){
     const r = await fetch(BASE+'/api/status/'+ticket.id, {cache:'no-store'});
     // The queue itself is gone (deleted by the shop): stop retrying.
     if (r.status === 404 || r.status === 410) return applyView({ status: 'closed' });
+    // Aqona turned the shop off: the page itself now says it's unavailable.
+    if (r.status === 403) { location.reload(); return; }
     applyView(await r.json());
   }
   catch(e){ setLive(false); }
