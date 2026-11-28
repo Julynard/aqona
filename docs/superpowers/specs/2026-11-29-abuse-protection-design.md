@@ -79,7 +79,8 @@ Considered and dropped:
   Their tickets end. Numbers keep counting." Only tickets still waiting are removed; people already called
   (notified, on the way, no-show) stay. Removed customers see "Removed. Your ticket was removed from the queue."
   (today's message).
-- The activity log gets one line: "<name> cleared 23 waiting tickets".
+- The activity log gets one line per removed ticket: "Removed (Clear waiting)" with who did it, so the log
+  shows which numbers were cleared.
 - Disabled when nobody is waiting.
 
 ## Builder's calls (owner can change)
