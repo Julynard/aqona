@@ -93,7 +93,7 @@
   - Admin API: `GET /api/admin/reports?state=open|handled`; `POST /api/admin/reports/<id>/handled`; `POST /api/admin/shops/<id>/block {reason}` (reason 1–200 chars) and `/unblock`. Shops list rows gain `blocked`; shop detail gains `blocked`, `blockHistory`, `autoRenew`.
   - DO `POST /internal/kick`: closes every WebSocket with reason `"unavailable"`.
 
-- [ ] **Step 1: Failing test** `moderation.test.ts` "turning off twice or on twice is refused": with a tiny fake `D1Database` is too heavy — instead test the pure `blockReasonProblem(reason: unknown): string | null` ("Say why, in 200 characters or less." for empty, non-string or >200). Run — Expected: FAIL.
+- [ ] **Step 1: Failing test** `moderation.test.ts` "turning a shop off needs a short reason": pure `blockReasonProblem(reason: unknown): string | null` returns "Say why, in 200 characters or less." for empty, whitespace-only, non-string or over 200 characters, else null. (The database parts are covered by smoke in Step 4.) Run — Expected: FAIL.
 - [ ] **Step 2: Implement**
   - `index.ts`: after the report routes, `if (row.blocked && !(await isAdminRequest()))`: pages → `unavailable.html` (403, with the report link); everything else, including live connections → `403 {"error":"unavailable","message":"This shop is unavailable."}`. `isAdminRequest` = session cookie present and `isSuperadmin`; it is only computed for turned-off shops.
   - Admin block/unblock: `setBlocked`, `forgetSlug` for each of the shop's queues, then `/internal/kick` on each queue's Durable Object (best effort; logged on failure).
