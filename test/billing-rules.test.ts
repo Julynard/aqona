@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { periodForPayment, nextStatus, currentSubscription, scheduledSubscription, changeKind, billingProvider, renewalOf, planForRenewal, isFirstPayment, cancelNow } from "../src/billing/rules.ts";
+import { periodForPayment, nextStatus, currentSubscription, scheduledSubscription, changeKind, billingProvider, renewalOf, planForRenewal, isFirstPayment, cancelNow, payOpenInvoice } from "../src/billing/rules.ts";
 import type { Subscription } from "../src/billing/rules.ts";
 import { addCycle, planState } from "../src/plan-state.ts";
 import type { PlanPeriod, PaidPlan } from "../src/plan-state.ts";
@@ -125,6 +125,23 @@ test("a coming plan change applies only when the renewal was charged at the new 
   assert.deepEqual(planForRenewal(sub({ plan: "pro", cycle: "month" }), 299), { plan: "pro", cycle: "month" });
 });
 
+test("a renewal records the plan PayMongo actually charged for, even after a change was called off", () => {
+  // Pro monthly -> Pro yearly, then "Keep Pro instead" after PayMongo already drafted the yearly invoice.
+  assert.deepEqual(planForRenewal(sub({ plan: "pro", cycle: "month", next: null }), 2990), { plan: "pro", cycle: "year" });
+  assert.deepEqual(planForRenewal(sub({ plan: "max", cycle: "month", next: null }), 299), { plan: "pro", cycle: "month" });
+  // An amount that matches no price keeps the subscription's own plan.
+  assert.deepEqual(planForRenewal(sub({ plan: "max", cycle: "month", next: { plan: "pro", cycle: "year" } }), 123), { plan: "max", cycle: "month" });
+});
+
+test("Pay now on a past-due PayMongo plan pays its open renewal instead of starting another subscription", () => {
+  const pd = sub({ provider: "paymongo", status: "past_due", plan: "pro", cycle: "month" });
+  assert.equal(payOpenInvoice(pd, "pro", "month"), true);
+  assert.equal(payOpenInvoice(pd, "max", "month"), false);
+  assert.equal(payOpenInvoice({ ...pd, status: "active" }, "pro", "month"), false);
+  assert.equal(payOpenInvoice({ ...pd, provider: "simulated" }, "pro", "month"), false);
+  assert.equal(payOpenInvoice(null, "pro", "month"), false);
+});
+
 test("a subscription's first payment is still recognised when the same payment comes again", () => {
   const s = sub();
   assert.equal(isFirstPayment([], s.id, "inv_1"), true);
@@ -142,6 +159,9 @@ test("cancelling PayMongo's auto-renew close to the charge happens at once", () 
   assert.equal(cancelNow("paymongo", now + 37 * h, now), false);
   assert.equal(cancelNow("paymongo", null, now), true);
   assert.equal(cancelNow("simulated", now + h, now), false);
+  // PayMongo already announced the next charge: waiting for another notice would miss it.
+  assert.equal(cancelNow("paymongo", now + 30 * 24 * h, now, now - h), true);
+  assert.equal(cancelNow("paymongo", now + 30 * 24 * h, now, null), false);
 });
 
 test("auto-renew comes from the subscription paying now", () => {

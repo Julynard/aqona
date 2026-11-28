@@ -5,11 +5,12 @@ import type { BillingEvent, Provider, Subscription } from "./rules.ts";
 interface SubRow {
   id: string; workspaceId: string; provider: Provider; providerRef: string; plan: Subscription["plan"]; cycle: Subscription["cycle"];
   status: Subscription["status"]; cancelAtPeriodEnd: number; startsAt: number; createdAt: number;
-  nextPlan: Subscription["plan"] | null; nextCycle: Subscription["cycle"] | null;
+  nextPlan: Subscription["plan"] | null; nextCycle: Subscription["cycle"] | null; renewalNoticeAt: number | null;
 }
 
 const COLUMNS = `id, workspace_id as workspaceId, provider, provider_ref as providerRef, plan, cycle, status,
-  cancel_at_period_end as cancelAtPeriodEnd, starts_at as startsAt, created_at as createdAt, next_plan as nextPlan, next_cycle as nextCycle`;
+  cancel_at_period_end as cancelAtPeriodEnd, starts_at as startsAt, created_at as createdAt, next_plan as nextPlan, next_cycle as nextCycle,
+  renewal_notice_at as renewalNoticeAt`;
 const toSub = ({ nextPlan, nextCycle, ...r }: SubRow): Subscription =>
   ({ ...r, cancelAtPeriodEnd: !!r.cancelAtPeriodEnd, next: nextPlan && nextCycle ? { plan: nextPlan, cycle: nextCycle } : null });
 
@@ -34,12 +35,13 @@ export async function insertSubscription(db: D1Database, s: Omit<Subscription, "
     .bind(s.id, s.workspaceId, s.provider, s.providerRef, s.plan, s.cycle, s.status, s.cancelAtPeriodEnd ? 1 : 0, s.startsAt, createdBy, now, now).run();
 }
 
-export async function setSubscription(db: D1Database, id: string, patch: Partial<Pick<Subscription, "status" | "cancelAtPeriodEnd" | "plan" | "cycle" | "next">>, now = Date.now()): Promise<void> {
+export async function setSubscription(db: D1Database, id: string, patch: Partial<Pick<Subscription, "status" | "cancelAtPeriodEnd" | "plan" | "cycle" | "next" | "renewalNoticeAt">>, now = Date.now()): Promise<void> {
   const sets: string[] = [], vals: unknown[] = [];
   if (patch.status !== undefined) { sets.push("status = ?"); vals.push(patch.status); }
   if (patch.cancelAtPeriodEnd !== undefined) { sets.push("cancel_at_period_end = ?"); vals.push(patch.cancelAtPeriodEnd ? 1 : 0); }
   if (patch.plan !== undefined) { sets.push("plan = ?"); vals.push(patch.plan); }
   if (patch.cycle !== undefined) { sets.push("cycle = ?"); vals.push(patch.cycle); }
+  if (patch.renewalNoticeAt !== undefined) { sets.push("renewal_notice_at = ?"); vals.push(patch.renewalNoticeAt); }
   if (patch.next !== undefined) { sets.push("next_plan = ?", "next_cycle = ?"); vals.push(patch.next?.plan ?? null, patch.next?.cycle ?? null); }
   if (!sets.length) return;
   await db.prepare(`update "billing_subscription" set ${sets.join(", ")}, updated_at = ? where id = ?`).bind(...vals, now, id).run();

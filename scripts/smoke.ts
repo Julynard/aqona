@@ -673,12 +673,22 @@ else {
   const testNote = ((await (await site("/api/app/billing?workspaceId=" + WS, cookieA)).json()) as { payments: { method: string; note: string | null }[] }).payments.find((x) => x.method === "paymongo")?.note ?? "";
   check("a payment with a test key is marked as test mode", testNote.includes("test mode"), testNote);
   check("a renewal notice leaves auto-renew alone when it's on", (await send(event(`evt_c_${run}`, "subscription.invoice.created", invoice(`inv_2_${run}`, hookRef, "draft")))).body.result === "applied" && (await billing()).current?.status === "active");
+  const noticeAt = (JSON.parse(execFileSync("npx", ["wrangler", "d1", "execute", "aqona", "--local", "--json", "--command",
+    `select renewal_notice_at as n from billing_subscription where provider_ref = '${hookRef}'`], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] })) as { results: { n: number | null }[] }[])[0]!.results[0]!.n;
+  check("the renewal notice is remembered (a cancel after it stops PayMongo at once)", typeof noticeAt === "number" && noticeAt > 0, String(noticeAt));
   check("renewal failed: past due", (await send(event(`evt_d_${run}`, "subscription.invoice.payment_failed", invoice(`inv_2_${run}`, hookRef, "open")))).body.result === "applied" && (await billing()).current?.status === "past_due");
   check("renewal paid: active, next month added after the first", (await send(event(`evt_e_${run}`, "subscription.invoice.paid", invoice(`inv_2_${run}`)))).body.result === "applied" && await (async () => {
     const b = await billing(), ps = mine(b).sort((x, y) => x.startsAt - y.startsAt);
     return b.current?.status === "active" && ps.length === 2 && ps[1]!.startsAt === (b.payments as unknown as { endsAt: number; method: string; startsAt: number }[]).filter((x) => x.method === "paymongo").sort((x, y) => x.startsAt - y.startsAt)[0]!.endsAt;
   })());
   check("cancelled at PayMongo: cancelled here", (await send(event(`evt_f_${run}`, "subscription.updated", { id: hookRef, type: "subscription", attributes: { status: "cancelled" } }))).body.result === "applied" && (await billing()).current === null);
+  // A first payment recorded once but cut short before its status was saved: PayMongo's retry finishes it.
+  const retryRef = `subs_retry_${run}`, retryId = `retry-${run}`;
+  localSql(`insert into billing_subscription (id, workspace_id, provider, provider_ref, plan, cycle, status, cancel_at_period_end, starts_at, created_by, created_at, updated_at) values ('${retryId}', '${WS_SQL}', 'paymongo', '${retryRef}', 'pro', 'month', 'pending', 0, ${Date.now()}, 'smoke', ${Date.now()}, ${Date.now()})`);
+  localSql(`insert into plan_period (id, workspace_id, plan, cycle, starts_at, ends_at, amount_php, method, subscription_id, reference, recorded_by, created_at) values ('p-retry-${run}', '${WS_SQL}', 'pro', 'month', ${Date.now()}, ${Date.now() + 30 * 86_400_000}, 299, 'paymongo', '${retryId}', 'inv_r_${run}', 'paymongo', ${Date.now()})`);
+  check("a retried first payment counts once and still turns auto-renew on", (await send(event(`evt_r_${run}`, "subscription.invoice.paid", invoice(`inv_r_${run}`, retryRef)))).body.result === "duplicate" &&
+    (await billing()).subscriptions.find((x) => x.id === retryId)?.status === "active");
+  await send(event(`evt_r2_${run}`, "subscription.updated", { id: retryRef, type: "subscription", attributes: { status: "cancelled" } }));
 }
 
 // ---------- deleting ----------

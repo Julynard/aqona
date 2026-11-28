@@ -19,12 +19,12 @@ const DAY_MS = 86_400_000;
 const json = (obj: unknown, status = 200): Response => new Response(JSON.stringify(obj), { status, headers: { "Content-Type": "application/json", "Cache-Control": "no-store" } });
 const notFound = (): Response => new Response("Not found", { status: 404 });
 
-/** First moment of the current month in Asia/Manila. */
 /** Money received: test payments (simulated, or PayMongo with a test key) and free time never count. */
 export function isMoneyReceived(x: Pick<PeriodRow, "voidedAt" | "amountPhp" | "method" | "note">): boolean {
   return x.voidedAt === null && x.amountPhp > 0 && x.method !== "simulated" && x.note !== PAYMONGO_TEST_NOTE;
 }
 
+/** First moment of the current month in Asia/Manila. */
 export function monthStart(now: number): number {
   const p = zonedParts(now, BILLING_TZ);
   return zonedTimeToUtc(p.year, p.month, 1, 0, 0, BILLING_TZ);

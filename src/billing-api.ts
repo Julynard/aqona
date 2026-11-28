@@ -13,7 +13,7 @@ import { PRICES } from "./plans.ts";
 import { planState } from "./plan-state.ts";
 import { periodsOf, shopAccess } from "./periods.ts";
 import { planBanner, planChip, shortDate } from "./over-limit.ts";
-import { billingProvider, cancelNow, changeKind, currentSubscription, periodForPayment, renewalOf, scheduledSubscription } from "./billing/rules.ts";
+import { billingProvider, cancelNow, changeKind, currentSubscription, payOpenInvoice, periodForPayment, renewalOf, scheduledSubscription } from "./billing/rules.ts";
 import type { Provider, Subscription } from "./billing/rules.ts";
 import { insertSubscription, subscriptionById, subscriptionsOf, setSubscription } from "./billing/store.ts";
 import { applyBillingEvent } from "./billing/events.ts";
@@ -74,7 +74,7 @@ export async function handleBillingApi(request: Request, env: Env, session: Sess
     let sub = await subscriptionById(env.DB, url.searchParams.get("sub") ?? "");
     if (!sub || !(await isOwner(env, session, sub.workspaceId))) return json({ error: NOT_OWNER }, 403);
     // Ask PayMongo directly too, so the page doesn't depend on the webhook arriving first.
-    const payError = sub.provider === "paymongo" && sub.status === "pending" ? await syncPayMongo(env, sub, now) : null;
+    const payError = sub.provider === "paymongo" && (sub.status === "pending" || sub.status === "past_due") ? await syncPayMongo(env, sub, now) : null;
     sub = (await subscriptionById(env.DB, sub.id)) ?? sub;
     return json({ status: sub.status, plan: sub.plan, cycle: sub.cycle, startsAt: sub.startsAt, payError });
   }
@@ -93,7 +93,10 @@ export async function handleBillingApi(request: Request, env: Env, session: Sess
     if (!provider) return json({ error: "Paid plans are coming soon." }, 409);
     const [periods, subs] = await Promise.all([periodsOf(env.DB, workspaceId), subscriptionsOf(env.DB, workspaceId)]);
     const state = planState(periods, now);
-    const kind = changeKind(state, currentSubscription(subs, now), plan, cycle);
+    const current = currentSubscription(subs, now);
+    // A PayMongo renewal that failed: "Pay now" pays that open renewal (a second subscription could charge twice).
+    if (provider === "paymongo" && payOpenInvoice(current, plan, cycle)) return json({ url: "/app/billing/pay/" + current!.id, kind: "new" });
+    const kind = changeKind(state, current, plan, cycle);
     if (kind === "same") return json({ error: "You're already on this plan." }, 409);
     if (kind === "resume") return json({ error: "Turn auto-renew back on instead." }, 409);
     if (provider === "paymongo") {
@@ -122,8 +125,9 @@ export async function handleBillingApi(request: Request, env: Env, session: Sess
     const api = providerApi(env, current.provider);
     if (!api) return json({ error: "This subscription can't be changed here yet. Message Aqona." }, 409);
     try {
-      if (cancel && cancelNow(current.provider, planState(periods, now).endsAt, now)) {
-        // Too close to PayMongo's next charge to wait for its notice: stop it now (the paid time stays).
+      if (cancel && cancelNow(current.provider, planState(periods, now).endsAt, now, current.renewalNoticeAt ?? null)) {
+        // PayMongo already announced the next charge, or it's too close to wait for the notice: stop it now
+        // (the paid time stays).
         await api.cancel(current.providerRef, false);
         await setSubscription(env.DB, current.id, { status: "canceled", cancelAtPeriodEnd: false }, now);
         return json({ ok: true });
@@ -192,6 +196,11 @@ async function paymongoCheckout(env: Env, session: SessionInfo, workspaceId: str
     await setSubscription(env.DB, current.id, { next: { plan, cycle }, cancelAtPeriodEnd: false }, now);
     return json({ ok: true, kind });
   }
+  // A failed PayMongo renewal on another plan: stop it first, so its retries can't charge alongside the new one.
+  if (current?.provider === "paymongo" && current.status === "past_due") {
+    await pm.cancel(current.providerRef);
+    await setSubscription(env.DB, current.id, { status: "canceled", cancelAtPeriodEnd: false }, now);
+  }
   // The same checkout started a moment ago and not paid yet: use it again instead of a new one at PayMongo.
   const again = subs.find((s) => s.provider === "paymongo" && s.status === "pending" && s.plan === plan && s.cycle === cycle && s.createdAt > now - REUSE_MS);
   if (again) return json({ url: "/app/billing/pay/" + again.id, kind });
@@ -238,7 +247,12 @@ export async function paymongoWebhook(request: Request, env: Env): Promise<Respo
   let payload: unknown;
   try { payload = JSON.parse(raw); } catch { return json({ error: "bad request" }, 400); }
   const ev = toBillingEvent(payload);
-  if (!ev) { console.log("billing: paymongo event not used", raw.slice(0, 2000)); return json({ ok: true, used: false }); }
+  if (!ev) {
+    // Type and id only: PayMongo's bodies can hold the owner's name and email.
+    const d = (payload && typeof payload === "object" ? (payload as { data?: { id?: unknown; attributes?: { type?: unknown } } }).data : undefined);
+    console.log("billing: paymongo event not used", String(d?.attributes?.type ?? "?"), String(d?.id ?? "?"));
+    return json({ ok: true, used: false });
+  }
   try { return json({ ok: true, result: await applyBillingEvent(env, "paymongo", ev) }); }
   catch (e) { console.error("billing: paymongo event failed", ev.type, ev.id, e instanceof Error ? e.message : e); return json({ error: "try again" }, 500); }
 }
@@ -266,7 +280,8 @@ export async function billingPage(request: Request, env: Env, session: SessionIn
 async function paymongoPage(env: Env, request: Request, session: SessionInfo, sub: Subscription): Promise<Response> {
   const done = "/app/billing/done?sub=" + sub.id;
   if (sub.provider !== "paymongo" || providerFor(env, request, session.user.email) !== "paymongo") return message("Card payments are off.", 409);
-  if (sub.status !== "pending") return Response.redirect(new URL(done, request.url).toString(), 303);
+  // A first payment, or a failed renewal being paid by hand ("Pay now"): both pay the subscription's latest invoice.
+  if (sub.status !== "pending" && sub.status !== "past_due") return Response.redirect(new URL(done, request.url).toString(), 303);
   const pm = paymongoOf(env);
   if (!pm || !env.PAYMONGO_PUBLIC_KEY) return message("Card payments aren't set up yet.", 409);
   let info;

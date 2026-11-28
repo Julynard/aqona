@@ -2,6 +2,9 @@
 -- coming plan waits here until a renewal is paid at its price (src/billing/rules.ts planForRenewal).
 alter table "billing_subscription" add column "next_plan" text check ("next_plan" in ('pro', 'max'));
 alter table "billing_subscription" add column "next_cycle" text check ("next_cycle" in ('month', 'year'));
+-- When PayMongo last announced the next charge (its invoice notice). A "Cancel auto-renew" after that can't wait
+-- for another notice, so it cancels at PayMongo at once. Cleared when a payment comes.
+alter table "billing_subscription" add column "renewal_notice_at" integer;
 -- Ids a provider gave us that we reuse: PayMongo plans (one per plan, cycle and price) and customers (one per
 -- owner, by user id). Only ids: the owner's name and email stay at PayMongo.
 create table "billing_ref" (

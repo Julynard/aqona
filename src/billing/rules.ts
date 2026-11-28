@@ -15,6 +15,8 @@ export interface Subscription {
   status: SubStatus; cancelAtPeriodEnd: boolean; startsAt: number; createdAt: number;
   /** A plan change PayMongo applies at the next renewal (it can't start a subscription later). */
   next?: { plan: PaidPlan; cycle: "month" | "year" } | null;
+  /** When the provider last announced the next charge (PayMongo's invoice notice); cleared when a payment comes. */
+  renewalNoticeAt?: number | null;
 }
 
 /** What a provider tells us, in one shape for every provider. */
@@ -95,12 +97,22 @@ export function billingProvider(setting: string | undefined, testEveryone: strin
 }
 
 /**
- * The plan a renewal pays for. PayMongo applies a plan change at the next cycle, but an invoice drafted before the
- * change is still charged at the old price, so the change counts only once a renewal is charged at the new price.
+ * The plan a renewal paid for, from the amount charged. PayMongo's notices don't say which plan an invoice was for,
+ * and a plan change (or calling one off) only reaches invoices drafted after it, so the amount is what counts:
+ * the coming plan's price, else the subscription's own, else any plan with that price. Nothing matching: its own.
  */
 export function planForRenewal(sub: Subscription, amountPhp: number): { plan: PaidPlan; cycle: "month" | "year" } {
-  const n = sub.next;
-  return n && amountPhp === PRICES[n.plan][n.cycle] ? { plan: n.plan, cycle: n.cycle } : { plan: sub.plan, cycle: sub.cycle };
+  const cycles = ["month", "year"] as const;
+  const options = [...(sub.next ? [sub.next] : []), { plan: sub.plan, cycle: sub.cycle },
+    ...(["pro", "max"] as const).flatMap((plan) => cycles.map((cycle) => ({ plan, cycle })))];
+  const hit = options.find((o) => PRICES[o.plan][o.cycle] === amountPhp);
+  if (!hit) console.log(`billing: renewal of ${amountPhp} matches no price; keeping ${sub.plan}/${sub.cycle}`);
+  return hit ? { plan: hit.plan, cycle: hit.cycle } : { plan: sub.plan, cycle: sub.cycle };
+}
+
+/** "Pay now" on a PayMongo plan whose renewal failed: pay that open renewal, never a second subscription. */
+export function payOpenInvoice(current: Subscription | null, plan: PaidPlan, cycle: "month" | "year"): boolean {
+  return !!current && current.provider === "paymongo" && current.status === "past_due" && current.plan === plan && current.cycle === cycle;
 }
 
 /**
@@ -115,9 +127,12 @@ export function isFirstPayment(periods: readonly { subscriptionId?: string | nul
 
 /** PayMongo announces a renewal about a day ahead; closer than this, a cancel can't wait for that notice. */
 export const NOTICE_MS = 36 * 3_600_000;
-/** Whether "Cancel auto-renew" must cancel at the provider now instead of at the next renewal notice. */
-export function cancelNow(provider: Provider, endsAt: number | null, now: number): boolean {
-  return provider === "paymongo" && (endsAt === null || endsAt - now < NOTICE_MS);
+/**
+ * Whether "Cancel auto-renew" must cancel at the provider now instead of at the next renewal notice: the notice
+ * already came (PayMongo charges next), or the end is too close to wait for it.
+ */
+export function cancelNow(provider: Provider, endsAt: number | null, now: number, renewalNoticeAt: number | null = null): boolean {
+  return provider === "paymongo" && (renewalNoticeAt !== null || endsAt === null || endsAt - now < NOTICE_MS);
 }
 
 /** Auto-renew as the owner sees it, from the subscription paying now (banners and the plan chip). */
