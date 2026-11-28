@@ -39,7 +39,8 @@ const pageText = async (p: string): Promise<string> => (await fetch(B + Q + p, {
 // Site calls (full paths), with a given cookie (or none).
 const site = (p: string, cookie = "", init: RequestInit = {}): Promise<Response> =>
   fetch(B + p, { redirect: "manual", ...init, headers: { "Content-Type": "application/json", Origin: B, ...(cookie ? { Cookie: cookie } : {}), ...(init.headers as Record<string, string> | undefined) } });
-const scripts = (html: string): string => [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1]).join("\n");
+// The page's own inline scripts (they carry the response's nonce; scripts loaded by URL and data blocks are skipped).
+const scripts = (html: string): string => [...html.matchAll(/<script(?![^>]*\s(?:src|type)=)(?:\s[^>]*)?>([\s\S]*?)<\/script>/g)].map((m) => m[1]).join("\n");
 function parses(js: string): boolean {
   try { new Function(js); return true; } catch { return false; }
 }
@@ -100,7 +101,7 @@ check("og.png -> 200 image/png", og.status === 200 && og.headers.get("Content-Ty
 const homePage = await (await site("/")).text();
 check("home page: canonical URL filled", homePage.includes(`<link rel="canonical" href="${B}/">`));
 check("home page: no unfilled placeholders", !homePage.includes("__ORIGIN__") && !homePage.includes("__JSONLD__"));
-const ld = homePage.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/)?.[1] ?? "";
+const ld = homePage.match(/<script type="application\/ld\+json"[^>]*>([\s\S]*?)<\/script>/)?.[1] ?? "";
 check("home page: structured data parses", (() => { try { JSON.parse(ld); return true; } catch { return false; } })());
 check("sitemap lists the privacy notice", (await (await site("/sitemap.xml")).text()).includes(B + "/privacy"));
 for (const p of ["/login", "/q/does-not-exist-zz"]) check(`${p} is noindex`, (await site(p)).headers.get("X-Robots-Tag") === "noindex");
@@ -680,7 +681,8 @@ const meBill = async (): Promise<MeBill> => ((await (await site("/api/app/me", c
       reportPage.includes("Don't type your name, phone number or other personal details.") && parses(scripts(reportPage)));
     check("the join page links to the report form", (await (await pub("")).text()).includes("Report this shop"));
     const repIp = `10.8.${run.length}.${Date.now() % 250}`;
-    check("a report is saved", (await report({ reason: "fake", details: `smoke ${run}` }, repIp)).ok);
+    const saved = await report({ reason: "fake", details: `smoke ${run}` }, repIp);
+    check("a report is saved", saved.ok, `${saved.status} ${await saved.clone().text()}`);
     check("a report needs a known reason (400)", (await report({ reason: "nope" }, repIp)).status === 400);
     check("a 4th report from one device in a minute is refused (429)",
       (await report({ reason: "spam" }, repIp)).ok && (await report({ reason: "spam" }, repIp)).ok && (await report({ reason: "spam" }, repIp)).status === 429);
@@ -881,6 +883,17 @@ else {
   check("PayMongo not answering at all: 502 with a clear message", goneCancel.status === 502 && ((await goneCancel.json()) as { error?: string }).error?.includes("couldn't reach PayMongo") === true, String(goneCancel.status));
   localSql(`update billing_subscription set status = 'canceled' where id = '${goneRef}'`);
 }
+
+// ---------- strict script policy: every page's scripts carry this response's nonce ----------
+for (const [what, path, cookie] of [["home", "/", ""], ["login", "/login", ""], ["join page", Q, ""], ["counter page", Q + "/staff", cookieA], ["dashboard", "/app", cookieA]] as const) {
+  const r = await site(path, cookie);
+  const nonce = (r.headers.get("Content-Security-Policy") ?? "").match(/'nonce-([A-Za-z0-9+/=]+)'/)?.[1];
+  const tags = [...(await r.text()).matchAll(/<script\b[^>]*>/g)].map((m) => m[0]);
+  check(`${what}: script policy with a nonce, and every script tag carries it`, !!nonce && tags.length > 0 && tags.every((t) => t.includes(`nonce="${nonce}"`)), JSON.stringify({ nonce, tags: tags.slice(0, 3) }));
+}
+const n1 = (await site("/login")).headers.get("Content-Security-Policy"), n2 = (await site("/login")).headers.get("Content-Security-Policy");
+check("each page response gets a new nonce", !!n1 && n1 !== n2);
+check("API answers don't get the page script policy", !/script-src/.test((await site("/api/app/me", cookieA)).headers.get("Content-Security-Policy") ?? ""));
 
 // ---------- deleting ----------
 const meA = await(await site("/api/app/me", cookieA)).json() as { workspaces: { queues: { id: string }[] }[] };

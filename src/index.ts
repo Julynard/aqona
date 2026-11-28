@@ -39,7 +39,7 @@ import { shopAccess } from "./periods.ts";
 import type { ShopAccess } from "./periods.ts";
 import { staffPaused } from "./over-limit.ts";
 import { ACTOR_HEADER } from "./activity.ts";
-import { sameOrigin, withSecurityHeaders } from "./security.ts";
+import { newNonce, sameOrigin, withSecurityHeaders } from "./security.ts";
 import { homeJsonLd, llmsTxt, robotsTxt, siteVerificationFile, sitemapXml, withRobotsHeader } from "./seo.ts";
 
 interface QueueInfo { queueName: string; waiting: number; waitMin: number | null; nextNum: number; nearbyOnly: boolean; paused?: boolean }
@@ -59,7 +59,9 @@ const isUpgrade = (request: Request): boolean => request.headers.get("Upgrade")?
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const path = new URL(request.url).pathname;
-    return withRobotsHeader(withSecurityHeaders(await handle(request, env), path), path);
+    // Every page's own <script> tags get this response's nonce; the policy then refuses any other script.
+    const nonce = newNonce();
+    return withRobotsHeader(withSecurityHeaders(withNonce(await handle(request, env), nonce), path, nonce), path);
   },
   // Hourly billing check: stop cancelled PayMongo auto-renews whose charge is near, settle unpaid checkouts
   // (closed if PayMongo dropped them, applied if paid), and catch renewals whose notice was lost. See src/billing/events.ts.
@@ -201,6 +203,15 @@ async function handle(request: Request, env: Env): Promise<Response> {
   }
 
   return new Response("Not found", { status: 404 });
+}
+
+/**
+ * Puts `nonce` on every <script> tag of an HTML page. The pages are our own templates, and anything a visitor
+ * typed is put in escaped (never as a tag), so only our scripts get it.
+ */
+function withNonce(res: Response, nonce: string): Response {
+  if (!(res.headers.get("Content-Type") ?? "").startsWith("text/html") || !res.body) return res;
+  return new HTMLRewriter().on("script", { element: (el) => { el.setAttribute("nonce", nonce); } }).transform(res);
 }
 
 /** "This shop is unavailable": the page, or the API answer every page knows. */

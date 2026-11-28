@@ -18,7 +18,10 @@ const check = (name: string, ok: boolean, extra = "") => { console.log(`${ok ? "
 const site = (p: string, cookie: string, init: RequestInit = {}) =>
   fetch(B + p, { ...init, headers: { "Content-Type": "application/json", Origin: B, Cookie: cookie, ...(init.headers as Record<string, string> | undefined) } });
 const owner = await devLogin(`browser-${run}@example.com`, B);
-const shop = (await (await site("/api/app/onboard", owner, { method: "POST", body: JSON.stringify({ businessName: `Browser Shop ${run}` }) })).json()) as { slug: string };
+const shop = (await (await site("/api/app/onboard", owner, { method: "POST", body: JSON.stringify({ businessName: `Browser Shop ${run}` }) })).json()) as { slug: string; workspaceId: string };
+// A staff invite, and a test checkout (needs PAYMENT_PROVIDER=simulated with PAYMENT_TEST_EVERYONE=1 locally).
+const invite = (await (await site("/api/app/invites", owner, { method: "POST", body: JSON.stringify({ workspaceId: shop.workspaceId, email: `staff-${run}@example.com` }) })).json()) as { link?: string };
+const checkout = (await (await site("/api/app/billing/checkout", owner, { method: "POST", body: JSON.stringify({ workspaceId: shop.workspaceId, plan: "pro", cycle: "month" }) })).json()) as { url?: string };
 const Q = "/q/" + shop.slug;
 const ticket = (await (await fetch(B + Q + "/api/join", { method: "POST", headers: { "Content-Type": "application/json", "CF-Connecting-IP": "10.7.7.7", "x-captcha-response": "XXXX.DUMMY.TOKEN.XXXX" }, body: "{}" })).json()) as { id: string };
 const admin = await devLogin("smoke-admin@aqona.test", B);
@@ -74,13 +77,14 @@ async function open(path: string, cookie = "") {
   return { evalIn, problems, close };
 }
 
-async function page(name: string, path: string, cookie = "", clicks: [string, string, string][] = []) {
+async function page(name: string, path: string, cookie = "", clicks: [string, string, string][] = [], attack = false) {
   const p = await open(path, cookie);
   for (const [what, action, proof] of clicks) {
     await p.evalIn(action);
     await sleep(700);
     check(`${name}: ${what}`, (await p.evalIn(proof)) === true);
   }
+  if (attack) { await p.close(); return; } // the page was attacked on purpose: its blocked-script log is expected
   const csp = (await p.evalIn("window.__csp")) as string[];
   const all = [...p.problems(), ...csp.map((c) => "blocked: " + c)];
   check(`${name}: no script errors or blocked scripts`, all.length === 0, all.join(" | "));
@@ -91,7 +95,10 @@ const q = (sel: string) => `document.querySelector(${JSON.stringify(sel)})`;
 try {
   await page("home", "/");
   await page("about", "/about");
+  // The policy is really on: injected markup with an inline handler must not run (and is reported).
   await page("privacy", "/privacy");
+  await page("attack", "/privacy", "", [["an injected inline handler is blocked", `document.body.insertAdjacentHTML('beforeend', '<img src="x" onerror="window.__pwned=1">'); 0`,
+    `new Promise(r => setTimeout(() => r(window.__pwned === undefined && window.__csp.length > 0), 500))`]], true);
   await page("login", "/login", "", [["Google button or email form is there", "0", `!!${q("#emailForm, form")}`]]);
   await page("join page", Q, "", [
     ["Report link points at the form", "0", `${q(".reportLink")}.getAttribute('href').endsWith('/report')`],
@@ -111,8 +118,18 @@ try {
     ["Done on a ticket works", `[...document.querySelectorAll('#list button')].find(b => b.textContent === 'Done').click()`, `new Promise(r => setTimeout(() => r(/Done/.test(document.querySelector('#list').textContent)), 1500))`],
   ]);
   await page("poster", Q + "/qr", owner);
+  if (invite.link) await page("staff invite", new URL(invite.link).pathname);
+  else check("staff invite made", false, JSON.stringify(invite));
+  if (checkout.url) {
+    await page("test checkout", checkout.url, owner, [["Card declined (test) answers", `${q("#decline")}.click()`, `new Promise(r => setTimeout(() => r(/declined/i.test(${q("#err")}.textContent)), 1500))`]]);
+    await page("checking your payment", "/app/billing/done?sub=" + checkout.url.split("/").pop(), owner);
+  } else check("test checkout made (PAYMENT_PROVIDER=simulated, PAYMENT_TEST_EVERYONE=1)", false, JSON.stringify(checkout));
   await page("dashboard", "/app", owner, [["Billing tab opens", "location.hash = '#billing'", `!${q("#tab-billing")}.classList.contains('hide')`]]);
   await page("admin", "/admin", admin, [["Reports tab opens", "location.hash = '#reports'", `!${q("#tab-reports")}.classList.contains('hide')`]]);
+  // A shop Aqona turned off: the unavailable page (it checks back once a minute).
+  await site(`/api/admin/shops/${shop.workspaceId}/block`, admin, { method: "POST", body: JSON.stringify({ reason: "browser check" }) });
+  await page("unavailable", Q);
+  await site(`/api/admin/shops/${shop.workspaceId}/unblock`, admin, { method: "POST", body: "{}" });
 } finally {
   ws.close();
   await new Promise((r) => { chrome.once("exit", r); chrome.kill(); });
