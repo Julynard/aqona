@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { periodForPayment, nextStatus, currentSubscription, scheduledSubscription, changeKind, billingProvider, renewalOf, planForRenewal, isFirstPayment, cancelNow, payOpenInvoice, mustStopNow } from "../src/billing/rules.ts";
+import { periodForPayment, nextStatus, currentSubscription, scheduledSubscription, changeKind, billingProvider, renewalOf, planForRenewal, isFirstPayment, cancelNow, payOpenInvoice, mustStopNow, recheckCheckout } from "../src/billing/rules.ts";
 import type { Subscription } from "../src/billing/rules.ts";
 import { addCycle, planState } from "../src/plan-state.ts";
 import type { PlanPeriod, PaidPlan } from "../src/plan-state.ts";
@@ -191,4 +191,13 @@ test("a cancelled PayMongo auto-renew is stopped once its charge is near, notice
   assert.equal(mustStopNow({ ...marked, status: "canceled" }, now + h, now), false);
   assert.equal(mustStopNow({ ...marked, status: "pending" }, now + h, now), false);
   assert.equal(mustStopNow({ ...marked, provider: "simulated" }, now + h, now), false);
+});
+
+test("the hourly check asks PayMongo about unpaid checkouts older than an hour", () => {
+  const now = t(DEC1), h = 3_600_000;
+  const pending = sub({ provider: "paymongo", status: "pending", createdAt: now - 2 * h });
+  assert.equal(recheckCheckout(pending, now), true);
+  assert.equal(recheckCheckout({ ...pending, createdAt: now - 30 * 60_000 }, now), false);
+  assert.equal(recheckCheckout({ ...pending, status: "active" }, now), false);
+  assert.equal(recheckCheckout({ ...pending, provider: "simulated" }, now), false);
 });

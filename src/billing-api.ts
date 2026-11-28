@@ -16,7 +16,7 @@ import { planBanner, planChip, shortDate } from "./over-limit.ts";
 import { billingProvider, cancelNow, changeKind, currentSubscription, payOpenInvoice, periodForPayment, renewalOf, scheduledSubscription } from "./billing/rules.ts";
 import type { Provider, Subscription } from "./billing/rules.ts";
 import { insertSubscription, subscriptionById, subscriptionsOf, setSubscription } from "./billing/store.ts";
-import { applyBillingEvent } from "./billing/events.ts";
+import { applyBillingEvent, syncPayMongo } from "./billing/events.ts";
 import { paymongoCustomerId, paymongoLive, paymongoOf, paymongoPlanId, providerApi } from "./billing/providers.ts";
 import { PayMongoError, stillPayable, toBillingEvent, verifySignature } from "./billing/paymongo.ts";
 import { simulated } from "./billing/simulated.ts";
@@ -223,34 +223,6 @@ async function paymongoCheckout(env: Env, session: SessionInfo, workspaceId: str
   const id = crypto.randomUUID();
   await insertSubscription(env.DB, { id, workspaceId, provider: "paymongo", providerRef: ref, plan, cycle, status: "pending", cancelAtPeriodEnd: false, startsAt: now }, session.user.email, now);
   return json({ url: "/app/billing/pay/" + id, kind });
-}
-
-/**
- * Reads a PayMongo subscription still waiting for its first payment. A paid first invoice is applied like the
- * webhook would (same invoice id, so it counts once); a dropped checkout is marked cancelled. Returns PayMongo's
- * reason when the last try failed.
- */
-async function syncPayMongo(env: Env, sub: Subscription, now: number): Promise<string | null> {
-  const pm = paymongoOf(env);
-  if (!pm) return null;
-  try {
-    const s = await pm.subscription(sub.providerRef);
-    if (s.invoice?.status === "paid") {
-      await applyBillingEvent(env, "paymongo", { id: "sync_" + s.invoice.id, type: "payment.paid", subRef: sub.providerRef, paymentId: s.invoice.id, amountPhp: s.invoice.amountPhp, paidAt: now }, now);
-      return null;
-    }
-    if (s.status === "incomplete_cancelled" || s.status === "cancelled") {
-      await applyBillingEvent(env, "paymongo", { id: "sync_cancel_" + sub.providerRef, type: "subscription.canceled", subRef: sub.providerRef }, now);
-      return null;
-    }
-    if (!s.paymentIntentId) return null;
-    const pi = await pm.paymentIntent(s.paymentIntentId);
-    return pi.status === "awaiting_payment_method" ? pi.error : null;
-  } catch (e) {
-    if (!(e instanceof PayMongoError)) throw e;
-    console.error("billing: sync", e.message);
-    return null;
-  }
 }
 
 /** PayMongo's webhook. Nothing is read before the signature checks out; PayMongo retries anything but 2xx. */

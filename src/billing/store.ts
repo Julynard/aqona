@@ -65,6 +65,12 @@ export async function knownPrices(db: D1Database, provider: Provider): Promise<K
   });
 }
 
+/** A provider's checkouts not paid yet (status pending). */
+export async function pendingCheckouts(db: D1Database, provider: Provider): Promise<Subscription[]> {
+  const r = await db.prepare(`select ${COLUMNS} from "billing_subscription" where provider = ? and status = 'pending'`).bind(provider).all<SubRow>();
+  return r.results.map(toSub);
+}
+
 /** Cancelled auto-renews still waiting to be stopped at the provider, with the end of their own paid time. */
 export async function cancelledStillRenewing(db: D1Database, provider: Provider): Promise<{ sub: Subscription; ownEndsAt: number | null }[]> {
   const r = await db.prepare(`select ${COLUMNS}, (select max(p.ends_at) from "plan_period" p where p.subscription_id = s.id and p.voided_at is null) as ownEndsAt

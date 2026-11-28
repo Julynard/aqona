@@ -21,7 +21,7 @@ import { createAuth, getSession, signInMethods } from "./auth.ts";
 import { handleAppApi } from "./app-api.ts";
 import { handleAdmin } from "./admin-api.ts";
 import { billingPage, handleBillingApi, paymongoWebhook } from "./billing-api.ts";
-import { stopCancelledRenewals } from "./billing/events.ts";
+import { recheckCheckouts, stopCancelledRenewals } from "./billing/events.ts";
 import { allows, canManage, classifyQueuePath, isSuperadmin } from "./access.ts";
 import type { Role } from "./access.ts";
 import { findQueueBySlug, renameQueue, roleIn } from "./queues.ts";
@@ -58,10 +58,12 @@ export default {
     const path = new URL(request.url).pathname;
     return withRobotsHeader(withSecurityHeaders(await handle(request, env), path), path);
   },
-  // Hourly: stop cancelled PayMongo auto-renews whose charge is near (see stopCancelledRenewals).
+  // Hourly billing check: stop cancelled PayMongo auto-renews whose charge is near, and settle unpaid checkouts
+  // (closed if PayMongo dropped them, applied if paid). See src/billing/events.ts.
   async scheduled(_controller: ScheduledController, env: Env): Promise<void> {
-    const n = await stopCancelledRenewals(env);
-    if (n) console.log(`billing: stopped ${n} cancelled auto-renew(s) at PayMongo`);
+    const stopped = await stopCancelledRenewals(env);
+    const checked = await recheckCheckouts(env);
+    if (stopped || checked) console.log(`billing: stopped ${stopped} cancelled auto-renew(s), checked ${checked} unpaid checkout(s)`);
   },
 } satisfies ExportedHandler<Env>;
 

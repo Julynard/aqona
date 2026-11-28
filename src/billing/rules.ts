@@ -153,3 +153,8 @@ export function renewalOf(current: Subscription | null): { autoRenew: boolean; p
 export function mustStopNow(sub: Subscription, ownEndsAt: number | null, now: number): boolean {
   return sub.cancelAtPeriodEnd && (sub.status === "active" || sub.status === "past_due") && cancelNow(sub.provider, ownEndsAt, now);
 }
+
+/** Whether the hourly check should ask PayMongo about this unpaid checkout (it had an hour to be paid). */
+export function recheckCheckout(sub: Subscription, now: number): boolean {
+  return sub.provider === "paymongo" && sub.status === "pending" && sub.createdAt <= now - 3_600_000;
+}

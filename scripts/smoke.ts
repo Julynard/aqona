@@ -131,6 +131,9 @@ const fakePayMongo = createServer((req, res) => {
     if (req.method === "POST" && path === "/v1/subscriptions/plans") return reply(200, { id: "plan_smoke_" + pmCalls.length });
     if (req.method === "POST" && path.endsWith("/cancel")) return reply(200, { id, attributes: { status: "cancelled" } });
     if (req.method === "PUT" && path.endsWith("/plan")) return reply(200, { id, attributes: { status: "active" } });
+    // Checkouts: "dropped" ones PayMongo gave up on (24 hours unpaid), "waiting" ones still payable.
+    if (req.method === "GET" && path.includes("dropped")) return reply(200, { id, attributes: { status: "incomplete_cancelled" } });
+    if (req.method === "GET" && path.includes("waiting")) return reply(200, { id, attributes: { status: "incomplete" } });
     if (req.method === "GET" && path.startsWith("/v1/subscriptions/")) return reply(200, { id, attributes: { status: "active" } });
     reply(404);
   });
@@ -736,6 +739,10 @@ else {
   };
   const soonRef = `subs_soon_${run}`, laterRef = `subs_later_${run}`;
   seedMarked(soonRef, 10 * 3_600_000); seedMarked(laterRef, 10 * 86_400_000);
+  // Unpaid checkouts: the hourly check asks PayMongo about those older than an hour.
+  const seedPending = (ref: string, age: number) => localSql(`insert into billing_subscription (id, workspace_id, provider, provider_ref, plan, cycle, status, cancel_at_period_end, starts_at, created_by, created_at, updated_at) values ('${ref}', '${WS_SQL}', 'paymongo', '${ref}', 'pro', 'month', 'pending', 0, ${Date.now() - age}, 'smoke', ${Date.now() - age}, ${Date.now() - age})`);
+  const droppedRef = `subs_dropped_${run}`, waitingRef = `subs_waiting_${run}`, freshRef = `subs_dropped_fresh_${run}`;
+  seedPending(droppedRef, 25 * 3_600_000); seedPending(waitingRef, 2 * 3_600_000); seedPending(freshRef, 10 * 60_000);
   mark = pmCalls.length;
   const cron = await fetch(B + "/__scheduled?cron=17+*+*+*+*");
   if (cron.status === 404) { console.log("FAIL hourly check: run the dev server with --test-scheduled (npm run dev does)"); fails++; }
@@ -743,8 +750,11 @@ else {
     const statusOf = async (ref: string) => (await billing()).subscriptions.find((x) => x.id === ref)?.status;
     check("hourly check: a cancelled auto-renew charged within 36 hours is stopped at PayMongo", pmCalls.slice(mark).includes(`POST /v1/subscriptions/${soonRef}/cancel`) && (await statusOf(soonRef)) === "canceled", JSON.stringify(pmCalls.slice(mark)));
     check("hourly check: one charged in 10 days is left alone", !pmCalls.slice(mark).some((c) => c.includes(laterRef)) && (await statusOf(laterRef)) === "active");
+    check("hourly check: a checkout PayMongo dropped is closed here", (await statusOf(droppedRef)) === "canceled");
+    check("hourly check: a checkout PayMongo still waits on stays open", pmCalls.slice(mark).includes(`GET /v1/subscriptions/${waitingRef}`) && (await statusOf(waitingRef)) === "pending");
+    check("hourly check: a checkout under an hour old isn't asked about yet", !pmCalls.slice(mark).some((c) => c.includes(freshRef)) && (await statusOf(freshRef)) === "pending");
   }
-  localSql(`update billing_subscription set status = 'canceled' where id = '${laterRef}'`);
+  localSql(`update billing_subscription set status = 'canceled' where id in ('${laterRef}', '${waitingRef}', '${freshRef}')`);
   // A first payment recorded once but cut short before its status was saved: PayMongo's retry finishes it.
   const retryRef = `subs_retry_${run}`, retryId = `retry-${run}`;
   localSql(`insert into billing_subscription (id, workspace_id, provider, provider_ref, plan, cycle, status, cancel_at_period_end, starts_at, created_by, created_at, updated_at) values ('${retryId}', '${WS_SQL}', 'paymongo', '${retryRef}', 'pro', 'month', 'pending', 0, ${Date.now()}, 'smoke', ${Date.now()}, ${Date.now()})`);

@@ -4,10 +4,11 @@
 // payment id is recorded once (unique per method) and every other step can run twice.
 
 import { periodsOf, insertPeriod } from "../periods.ts";
-import { isFirstPayment, mustStopNow, nextStatus, periodForPayment, planForRenewal } from "./rules.ts";
+import { isFirstPayment, mustStopNow, nextStatus, periodForPayment, planForRenewal, recheckCheckout } from "./rules.ts";
 import type { BillingEvent, Provider, Subscription } from "./rules.ts";
-import { cancelledStillRenewing, eventSeen, knownPrices, recordEvent, setSubscription, subscriptionByRef, subscriptionsOf } from "./store.ts";
-import { PAYMONGO_TEST_NOTE, paymongoLive, providerApi } from "./providers.ts";
+import { cancelledStillRenewing, eventSeen, pendingCheckouts, knownPrices, recordEvent, setSubscription, subscriptionByRef, subscriptionsOf } from "./store.ts";
+import { PAYMONGO_TEST_NOTE, paymongoLive, paymongoOf, providerApi } from "./providers.ts";
+import { PayMongoError } from "./paymongo.ts";
 
 const live = (s: Subscription): boolean => s.status === "pending" || s.status === "active" || s.status === "past_due";
 
@@ -86,4 +87,46 @@ export async function stopCancelledRenewals(env: Env, now = Date.now()): Promise
     catch (e) { console.error("billing: couldn't stop a cancelled auto-renew", sub.providerRef, e instanceof Error ? e.message : e); }
   }
   return stopped;
+}
+
+/**
+ * Reads a PayMongo subscription still waiting for its first payment. A paid first invoice is applied like the
+ * webhook would (same invoice id, so it counts once); a dropped checkout is marked cancelled. Returns PayMongo's
+ * reason when the last try failed (unless `withError` is false).
+ */
+export async function syncPayMongo(env: Env, sub: Subscription, now: number, withError = true): Promise<string | null> {
+  const pm = paymongoOf(env);
+  if (!pm) return null;
+  try {
+    const s = await pm.subscription(sub.providerRef);
+    if (s.invoice?.status === "paid") {
+      await applyBillingEvent(env, "paymongo", { id: "sync_" + s.invoice.id, type: "payment.paid", subRef: sub.providerRef, paymentId: s.invoice.id, amountPhp: s.invoice.amountPhp, paidAt: now }, now);
+      return null;
+    }
+    if (s.status === "incomplete_cancelled" || s.status === "cancelled") {
+      await applyBillingEvent(env, "paymongo", { id: "sync_cancel_" + sub.providerRef, type: "subscription.canceled", subRef: sub.providerRef }, now);
+      return null;
+    }
+    if (!withError || !s.paymentIntentId) return null;
+    const pi = await pm.paymentIntent(s.paymentIntentId);
+    return pi.status === "awaiting_payment_method" ? pi.error : null;
+  } catch (e) {
+    if (!(e instanceof PayMongoError)) throw e;
+    console.error("billing: sync", e.message);
+    return null;
+  }
+}
+
+/**
+ * Hourly (Worker cron): PayMongo checkouts still unpaid here after an hour are checked with PayMongo. One it dropped
+ * (unpaid for 24 hours) is closed; one paid without its notice reaching us is applied.
+ */
+export async function recheckCheckouts(env: Env, now = Date.now()): Promise<number> {
+  let checked = 0;
+  for (const sub of await pendingCheckouts(env.DB, "paymongo")) {
+    if (!recheckCheckout(sub, now)) continue;
+    await syncPayMongo(env, sub, now, false);
+    checked++;
+  }
+  return checked;
 }
