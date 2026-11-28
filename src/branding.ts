@@ -1,6 +1,9 @@
 // A paid shop's own look (Pro and Max): main colour, ticket paper colour and logo.
 // Status colours (Waiting, Notified, Done…) and the alarm red never change, so customers are never confused.
 
+import { periodsOf } from "./periods.ts";
+import { planState } from "./plan-state.ts";
+
 export const DEFAULT_ACCENT = "#0B6FB8"; // Aqo Blue
 export const DEFAULT_PAPER = "#CFE4F5";
 const INK = "#0A2A4A";
@@ -46,11 +49,17 @@ export function paperProblem(hex: string): string | null {
 
 export const isPaid = (plan: string | null | undefined): boolean => plan === "pro" || plan === "max";
 
-/** The shop's branding row and plan. Branding only shows while the shop is on a paid plan. */
-export async function brandingFor(db: D1Database, workspaceId: string): Promise<{ plan: string; branding: Branding }> {
-  const r = await db.prepare('select o.plan as plan, b.accent as accent, b.paper as paper, b.logo_key as logoKey from "organization" o left join "branding" b on b.workspace_id = o.id where o.id = ?')
-    .bind(workspaceId).first<{ plan: string | null; accent: string | null; paper: string | null; logoKey: string | null }>();
-  return { plan: r?.plan ?? "free", branding: { accent: r?.accent ?? null, paper: r?.paper ?? null, logoKey: r?.logoKey ?? null } };
+/** The shop's saved branding (kept even while the shop is on Free). */
+export async function brandingOf(db: D1Database, workspaceId: string): Promise<Branding> {
+  const r = await db.prepare('select accent, paper, logo_key as logoKey from "branding" where workspace_id = ?')
+    .bind(workspaceId).first<{ accent: string | null; paper: string | null; logoKey: string | null }>();
+  return { accent: r?.accent ?? null, paper: r?.paper ?? null, logoKey: r?.logoKey ?? null };
+}
+
+/** The shop's branding and its plan right now (from its paid periods). Branding only shows while the shop is on a paid plan. */
+export async function brandingFor(db: D1Database, workspaceId: string, now = Date.now()): Promise<{ plan: string; branding: Branding }> {
+  const [periods, branding] = await Promise.all([periodsOf(db, workspaceId), brandingOf(db, workspaceId)]);
+  return { plan: planState(periods, now).plan, branding };
 }
 
 export async function saveBranding(db: D1Database, workspaceId: string, b: Branding, now = Date.now()): Promise<void> {

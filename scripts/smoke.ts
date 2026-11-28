@@ -359,9 +359,17 @@ check("owner turns nearby-only off", (await post("/api/settings", { nearbyOnly: 
 staff.close();
 
 // ---------- branding (paid plans) ----------
-// Plans are switched by Aqona's own people; here straight in the local database.
-const setPlan = (plan: string) => execFileSync("npx", ["wrangler", "d1", "execute", "aqona", "--local", "--command",
-  `update "organization" set plan = '${plan}' where id = '${WS.replace(/'/g, "")}'`], { stdio: "ignore" });
+// A shop's plan comes from its paid periods; here they are written straight in the local database.
+// setPlan("pro") adds 30 days of free Pro from now; setPlan("free") voids every period of the shop.
+const localSql = (sql: string) => execFileSync("npx", ["wrangler", "d1", "execute", "aqona", "--local", "--command", sql], { stdio: "ignore" });
+const WS_SQL = WS.replace(/'/g, "");
+const setPeriod = (startsAt: number, endsAt: number) => localSql(
+  `update "plan_period" set voided_at = ${Date.now()}, voided_by = 'smoke' where workspace_id = '${WS_SQL}' and voided_at is null; ` +
+  `insert into "plan_period" (id, workspace_id, plan, cycle, starts_at, ends_at, amount_php, method, recorded_by, created_at) ` +
+  `values (lower(hex(randomblob(16))), '${WS_SQL}', 'pro', 'custom', ${Math.round(startsAt)}, ${Math.round(endsAt)}, 0, 'comp', 'smoke', ${Date.now()})`);
+const setPlan = (plan: "pro" | "free") => plan === "pro"
+  ? setPeriod(Date.now() - 60_000, Date.now() + 30 * 86_400_000)
+  : localSql(`update "plan_period" set voided_at = ${Date.now()}, voided_by = 'smoke' where workspace_id = '${WS_SQL}' and voided_at is null`);
 const brandPost = (body: Record<string, unknown>, cookie = cookieA) => site("/api/app/branding", cookie, { method: "POST", body: JSON.stringify({ workspaceId: WS, ...body }) });
 const putLogo = (bytes: Uint8Array, type: string) => fetch(B + "/api/app/branding/logo?workspaceId=" + WS, { method: "PUT", headers: { "Content-Type": type, Origin: B, Cookie: cookieA }, body: bytes });
 const PNG = Uint8Array.from(atob("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="), (c) => c.charCodeAt(0));
