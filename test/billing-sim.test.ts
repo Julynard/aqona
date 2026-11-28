@@ -20,6 +20,11 @@ test("simulated ids and amounts", () => {
   assert.notEqual(a.id, b.id);
   assert.notEqual(a.paymentId, b.paymentId);
   assert.equal(simulated.checkoutUrl("abc"), "/app/billing/checkout/abc");
+  // A checkout's own payment always has the same ids, so paying it twice at once is caught as a repeat.
+  const k1 = simulated.paidEvent(sub, 1, "first_s1"), k2 = simulated.paidEvent(sub, 2, "first_s1");
+  if (k1.type !== "payment.paid" || k2.type !== "payment.paid") throw new Error("wrong type");
+  assert.equal(k1.id, k2.id);
+  assert.equal(k1.paymentId, k2.paymentId);
   const e = simulated.event("subscription.ended", sub);
   assert.equal(e.type, "subscription.ended");
   assert.equal(e.subRef, "sim_abc");

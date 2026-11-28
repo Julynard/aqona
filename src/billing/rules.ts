@@ -76,11 +76,12 @@ export function changeKind(state: PlanState, current: Subscription | null, plan:
 }
 
 /**
- * Which payment provider this person may use. Simulated (test) payments: anyone on a local dev server, only
- * Aqona's own people anywhere else, so nobody gets free Pro on the live site. PayMongo arrives in a later change.
+ * Which payment provider this person may use. Simulated (test) payments: everyone only when PAYMENT_TEST_EVERYONE
+ * is "1" (set in local .dev.vars, never on the live site), otherwise only Aqona's own people, so nobody gets free
+ * Pro on the live site. PayMongo arrives in a later change.
  */
-export function billingProvider(setting: string | undefined, hostname: string, superadmin: boolean): Provider | null {
-  if (setting === "simulated") return hostname === "127.0.0.1" || hostname === "localhost" || superadmin ? "simulated" : null;
+export function billingProvider(setting: string | undefined, testEveryone: string | undefined, superadmin: boolean): Provider | null {
+  if (setting === "simulated") return testEveryone === "1" || superadmin ? "simulated" : null;
   return null;
 }
 

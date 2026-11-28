@@ -37,7 +37,12 @@ export async function setSubscription(db: D1Database, id: string, patch: Partial
   await db.prepare(`update "billing_subscription" set ${sets.join(", ")}, updated_at = ? where id = ?`).bind(...vals, now, id).run();
 }
 
-/** Stores an event by its id. false = this event was seen before (a repeat), so it must not be handled again. */
+/** Whether this event was already handled (it is marked only after it was handled in full). */
+export async function eventSeen(db: D1Database, provider: Provider, id: string): Promise<boolean> {
+  return !!(await db.prepare('select 1 as x from "billing_event" where provider = ? and id = ?').bind(provider, id).first());
+}
+
+/** Marks an event as handled. false = it was already marked. */
 export async function recordEvent(db: D1Database, provider: Provider, ev: BillingEvent, now = Date.now()): Promise<boolean> {
   const r = await db.prepare('insert or ignore into "billing_event" (provider, id, type, received_at, raw) values (?, ?, ?, ?, ?)')
     .bind(provider, ev.id, ev.type, now, JSON.stringify(ev)).run();

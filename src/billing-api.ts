@@ -15,7 +15,7 @@ import { planBanner, planChip } from "./over-limit.ts";
 import { billingProvider, changeKind, currentSubscription, renewalOf, scheduledSubscription } from "./billing/rules.ts";
 import type { Provider, Subscription } from "./billing/rules.ts";
 import { insertSubscription, subscriptionById, subscriptionsOf, setSubscription } from "./billing/store.ts";
-import { applyBillingEvent } from "./billing/events.ts";
+import { applyBillingEvent, providerApi } from "./billing/events.ts";
 import { simulated } from "./billing/simulated.ts";
 import { fill, safeJson } from "./html.ts";
 
@@ -27,7 +27,8 @@ const NOT_OWNER = "Only the owner can manage billing.";
 
 /** Which provider this person may pay with right now (null = paid plans are "coming soon" for them). */
 export function providerFor(env: Env, request: Request, email: string): Provider | null {
-  return billingProvider(env.PAYMENT_PROVIDER, new URL(request.url).hostname, isSuperadmin(email, env.SUPERADMIN_EMAILS));
+  void request;
+  return billingProvider(env.PAYMENT_PROVIDER, env.PAYMENT_TEST_EVERYONE, isSuperadmin(email, env.SUPERADMIN_EMAILS));
 }
 
 async function isOwner(env: Env, session: SessionInfo, workspaceId: string): Promise<boolean> {
@@ -98,12 +99,17 @@ export async function handleBillingApi(request: Request, env: Env, session: Sess
     if (!current || current.status !== "active" || current.cancelAtPeriodEnd === cancel) {
       return json({ error: cancel ? "There's no auto-renew to cancel." : "Auto-renew is already on." }, 409);
     }
-    if (current.provider === "simulated") { if (cancel) await simulated.cancel(current.providerRef, true); else await simulated.resume(current.providerRef); }
+    // Tell the provider first; a subscription this build can't reach is never changed only in our database.
+    const api = providerApi(current.provider);
+    if (!api) return json({ error: "This subscription can't be changed here yet. Message Aqona." }, 409);
+    if (cancel) await api.cancel(current.providerRef, true); else await api.resume(current.providerRef);
     await setSubscription(env.DB, current.id, { cancelAtPeriodEnd: cancel }, now);
     // Keeping the current plan after all: a change scheduled for the end of the paid time is called off.
     if (!cancel) {
       for (const s of subs.filter((x) => x.status === "active" && x.startsAt > now)) {
-        if (s.provider === "simulated") await simulated.cancel(s.providerRef, false);
+        const other = providerApi(s.provider);
+        if (!other) continue;
+        await other.cancel(s.providerRef, false);
         await setSubscription(env.DB, s.id, { status: "canceled", cancelAtPeriodEnd: false }, now);
       }
     }
@@ -117,7 +123,8 @@ export async function handleBillingApi(request: Request, env: Env, session: Sess
     if (sub.provider !== "simulated" || provider !== "simulated") return json({ error: "Test payments are off." }, 409);
     if (sub.status !== "pending") return json({ error: "This checkout is already finished." }, 409);
     if (body.outcome === "paid") {
-      await applyBillingEvent(env, "simulated", sub.startsAt > now + 60_000 ? simulated.event("subscription.activated", sub) : simulated.paidEvent(sub, now), now);
+      // Fixed ids for this checkout's own payment: paying it twice at once counts once.
+      await applyBillingEvent(env, "simulated", sub.startsAt > now + 60_000 ? simulated.event("subscription.activated", sub, "first_" + sub.id) : simulated.paidEvent(sub, now, "first_" + sub.id), now);
       return json({ ok: true, next: "/app/billing/done?sub=" + sub.id });
     }
     if (body.outcome === "declined") {

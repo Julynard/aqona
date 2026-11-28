@@ -18,3 +18,5 @@ TURNSTILE_SECRET_KEY=1x0000000000000000000000000000000AA
 SUPERADMIN_EMAILS=smoke-admin@aqona.test
 # Payments: test checkout with no real money (local: everyone; live site: only SUPERADMIN_EMAILS). Unset = "coming soon".
 PAYMENT_PROVIDER=simulated
+# Local only: test payments for every account (without it only SUPERADMIN_EMAILS can use them). Never set this on the live site.
+PAYMENT_TEST_EVERYONE=1

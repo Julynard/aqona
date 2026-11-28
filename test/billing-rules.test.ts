@@ -99,13 +99,13 @@ test("plan change kinds", () => {
   assert.equal(changeKind(pro, null, "pro", "month"), "schedule"); // free time or an outside payment, no subscription yet
 });
 
-test("simulated payments only locally or for admins", () => {
-  assert.equal(billingProvider("simulated", "127.0.0.1", false), "simulated");
-  assert.equal(billingProvider("simulated", "localhost", false), "simulated");
-  assert.equal(billingProvider("simulated", "aqona.tagoonjulynard.workers.dev", false), null);
-  assert.equal(billingProvider("simulated", "aqona.tagoonjulynard.workers.dev", true), "simulated");
-  assert.equal(billingProvider(undefined, "localhost", true), null);
-  assert.equal(billingProvider("paymongo", "localhost", true), null);
+test("test payments for everyone only when the local setting says so, else only admins", () => {
+  assert.equal(billingProvider("simulated", "1", false), "simulated");
+  assert.equal(billingProvider("simulated", undefined, false), null);
+  assert.equal(billingProvider("simulated", "", false), null);
+  assert.equal(billingProvider("simulated", undefined, true), "simulated");
+  assert.equal(billingProvider(undefined, "1", true), null);
+  assert.equal(billingProvider("paymongo", "1", true), null);
 });
 
 test("auto-renew comes from the subscription paying now", () => {

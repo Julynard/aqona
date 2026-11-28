@@ -13,8 +13,9 @@ export const simulated = {
   /** Our own subscription row is the only record, so there's nothing to tell a provider. */
   async cancel(_ref: string, _atPeriodEnd: boolean): Promise<void> {},
   async resume(_ref: string): Promise<void> {},
-  paidEvent: (sub: Subscription, now: number): BillingEvent =>
-    ({ id: "simevt_" + crypto.randomUUID(), type: "payment.paid", subRef: sub.providerRef, paymentId: "simpay_" + crypto.randomUUID(), amountPhp: PRICES[sub.plan][sub.cycle], paidAt: now }),
-  event: (type: "payment.failed" | "subscription.activated" | "subscription.canceled" | "subscription.ended", sub: Subscription): BillingEvent =>
-    ({ id: "simevt_" + crypto.randomUUID(), type, subRef: sub.providerRef }),
+  /** `key` fixes the ids (a checkout's own payment), so the same payment sent twice is caught as a repeat. */
+  paidEvent: (sub: Subscription, now: number, key?: string): BillingEvent =>
+    ({ id: "simevt_" + (key ?? crypto.randomUUID()), type: "payment.paid", subRef: sub.providerRef, paymentId: "simpay_" + (key ?? crypto.randomUUID()), amountPhp: PRICES[sub.plan][sub.cycle], paidAt: now }),
+  event: (type: "payment.failed" | "subscription.activated" | "subscription.canceled" | "subscription.ended", sub: Subscription, key?: string): BillingEvent =>
+    ({ id: "simevt_" + (key ?? crypto.randomUUID()), type, subRef: sub.providerRef }),
 };

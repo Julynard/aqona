@@ -522,7 +522,9 @@ const meBill = async (): Promise<MeBill> => ((await (await site("/api/app/me", c
   check("another shop's owner can't pay it (403)", (await billPost("/simulate", { subscriptionId: pro.id, outcome: "paid" }, cookieB)).status === 403);
   const declined = await simulate(pro.id, "declined");
   check("card declined (test): not paid, plan stays Free", declined.ok && ((await declined.json()) as { ok: boolean }).ok === false && (await meBill()).plan === "free");
-  const paid = await simulate(pro.id, "paid");
+  // Two taps at once (two tabs): only one payment may count.
+  const both = await Promise.all([simulate(pro.id, "paid"), simulate(pro.id, "paid")]);
+  const paid = both.find((r) => r.ok) ?? both[0]!;
   const paidBody = (await paid.json()) as { ok: boolean; next: string };
   check("pay (test): goes to the checking page", paid.ok && paidBody.next === "/app/billing/done?sub=" + pro.id, JSON.stringify(paidBody));
   check("checking page loads", (await site(paidBody.next, cookieA)).status === 200);
@@ -530,11 +532,15 @@ const meBill = async (): Promise<MeBill> => ((await (await site("/api/app/me", c
   check("paid: shop is on Pro with auto-renew on and no banner", me1.plan === "pro" && me1.billing.autoRenew && me1.banner === null, JSON.stringify(me1));
   check("paying the same checkout again is refused (409)", (await simulate(pro.id, "paid")).status === 409);
   const b1 = await billing();
-  check("one payment recorded for that checkout", b1.payments.filter((x) => x.subscriptionId === pro.id).length === 1 && b1.current?.id === pro.id);
+  check("one payment recorded for that checkout (two taps at once)", b1.payments.filter((x) => x.subscriptionId === pro.id).length === 1 && b1.current?.id === pro.id);
   check("same plan again is refused (409)", (await checkout("pro", "month")).status === 409);
   check("cancel auto-renew", (await billPost("/cancel", { workspaceId: WS })).ok && (await billing()).current?.cancelAtPeriodEnd === true);
   check("buying the plan being cancelled says turn auto-renew back on (409)", (await checkout("pro", "month")).error === "Turn auto-renew back on instead.");
   check("turn auto-renew back on", (await billPost("/resume", { workspaceId: WS })).ok && (await billing()).current?.cancelAtPeriodEnd === false);
+  // A change scheduled for later, then an upgrade: the scheduled one must not survive (no double charging).
+  const later = await checkout("pro", "year");
+  await simulate(later.id, "paid");
+  check("Pro yearly scheduled for when Pro monthly ends", (await billing()).scheduled?.id === later.id);
   // Upgrade: Max starts now and replaces Pro at once.
   const max = await checkout("max", "month");
   const t0 = Date.now();
@@ -544,6 +550,7 @@ const meBill = async (): Promise<MeBill> => ((await (await site("/api/app/me", c
   check("upgrade to Max: on Max now", (await meBill()).plan === "max" && b2.current?.id === max.id);
   check("upgrade to Max: starts now, not after Pro ends", !!maxPeriod && Math.abs(maxPeriod.startsAt - t0) < 60_000, JSON.stringify(maxPeriod));
   check("upgrade to Max: the Pro subscription is cancelled", b2.subscriptions.find((x) => x.id === pro.id)?.status === "canceled", JSON.stringify(b2.subscriptions));
+  check("upgrade to Max: the scheduled Pro yearly is cancelled too", b2.subscriptions.find((x) => x.id === later.id)?.status === "canceled" && b2.scheduled === null, JSON.stringify(b2.subscriptions));
   // Downgrade: Pro starts when the Max month ends; Max stops renewing then.
   const down = await checkout("pro", "month");
   const b3 = await billing();
@@ -556,6 +563,17 @@ const meBill = async (): Promise<MeBill> => ((await (await site("/api/app/me", c
     const b5 = await billing();
     return b5.scheduled === null && b5.current?.plan === "max" && !b5.current.cancelAtPeriodEnd && b5.subscriptions.find((x) => x.id === down.id)?.status === "canceled";
   })());
+  // Two changes scheduled one after the other: only the newest is kept.
+  const d1 = await checkout("pro", "month"); await simulate(d1.id, "paid");
+  const d2 = await checkout("pro", "year"); await simulate(d2.id, "paid");
+  const b6 = await billing();
+  check("a second scheduled change replaces the first", b6.scheduled?.id === d2.id && b6.subscriptions.find((x) => x.id === d1.id)?.status === "canceled" &&
+    b6.subscriptions.filter((x) => x.status === "active" && x.startsAt > Date.now()).length === 1, JSON.stringify(b6.subscriptions.map((x) => [x.plan, x.cycle, x.status])));
+  await billPost("/resume", { workspaceId: WS }); // keep Max for the admin checks
+  // A subscription with a provider this build can't reach is never changed only in our database.
+  const wsB = ((await (await site("/api/app/me", cookieB)).json()) as { workspaces: { id: string; role: string }[] }).workspaces.find((w) => w.role === "owner")!.id;
+  localSql(`insert into billing_subscription (id, workspace_id, provider, provider_ref, plan, cycle, status, cancel_at_period_end, starts_at, created_by, created_at, updated_at) values (lower(hex(randomblob(16))), '${wsB.replace(/'/g, "")}', 'paymongo', 'sub_smoke_${run}', 'pro', 'month', 'active', 0, ${Date.now() - 60_000}, 'smoke', ${Date.now()}, ${Date.now()})`);
+  check("cancelling a subscription we can't reach is refused (409)", (await billPost("/cancel", { workspaceId: wsB }, cookieB)).status === 409);
   check("dashboard has a Billing tab", (await (await site("/app", cookieA)).text()).includes('id="tab-billing"'));
 }
 
