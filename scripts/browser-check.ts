@@ -1,0 +1,122 @@
+// Opens every page in headless Chrome against a running `npm run dev` and fails on any script error or any
+// script the page's security policy blocked. Then clicks a few buttons on each page to prove they still work.
+//   node scripts/browser-check.ts [http://127.0.0.1:8787]
+// Uses Chrome's DevTools protocol over Node's built-in WebSocket (no extra packages).
+
+import { spawn } from "node:child_process";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { devLogin } from "./dev-login.ts";
+
+const B = process.argv[2] ?? "http://127.0.0.1:8787";
+const run = Date.now().toString(36);
+let fails = 0;
+const check = (name: string, ok: boolean, extra = "") => { console.log(`${ok ? "PASS" : "FAIL"} ${name}${ok || !extra ? "" : " — " + extra}`); if (!ok) fails++; };
+
+// ---------- set up: an owner with a shop, a ticket, and an admin ----------
+const site = (p: string, cookie: string, init: RequestInit = {}) =>
+  fetch(B + p, { ...init, headers: { "Content-Type": "application/json", Origin: B, Cookie: cookie, ...(init.headers as Record<string, string> | undefined) } });
+const owner = await devLogin(`browser-${run}@example.com`, B);
+const shop = (await (await site("/api/app/onboard", owner, { method: "POST", body: JSON.stringify({ businessName: `Browser Shop ${run}` }) })).json()) as { slug: string };
+const Q = "/q/" + shop.slug;
+const ticket = (await (await fetch(B + Q + "/api/join", { method: "POST", headers: { "Content-Type": "application/json", "CF-Connecting-IP": "10.7.7.7", "x-captcha-response": "XXXX.DUMMY.TOKEN.XXXX" }, body: "{}" })).json()) as { id: string };
+const admin = await devLogin("smoke-admin@aqona.test", B);
+
+// ---------- Chrome ----------
+const profile = mkdtempSync(join(tmpdir(), "aqona-chrome-"));
+const chrome = spawn("google-chrome", ["--headless=new", "--remote-debugging-port=9333", `--user-data-dir=${profile}`, "--no-first-run", "about:blank"], { stdio: "ignore" });
+let wsUrl = "";
+for (let i = 0; i < 50 && !wsUrl; i++) {
+  try { wsUrl = ((await (await fetch("http://127.0.0.1:9333/json/version")).json()) as { webSocketDebuggerUrl: string }).webSocketDebuggerUrl; }
+  catch { await new Promise((r) => setTimeout(r, 200)); }
+}
+const ws = new WebSocket(wsUrl);
+await new Promise((r) => ws.addEventListener("open", r, { once: true }));
+let nextId = 0;
+const pending = new Map<number, (v: { result?: Record<string, unknown>; error?: unknown }) => void>();
+const events: { method: string; params: Record<string, unknown>; sessionId?: string }[] = [];
+ws.addEventListener("message", (e) => {
+  const m = JSON.parse(String(e.data));
+  if (m.id && pending.has(m.id)) { pending.get(m.id)!(m); pending.delete(m.id); } else if (m.method) events.push(m);
+});
+const send = (method: string, params: Record<string, unknown> = {}, sessionId?: string): Promise<Record<string, unknown>> =>
+  new Promise((res, rej) => {
+    const id = ++nextId;
+    pending.set(id, (m) => (m.error ? rej(new Error(method + " " + JSON.stringify(m.error))) : res(m.result ?? {})));
+    ws.send(JSON.stringify({ id, method, params, ...(sessionId ? { sessionId } : {}) }));
+  });
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/** Opens `path` (with `cookie`), waits, and returns the problems seen plus a function to run JS in the page. */
+async function open(path: string, cookie = "") {
+  const { targetId } = (await send("Target.createTarget", { url: "about:blank" })) as { targetId: string };
+  const { sessionId } = (await send("Target.attachToTarget", { targetId, flatten: true })) as { sessionId: string };
+  for (const d of ["Page", "Runtime", "Log", "Network"]) await send(d + ".enable", {}, sessionId);
+  await send("Network.clearBrowserCookies", {}, sessionId);
+  for (const c of cookie.split(/;\s*/).filter(Boolean)) {
+    const [name, ...v] = c.split("=");
+    await send("Network.setCookie", { name, value: v.join("="), url: B }, sessionId);
+  }
+  // Blocked scripts and handlers show up as "securitypolicyviolation" events; collect them in the page.
+  await send("Page.addScriptToEvaluateOnNewDocument", { source: "window.__csp=[];document.addEventListener('securitypolicyviolation',e=>window.__csp.push(e.violatedDirective+' '+(e.blockedURI||'inline')+' '+(e.sample||'')))" }, sessionId);
+  const start = events.length;
+  await send("Page.navigate", { url: B + path }, sessionId);
+  await sleep(2500);
+  const evalIn = async (expr: string) => ((await send("Runtime.evaluate", { expression: expr, awaitPromise: true, returnByValue: true }, sessionId)) as { result: { value: unknown } }).result.value;
+  const problems = () => [
+    ...events.slice(start).filter((e) => e.sessionId === sessionId && e.method === "Runtime.exceptionThrown")
+      .map((e) => "error: " + JSON.stringify((e.params.exceptionDetails as { exception?: { description?: string }; text?: string }).exception?.description ?? (e.params.exceptionDetails as { text?: string }).text).slice(0, 200)),
+    ...events.slice(start).filter((e) => e.sessionId === sessionId && e.method === "Log.entryAdded" && (e.params.entry as { level: string; source: string }).level === "error" && (e.params.entry as { source: string }).source !== "network")
+      .filter((t) => !/navigator\.vibrate because user hasn't tapped/.test((t.params.entry as { text: string }).text)).map((e) => "log: " + (e.params.entry as { text: string }).text.slice(0, 200)),
+  ];
+  const close = () => send("Target.closeTarget", { targetId });
+  return { evalIn, problems, close };
+}
+
+async function page(name: string, path: string, cookie = "", clicks: [string, string, string][] = []) {
+  const p = await open(path, cookie);
+  for (const [what, action, proof] of clicks) {
+    await p.evalIn(action);
+    await sleep(700);
+    check(`${name}: ${what}`, (await p.evalIn(proof)) === true);
+  }
+  const csp = (await p.evalIn("window.__csp")) as string[];
+  const all = [...p.problems(), ...csp.map((c) => "blocked: " + c)];
+  check(`${name}: no script errors or blocked scripts`, all.length === 0, all.join(" | "));
+  await p.close();
+}
+
+const q = (sel: string) => `document.querySelector(${JSON.stringify(sel)})`;
+try {
+  await page("home", "/");
+  await page("about", "/about");
+  await page("privacy", "/privacy");
+  await page("login", "/login", "", [["Google button or email form is there", "0", `!!${q("#emailForm, form")}`]]);
+  await page("join page", Q, "", [
+    ["Report link points at the form", "0", `${q(".reportLink")}.getAttribute('href').endsWith('/report')`],
+    // (A click from here isn't a real tap, so only check that the button started taking a number.)
+    ["Take a number starts", `${q("#joinBtn")}.click()`, `${q("#joinBtn")}.textContent === 'Taking a number…'`],
+  ]);
+  await page("ticket page", Q + "/t/" + ticket.id);
+  await page("display", Q + "/display");
+  await page("report form", Q + "/report", "", [["send without a reason says what's missing", `${q("#send")}.click()`, `${q("#err")}.textContent.includes("Pick")`]]);
+  await page("counter page", Q + "/staff", owner, [
+    ["Kiosk mode button works", `${q("[data-click=go][data-key=kiosk]")}.click()`, "location.hash === '#kiosk'"],
+    ["Exit kiosk works", `${q(".kioskbar button")}.click()`, "location.hash !== '#kiosk'"],
+    ["the sidebar opens Settings", `${q("[data-click=go][data-key=settings]")}.click()`, "location.hash === '#settings'"],
+    ["Wi-Fi password Show/Hide works", `${q("#wifiShow")}.click()`, `${q("#wifiPass")}.type === 'text' && ${q("#wifiShow")}.textContent === 'Hide'`],
+    ["back to the counter", `${q("[data-click=go][data-key=queue]")}.click()`, "location.hash === '#queue'"],
+    ["Notify on a ticket works", `[...document.querySelectorAll('#list button')].find(b => /Notify/.test(b.textContent)).click()`, `[...document.querySelectorAll('#list')].some(l => /Notified|Sending|Alert/.test(l.textContent))`],
+    ["Done on a ticket works", `[...document.querySelectorAll('#list button')].find(b => b.textContent === 'Done').click()`, `new Promise(r => setTimeout(() => r(/Done/.test(document.querySelector('#list').textContent)), 1500))`],
+  ]);
+  await page("poster", Q + "/qr", owner);
+  await page("dashboard", "/app", owner, [["Billing tab opens", "location.hash = '#billing'", `!${q("#tab-billing")}.classList.contains('hide')`]]);
+  await page("admin", "/admin", admin, [["Reports tab opens", "location.hash = '#reports'", `!${q("#tab-reports")}.classList.contains('hide')`]]);
+} finally {
+  ws.close();
+  await new Promise((r) => { chrome.once("exit", r); chrome.kill(); });
+  rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+}
+console.log(fails ? `\n${fails} FAILED` : "\nALL PASSED");
+process.exit(fails ? 1 : 0);

@@ -192,7 +192,7 @@
   <a class="brand" href="/app#home"><b>aqo</b>na</a>
   <span class="grow"></span>
   <a class="planchip hide" id="planChip" href="/#pricing">Free plan · <span>See Pro</span></a>
-  <span class="signedas hide" id="signedAs"><span class="who">Signed in as <b id="signedEmail"></b> ·</span><button type="button" class="linkbtn" onclick="signOut()">Sign out</button></span>
+  <span class="signedas hide" id="signedAs"><span class="who">Signed in as <b id="signedEmail"></b> ·</span><button type="button" class="linkbtn" data-click="signOut">Sign out</button></span>
   <details class="acct" id="acct">
     <summary aria-label="Account menu"><span class="avatar" id="avatar" aria-hidden="true"></span><span class="nm" id="whoName"></span>
       <svg class="caret" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></summary>
@@ -202,7 +202,7 @@
       <a href="/app#account">Account</a>
       <a href="/app#billing" class="hide" id="billingLink">Billing</a>
       <a href="/admin" class="hide" id="adminLink">Admin</a>
-      <button onclick="signOut()">Sign out</button>
+      <button data-click="signOut">Sign out</button>
     </div>
   </details>
 </header>
@@ -238,9 +238,9 @@
             <ul><li>Up to 10 counters</li><li>Unlimited staff</li><li>Branches, food-park QR</li><li>Priority support</li></ul></button>
         </div>
         <div class="notice hide" id="planNotice" role="alert"></div>
-        <button class="btn acc" style="min-width:240px" onclick="onbStep(2)">Continue with Free</button>
+        <button class="btn acc" style="min-width:240px" data-click="onbStep" data-step="2">Continue with Free</button>
       </div>
-      <form id="onboard" class="onbcard paper hide" onsubmit="onboard(event)">
+      <form id="onboard" class="onbcard paper hide" data-submit="onboard">
         <h1>What's your shop called?</h1>
         <div class="sub" style="margin:0;font-size:15px">Customers see this on their ticket.</div>
         <label for="biz">Business name</label>
@@ -248,22 +248,22 @@
         <label for="you">Owner name</label>
         <input id="you" class="field" maxlength="60" placeholder="Ana Reyes" autocomplete="name">
         <div class="counterbox">We'll make your first counter for you: <b>Counter 1</b>.<br>Its QR opens <b id="slugPreview"></b></div>
-        <div class="row" style="justify-content:space-between;margin-top:6px"><button type="button" class="linkbtn" onclick="onbStep(1)">Back</button>
+        <div class="row" style="justify-content:space-between;margin-top:6px"><button type="button" class="linkbtn" data-click="onbStep" data-step="1">Back</button>
           <span class="row"><span class="msg bad" id="onboardMsg" role="alert"></span><button class="btn acc" id="onboardBtn">Continue</button></span></div>
       </form>
       <div id="onb3" class="onbcard hide">
         <h1>Who helps at the counter?</h1>
         <div class="sub" style="margin:0;font-size:15px">Staff notify customers and mark orders done. Only you can add or remove staff. Free includes 2.</div>
         <label for="invEmail">Their email</label>
-        <form class="row" style="flex-wrap:nowrap" onsubmit="onbInvite(event)">
+        <form class="row" style="flex-wrap:nowrap" data-submit="onbInvite">
           <input id="invEmail" class="field" type="email" placeholder="name@example.com" autocomplete="off" style="flex:1">
           <button class="btn ink" id="invBtn">Invite</button></form>
         <div class="msg bad" id="invMsg" role="alert"></div>
         <div id="invList"></div>
         <div class="linkbox" id="linkBox"><span><b id="linkTitle">Or send the link yourself</b><br><span style="color:var(--soft)" id="linkNote">Paste it in Messenger or WhatsApp. Works for 7 days.</span></span>
           <button type="button" class="iconbtn" id="linkCopy" title="Copy invite link" aria-label="Copy invite link"></button></div>
-        <div class="row" style="justify-content:space-between;margin-top:8px"><a class="linkbtn" href="/app#home" onclick="location.href='/app#home';location.reload()">Skip for now</a>
-          <a class="btn acc" href="/app#home" onclick="location.href='/app#home';location.reload()">Finish and open my shop</a></div>
+        <div class="row" style="justify-content:space-between;margin-top:8px"><a class="linkbtn" href="/app#home" data-click="openShop">Skip for now</a>
+          <a class="btn acc" href="/app#home" data-click="openShop">Finish and open my shop</a></div>
       </div>
     </section>
 
@@ -426,9 +426,9 @@ function renderBilling(){
       '<div class="sub" style="margin:0">Paid plans are coming soon. Message Aqona if you want Pro now.</div></div>' + paymentsHtml();
     return;
   }
-  const actions = !c ? '' : c.status === 'past_due' ? '<button class="btn ink" onclick="payNow()">Pay now</button><button class="btn" onclick="setRenew(false)">Stop auto-renew</button>'
-    : c.cancelAtPeriodEnd ? '<button class="btn ink" onclick="setRenew(true)">' + (sc ? 'Keep ' + NAME[c.plan] + ' instead' : 'Turn auto-renew back on') + '</button>'
-    : (sc ? '<button class="btn ink" onclick="setRenew(true)">Keep ' + NAME[c.plan] + ' instead</button>' : '') + '<button class="btn" onclick="setRenew(false)">Cancel auto-renew</button>';
+  const actions = !c ? '' : c.status === 'past_due' ? '<button class="btn ink" data-click="payNow">Pay now</button><button class="btn" data-click="setRenew" data-on="0">Stop auto-renew</button>'
+    : c.cancelAtPeriodEnd ? '<button class="btn ink" data-click="setRenew" data-on="1">' + (sc ? 'Keep ' + NAME[c.plan] + ' instead' : 'Turn auto-renew back on') + '</button>'
+    : (sc ? '<button class="btn ink" data-click="setRenew" data-on="1">Keep ' + NAME[c.plan] + ' instead</button>' : '') + '<button class="btn" data-click="setRenew" data-on="0">Cancel auto-renew</button>';
   const opts = [['pro','month'],['pro','year'],['max','month'],['max','year']].map(([p, cy]) => {
     const cur = c && c.plan === p && c.cycle === cy;
     return '<button type="button" class="bopt" aria-pressed="' + (PICK.plan === p && PICK.cycle === cy) + '" data-plan="' + p + '" data-cycle="' + cy + '">' +
@@ -443,7 +443,7 @@ function renderBilling(){
     '<div class="card sec"><h2>' + (c || d.state.status !== 'free' ? 'Change plan' : 'Pick a plan') + '</h2>' +
       '<div class="bopts" id="bopts">' + opts + '</div>' +
       '<div class="sub" style="margin:0">Higher plans start today. A lower plan or another billing cycle starts when your paid time ends. Auto-renews until you cancel.</div>' +
-      '<div class="row"><button class="btn ink" id="payBtn" onclick="startCheckout()">Continue to payment</button></div>' +
+      '<div class="row"><button class="btn ink" id="payBtn" data-click="startCheckout">Continue to payment</button></div>' +
       '<div class="berr" id="payErr" role="alert"></div></div>' + paymentsHtml();
   $('bopts').onclick = e => { const b = e.target.closest('[data-plan]'); if (!b) return; PICK = { plan: b.dataset.plan, cycle: b.dataset.cycle }; renderBilling(); };
 }
@@ -697,13 +697,13 @@ function render(){
         me.workspaces.map(w => '<div class="row" style="justify-content:space-between"><span><b>' + esc(w.name) + '</b> <span class="sub" style="margin:0">· ' +
           (w.queues[0] ? esc(counterName(w.queues[0])) : 'No counter') + '</span></span><span class="role' + (w.role === 'owner' ? ' owner' : '') + '">' + (w.role === 'owner' ? 'Owner' : 'Staff') + '</span></div>').join('') +
       '</div>' +
-      '<div class="sec"><h2>Sign out</h2><div class="row"><button class="btn" onclick="signOut()">Sign out of this device</button></div></div>' +
+      '<div class="sec"><h2>Sign out</h2><div class="row"><button class="btn" data-click="signOut">Sign out of this device</button></div></div>' +
     '</div>' +
     '<details class="risky"><summary>' + CHEV + 'Delete a counter or your account</summary><div class="inner">' +
       owned.map(w => w.queues.map(qq => '<div class="riskrow"><b>Delete “' + esc(qq.name) + '”</b>' +
         '<div class="sub" style="margin:0">Removes its QR address, every ticket and all its settings. Printed QR codes stop working.</div>' +
         '<div><button class="btn danger" data-del="' + esc(qq.id) + '" data-name="' + esc(qq.name) + '">Delete this counter</button></div></div>').join('')).join('') +
-      '<form class="riskrow" onsubmit="deleteAccount(event)"><b>Delete my account</b>' +
+      '<form class="riskrow" data-submit="deleteAccount"><b>Delete my account</b>' +
         '<div class="sub" style="margin:0">Deletes your account, your shop, every counter in it and all their data. This cannot be undone.</div>' +
         '<label for="confirmDel">Type DELETE to confirm</label>' +
         '<div class="row"><input id="confirmDel" class="field" style="max-width:220px" autocomplete="off"><button class="btn danger">Delete my account</button></div>' +
@@ -738,5 +738,25 @@ async function signOut(){
   location.href = '/';
 }
 load().catch(err => { if (err.message !== 'log in') $('loading').textContent = 'Could not load your shop. Please refresh.'; });
+
+const ACTIONS = {
+  signOut,
+  onbStep: el => onbStep(Number(el.dataset.step)),
+  onboard: (el, e) => onboard(e),
+  onbInvite: (el, e) => onbInvite(e),
+  openShop: () => { location.href = '/app#home'; location.reload(); },
+  payNow,
+  setRenew: el => setRenew(el.dataset.on === '1'),
+  startCheckout,
+  deleteAccount: (el, e) => deleteAccount(e),
+};
+// Buttons, fields and forms name the action they run (data-click, data-change, data-input, data-submit);
+// the page's security policy refuses inline event handlers. Only actions listed in ACTIONS can run,
+// each called with the element and the event.
+for (const type of ['click', 'change', 'input', 'submit']) document.addEventListener(type, e => {
+  const el = e.target.closest && e.target.closest('[data-' + type + ']');
+  const fn = el && Object.hasOwn(ACTIONS, el.dataset[type]) ? ACTIONS[el.dataset[type]] : null;
+  if (fn) fn(el, e);
+});
 </script>
 </body></html>

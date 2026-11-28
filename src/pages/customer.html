@@ -142,7 +142,7 @@
       </div>
       <!-- Bot check: stays empty unless Cloudflare asks this phone for a tap. -->
       <div id="ts"></div>
-      <button class="primary" id="joinBtn" style="margin-top:12px" onclick="join()">Take a number</button>
+      <button class="primary" id="joinBtn" style="margin-top:12px" data-click="join">Take a number</button>
       <div class="err" id="joinErr" role="alert" style="margin-top:10px"></div>
     </div>
     <div class="tear"><i></i></div>
@@ -189,7 +189,7 @@
         <div class="clock anton" id="clock"></div>
         <div style="font-size:15px;font-weight:700" id="clockLabel"></div>
       </div>
-      <button class="claim" id="claimBtn" onclick="ack()">I'm on my way</button>
+      <button class="claim" id="claimBtn" data-click="ack">I'm on my way</button>
       <div class="thanks hide" id="thanks">Thanks! See you at the counter.</div>
     </div>
   </div>
@@ -200,7 +200,7 @@
       <div class="head"><span class="shop"></span><span class="ticketNo"></span></div>
       <h1 class="anton" id="endTitle"></h1>
       <div id="endMsg" role="status"></div>
-      <button class="primary" onclick="location.href=BASE">Take a new number</button>
+      <button class="primary" data-click="newNumber">Take a new number</button>
     </div>
     <div class="tear"><i></i></div>
     <div class="stub" style="height:96px;padding:8px 19px 12px">
@@ -211,7 +211,7 @@
 
   <div class="extras hide" id="extras">
     <button class="primary hide" id="btn"></button>
-    <button class="ghost hide" id="pushBtn" onclick="enablePush(true)">Alert me even if my phone is locked</button>
+    <button class="ghost hide" id="pushBtn" data-click="enablePush">Alert me even if my phone is locked</button>
     <div class="tip hide" id="iosTip"><b>iPhone:</b> for alerts while your phone is locked, tap <b>Share</b> then <b>Add to Home Screen</b>, and open <b>Aqona</b> from your home screen.</div>
     <div class="tip" id="warn"></div>
   </div>
@@ -563,4 +563,19 @@ if (ticket) {
   showOnly('joinView');
   tsRender();
 }
+
+const ACTIONS = {
+  join,
+  ack,
+  newNumber: () => { location.href = BASE; },
+  enablePush: () => enablePush(true),
+};
+// Buttons, fields and forms name the action they run (data-click, data-change, data-input, data-submit);
+// the page's security policy refuses inline event handlers. Only actions listed in ACTIONS can run,
+// each called with the element and the event.
+for (const type of ['click', 'change', 'input', 'submit']) document.addEventListener(type, e => {
+  const el = e.target.closest && e.target.closest('[data-' + type + ']');
+  const fn = el && Object.hasOwn(ACTIONS, el.dataset[type]) ? ACTIONS[el.dataset[type]] : null;
+  if (fn) fn(el, e);
+});
 </script></body></html>
