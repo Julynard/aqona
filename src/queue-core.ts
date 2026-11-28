@@ -28,7 +28,12 @@ export interface Ticket {
   /** Claim deadline while notified / on the way; at this time the ticket becomes No show. */
   claimBy: number | null;
   subs: PushSubscriptionJSON[];
+  /** Result of the last Notify's lock-screen alert, for the staff screen. null = no alert was sent. */
+  alert: AlertResult;
 }
+
+/** "sent" = the push service accepted it (it doesn't prove the phone showed it). */
+export type AlertResult = "sending" | "sent" | "failed" | null;
 
 export interface Settings {
   autoReset: boolean;
@@ -86,6 +91,7 @@ export interface ListedTicket {
   createdAt: number;
   online: boolean;
   push: boolean;
+  alert: AlertResult;
 }
 
 /** What a "Now calling" TV shows: ticket numbers only, never names. */
@@ -245,7 +251,7 @@ export class QueueCore {
   /** `saved` is what was loaded from storage. */
   constructor({ tickets = [], meta = {} }: { tickets?: Ticket[]; meta?: Partial<Meta> } = {}) {
     // Tickets saved before the claim timer existed have no calledAt / claimBy.
-    this.tickets = new Map(tickets.map((t) => [t.id, { ...t, calledAt: t.calledAt ?? null, claimBy: t.claimBy ?? null }]));
+    this.tickets = new Map(tickets.map((t) => [t.id, { ...t, calledAt: t.calledAt ?? null, claimBy: t.claimBy ?? null, alert: t.alert ?? null }]));
     this.meta = {
       nextNum: 1,
       settings: { ...DEFAULT_SETTINGS },
@@ -298,7 +304,7 @@ export class QueueCore {
 
     const t: Ticket = {
       id, num: this.meta.nextNum++, name: String(name ?? "").trim().slice(0, NAME_MAX),
-      status: "waiting", key: cleanKey, createdAt: now, calledAt: null, claimBy: null, subs: [],
+      status: "waiting", key: cleanKey, createdAt: now, calledAt: null, claimBy: null, subs: [], alert: null,
     };
     this.tickets.set(id, t);
     if (this.meta.dayStartedAt == null) this.meta.dayStartedAt = now;
@@ -336,7 +342,11 @@ export class QueueCore {
     t.status = RESULT[action];
     if (action !== "ack" && t.calledAt == null) { t.calledAt = now; changed = true; }
     // Every Notify (including a repeat) restarts the claim timer; Done stops it.
-    if (action === "buzz") { t.claimBy = now + this.meta.settings.claimMinutes * MIN_MS; changed = true; }
+    if (action === "buzz") {
+      t.claimBy = now + this.meta.settings.claimMinutes * MIN_MS;
+      t.alert = t.subs.length ? "sending" : null; // the DO sends the push after saving, then calls alertResult
+      changed = true;
+    }
     if (action === "done" && t.claimBy != null) { t.claimBy = null; changed = true; }
     if (changed) this.#touch(t);
     return { ok: true, changed, ticket: t };
@@ -354,6 +364,14 @@ export class QueueCore {
     t.subs.push(clean);
     this.#touch(t);
     return true;
+  }
+
+  /** Record how the last Notify's lock-screen alert went. No-op if the ticket is gone. */
+  alertResult(id: string, sent: boolean): void {
+    const t = this.tickets.get(id);
+    if (!t) return;
+    t.alert = sent ? "sent" : "failed";
+    this.#touch(t);
   }
 
   /** Forget a push address the push service says is dead (HTTP 404/410). */
@@ -556,7 +574,7 @@ export class QueueCore {
   /** Tickets newest first, in the shape the staff screen uses. `isOnline(id)` comes from the DO. */
   list(isOnline: (id: string) => boolean = () => false): ListedTicket[] {
     return [...this.tickets.values()].sort((a, b) => b.num - a.num).map((t) => ({
-      id: t.id, num: t.num, name: t.name, status: t.status, createdAt: t.createdAt, online: isOnline(t.id), push: t.subs.length > 0,
+      id: t.id, num: t.num, name: t.name, status: t.status, createdAt: t.createdAt, online: isOnline(t.id), push: t.subs.length > 0, alert: t.alert,
     }));
   }
 

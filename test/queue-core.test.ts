@@ -273,6 +273,32 @@ test("push subscriptions: validated, de-duplicated by address, dead ones dropped
   assert.deepEqual(q.tickets.get(id)?.subs.map((s) => s.endpoint), [sub(2).endpoint]);
 });
 
+test("Notify alert result: sending, then sent or failed; none without alerts on", () => {
+  const q = new QueueCore();
+  const { id } = join(q).ticket;
+  const alertOf = () => q.list().find((t) => t.id === id)?.alert;
+  assert.equal(alertOf(), null, "a new ticket has no alert");
+  q.act("buzz", id);
+  assert.equal(alertOf(), null, "no alerts on: nothing is sent");
+  q.subscribe(id, sub(1));
+  q.act("buzz", id);
+  assert.equal(alertOf(), "sending");
+  q.takeChanges();
+  q.alertResult(id, true);
+  assert.equal(alertOf(), "sent");
+  assert.deepEqual(q.takeChanges().put.map((t) => t.id), [id], "the result is saved");
+  q.act("buzz", id);
+  assert.equal(alertOf(), "sending", "a repeat Notify sends again");
+  q.alertResult(id, false);
+  assert.equal(alertOf(), "failed");
+  q.alertResult("000000000000", true); // ticket removed meanwhile: no crash
+});
+
+test("tickets saved before alert results existed load with no alert", () => {
+  const q = new QueueCore({ tickets: [{ id: "abcabcabcabc", num: 1, name: "", status: "waiting", key: null, createdAt: 1, subs: [] } as never] });
+  assert.equal(q.list()[0]?.alert, null);
+});
+
 test("push addresses: only the browsers' push services are accepted", () => {
   for (const ok of [
     "https://fcm.googleapis.com/fcm/send/abc", "https://updates.push.services.mozilla.com/wpush/v2/abc",
