@@ -88,6 +88,8 @@ for (const p of ["/", "/login", "/privacy", "/about", "/sw.js", "/icon.svg", "/m
   const r = await site(p);
   check(`GET ${p} -> 200`, r.status === 200, String(r.status));
 }
+const health = await site("/healthz");
+check("healthz -> 200, database and queue object up", health.status === 200 && JSON.stringify(await health.json()) === '{"ok":true,"db":true,"queue":true}');
 check("unknown path -> 404", (await site("/nope")).status === 404);
 // ---------- search engines ----------
 for (const p of ["/robots.txt", "/sitemap.xml"]) check(`GET ${p} -> 200`, (await site(p)).status === 200);
@@ -147,11 +149,14 @@ const cookieB = await devLogin(`smoke-b-${run}@example.com`, B);
 check("email-code sign-in gives a session", !!cookieA && !!cookieB);
 const meEmpty = await (await site("/api/app/me", cookieA)).json() as { workspaces: unknown[] };
 check("a new account has no workspace yet", meEmpty.workspaces.length === 0);
+const badWifi = await site("/api/app/onboard", cookieA, { method: "POST", body: JSON.stringify({ businessName: `Smoke Shop ${run}`, wifi: { ssid: "Guest", pass: "short" } }) });
+check("onboarding with a too-short Wi-Fi password is refused (400)", badWifi.status === 400, String(badWifi.status));
 const onboardA = await (await site("/api/app/onboard", cookieA, { method: "POST", body: JSON.stringify({ businessName: `Smoke Shop ${run}`, yourName: "Ana" }) })).json() as { slug: string; workspaceId: string };
 check("Start free creates a workspace and its queue", /^smoke-shop-/.test(onboardA.slug ?? ""), JSON.stringify(onboardA));
 await site("/api/app/onboard", cookieB, { method: "POST", body: JSON.stringify({ businessName: `Other Shop ${run}` }) });
 Q = `/q/${onboardA.slug}`;
 COOKIE = cookieA;
+check("no Wi-Fi at onboarding: the poster has no Wi-Fi box data", (await pageText("/qr")).includes("const WIFI = null;"));
 const signedInHome = await (await site("/", cookieA)).text();
 check("signed-in home page: placeholders filled", signedInHome.includes("Open dashboard") && !signedInHome.includes("__ORIGIN__"));
 check("onboarding twice is refused", (await site("/api/app/onboard", cookieA, { method: "POST", body: JSON.stringify({ businessName: "Again" }) })).status === 409);
@@ -821,8 +826,9 @@ check("deleted queue's address -> 404", (await site(Q)).status === 404);
 check("deleted queue's API -> 404 (phones stop retrying)", (await site(Q + "/api/status/" + last.id)).status === 404);
 // Printed QR codes point at the address forever, so a deleted queue's address is never given to someone else.
 const cookieC = await devLogin(`smoke-c-${run}@example.com`, B);
-const onboardC = await (await site("/api/app/onboard", cookieC, { method: "POST", body: JSON.stringify({ businessName: `Smoke Shop ${run}` }) })).json() as { slug: string };
+const onboardC = await (await site("/api/app/onboard", cookieC, { method: "POST", body: JSON.stringify({ businessName: `Smoke Shop ${run}`, wifi: { ssid: "Smoke-Onb", pass: "milktea123", stable: true } }) })).json() as { slug: string };
 check("a deleted queue's address is never reused", !!onboardC.slug && `/q/${onboardC.slug}` !== Q, JSON.stringify(onboardC));
+check("Wi-Fi typed at onboarding is on the new shop's poster", (await (await site(`/q/${onboardC.slug}/qr`, cookieC)).text()).includes("WIFI:T:WPA;S:Smoke-Onb;P:milktea123;;"));
 await site("/api/app/account", cookieC, { method: "DELETE", body: JSON.stringify({ confirm: "DELETE" }) });
 check("account delete needs DELETE typed", (await site("/api/app/account", cookieA, { method: "DELETE", body: JSON.stringify({ confirm: "yes" }) })).status === 400);
 // B's shop has a subscription this build can't reach (added in the billing checks): deleting must not leave it renewing.

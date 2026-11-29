@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { QueueCore, MAX_TICKETS_PER_DAY, isPushEndpoint, pushPayload, queueGate, wifiQr, wifiInfo } from "../src/queue-core.ts";
+import { QueueCore, MAX_TICKETS_PER_DAY, isPushEndpoint, pushPayload, queueGate, wifiQr, wifiInfo, onboardingWifi } from "../src/queue-core.ts";
 import type { Settings, Ticket } from "../src/queue-core.ts";
 
 let counter = 0;
@@ -273,6 +273,32 @@ test("push subscriptions: validated, de-duplicated by address, dead ones dropped
   assert.deepEqual(q.tickets.get(id)?.subs.map((s) => s.endpoint), [sub(2).endpoint]);
 });
 
+test("Notify alert result: sending, then sent or failed; none without alerts on", () => {
+  const q = new QueueCore();
+  const { id } = join(q).ticket;
+  const alertOf = () => q.list().find((t) => t.id === id)?.alert;
+  assert.equal(alertOf(), null, "a new ticket has no alert");
+  q.act("buzz", id);
+  assert.equal(alertOf(), null, "no alerts on: nothing is sent");
+  q.subscribe(id, sub(1));
+  q.act("buzz", id);
+  assert.equal(alertOf(), "sending");
+  q.takeChanges();
+  q.alertResult(id, true);
+  assert.equal(alertOf(), "sent");
+  assert.deepEqual(q.takeChanges().put.map((t) => t.id), [id], "the result is saved");
+  q.act("buzz", id);
+  assert.equal(alertOf(), "sending", "a repeat Notify sends again");
+  q.alertResult(id, false);
+  assert.equal(alertOf(), "failed");
+  q.alertResult("000000000000", true); // ticket removed meanwhile: no crash
+});
+
+test("tickets saved before alert results existed load with no alert", () => {
+  const q = new QueueCore({ tickets: [{ id: "abcabcabcabc", num: 1, name: "", status: "waiting", key: null, createdAt: 1, subs: [] } as never] });
+  assert.equal(q.list()[0]?.alert, null);
+});
+
 test("push addresses: only the browsers' push services are accepted", () => {
   for (const ok of [
     "https://fcm.googleapis.com/fcm/send/abc", "https://updates.push.services.mozilla.com/wpush/v2/abc",
@@ -408,6 +434,8 @@ test("a queue object that was never set up, or was deleted, only accepts set-up"
   assert.equal(queueGate({ initialized: false, deleted: false }, "/internal/init"), "init");
   assert.equal(queueGate({ initialized: true, deleted: false }, "/internal/init"), "init");
   assert.equal(queueGate({ initialized: true, deleted: false }, "/internal/wipe"), "wipe");
+  assert.equal(queueGate({ initialized: false, deleted: false }, "/internal/health"), "health", "the health check works on an object that was never set up");
+  assert.equal(queueGate({ initialized: false, deleted: true }, "/internal/health"), "health");
   assert.equal(queueGate({ initialized: true, deleted: true }, "/api/state"), "gone");
   assert.equal(queueGate({ initialized: true, deleted: true }, "/internal/init"), "gone", "a deleted queue is never set up again");
 });
@@ -564,4 +592,24 @@ test("Wi-Fi settings: checked, shown on the display, and on the poster only if t
   assert.equal(core.displayView().wifi!.pass, null);
   assert.ok(core.setSettings({ wifiOn: false }, 1).ok);
   assert.equal(core.displayView().wifi, undefined);
+});
+
+test("Wi-Fi typed during onboarding: optional, checked like Settings", () => {
+  assert.deepEqual(onboardingWifi(undefined), { ok: true, wifi: null }); // skipped
+  assert.deepEqual(onboardingWifi(null), { ok: true, wifi: null });
+  assert.equal(onboardingWifi("yes").ok, false);
+  assert.equal(onboardingWifi({ pass: "milktea123" }).ok, false); // needs a name
+  assert.equal(onboardingWifi({ ssid: "Guest", pass: "short" }).ok, false); // WPA needs 8+
+  assert.equal(onboardingWifi({ ssid: "x".repeat(33), pass: "milktea123" }).ok, false);
+  assert.deepEqual(onboardingWifi({ ssid: " Guest ", pass: "milktea123" }),
+    { ok: true, wifi: { wifiOn: true, wifiSsid: "Guest", wifiPass: "milktea123", wifiOpen: false, wifiStable: true } });
+  const changing = onboardingWifi({ ssid: "Guest", pass: "milktea123", stable: false });
+  assert.ok(changing.ok && changing.wifi && changing.wifi.wifiStable === false); // display screen only
+  // Open network: no password kept, and always printable (nothing to change).
+  assert.deepEqual(onboardingWifi({ ssid: "Open Cafe", pass: "ignored-pass", open: true, stable: false }),
+    { ok: true, wifi: { wifiOn: true, wifiSsid: "Open Cafe", wifiPass: "", wifiOpen: true, wifiStable: true } });
+  const core = new QueueCore();
+  const ok = onboardingWifi({ ssid: "Guest", pass: "milktea123" });
+  assert.ok(ok.ok && ok.wifi && core.setSettings(ok.wifi, 1).ok); // what the new queue saves
+  assert.deepEqual(wifiInfo(core.meta.settings, true), { ssid: "Guest", pass: "milktea123", qr: "WIFI:T:WPA;S:Guest;P:milktea123;;" });
 });

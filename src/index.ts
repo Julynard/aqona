@@ -37,6 +37,7 @@ import type { ShopAccess } from "./periods.ts";
 import { staffPaused } from "./over-limit.ts";
 import { ACTOR_HEADER } from "./activity.ts";
 import { sameOrigin, withSecurityHeaders } from "./security.ts";
+import { checkHealth, healthResponse } from "./health.ts";
 import { homeJsonLd, llmsTxt, robotsTxt, siteVerificationFile, sitemapXml, withRobotsHeader } from "./seo.ts";
 
 interface QueueInfo { queueName: string; waiting: number; waitMin: number | null; nextNum: number; nearbyOnly: boolean; paused?: boolean }
@@ -139,6 +140,7 @@ async function handle(request: Request, env: Env): Promise<Response> {
     } });
   }
 
+  if (p === "/healthz") return healthResponse(await checkHealth({ db: env.DB, queue: env.QUEUE }));
   if (p === "/sw.js") return send(SW_JS, "application/javascript", { "Service-Worker-Allowed": "/", "Cache-Control": "no-cache" });
   if (p === "/icon.svg") return send(ICON_SVG, "image/svg+xml");
   if (p === "/og.png") return send(OG_PNG, "image/png", { "Cache-Control": "public, max-age=86400" });
