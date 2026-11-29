@@ -86,6 +86,8 @@ for (const p of ["/", "/login", "/privacy", "/about", "/sw.js", "/icon.svg", "/m
   const r = await site(p);
   check(`GET ${p} -> 200`, r.status === 200, String(r.status));
 }
+const health = await site("/healthz");
+check("healthz -> 200, database and queue object up", health.status === 200 && JSON.stringify(await health.json()) === '{"ok":true,"db":true,"queue":true}');
 check("unknown path -> 404", (await site("/nope")).status === 404);
 // ---------- search engines ----------
 for (const p of ["/robots.txt", "/sitemap.xml"]) check(`GET ${p} -> 200`, (await site(p)).status === 200);

@@ -169,30 +169,40 @@ export class QueueDO extends DurableObject<Env> {
   // ---------- push ----------
   async #pushTicket(t: Ticket): Promise<void> {
     const { VAPID_PUBLIC_KEY: publicKey, VAPID_PRIVATE_KEY: privateKey, VAPID_SUBJECT: subject } = this.env;
-    if (!publicKey || !privateKey || !subject) { console.log("push skipped: VAPID keys not set"); return; }
-    const vapid: VapidKeys = { publicKey, privateKey, subject };
-    const payload = JSON.stringify(pushPayload(t, this.core.meta.base ?? "", this.core.meta.settings.queueName));
-    let changed = false;
-    for (const sub of [...t.subs]) {
-      try {
-        const r = await sendPush(sub, payload, vapid);
-        if (!r.ok) console.log(`push failed for #${t.num}: ${r.status}`);
-        if (r.gone) { this.core.dropSub(t.id, sub.endpoint); changed = true; }
-      } catch (e) { console.log(`push error for #${t.num}: ${e instanceof Error ? e.message : String(e)}`); }
+    let sent = false;
+    if (!publicKey || !privateKey || !subject) console.log("push skipped: VAPID keys not set");
+    else {
+      const vapid: VapidKeys = { publicKey, privateKey, subject };
+      const payload = JSON.stringify(pushPayload(t, this.core.meta.base ?? "", this.core.meta.settings.queueName));
+      for (const sub of [...t.subs]) {
+        try {
+          const r = await sendPush(sub, payload, vapid);
+          if (r.ok) sent = true;
+          else console.log(`push failed for #${t.num}: ${r.status}`);
+          if (r.gone) this.core.dropSub(t.id, sub.endpoint);
+        } catch (e) { console.log(`push error for #${t.num}: ${e instanceof Error ? e.message : String(e)}`); }
+      }
     }
-    if (changed) { this.#save(); this.#broadcastStaff(); }
+    // Staff see "Alert sent" or "Alert failed" on this ticket.
+    this.core.alertResult(t.id, sent);
+    this.#save();
+    this.#broadcastStaff();
   }
 
   // ---------- requests ----------
   async fetch(request: Request): Promise<Response> {
     // /internal/* is called only by the Worker (it never forwards /internal/* from the outside).
     const gate = queueGate({ initialized: this.initialized, deleted: this.deleted }, new URL(request.url).pathname);
+    // /healthz: proves a queue object starts and can read its storage. Uses its own object, never a shop's queue.
+    if (gate === "health") return new Response(String(this.sql.exec<{ ok: number }>("SELECT 1 AS ok").one().ok));
     if (gate === "gone") return new Response("This queue doesn't exist", { status: 410 });
     if (gate === "init") return request.method === "POST" ? this.#init(request) : new Response("Not found", { status: 404 });
     if (gate === "wipe") return request.method === "POST" ? this.#wipe() : new Response("Not found", { status: 404 });
 
     const now = Date.now();
     const cleared = this.core.autoResetIfDue(now);
+    // /healthz: proves a queue object starts and can read its storage. Uses its own object, never a shop's queue.
+    if (gate === "health") return new Response(String(this.sql.exec<{ ok: number }>("SELECT 1 AS ok").one().ok));
     const expired = this.core.expireClaims(now);
     if (cleared) this.#applyReset(cleared);
     this.#applyExpiry(expired);
