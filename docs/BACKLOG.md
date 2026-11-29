@@ -1,6 +1,6 @@
 # Aqona backlog
 
-Last updated: 2026-11-28.
+Last updated: 2026-11-30.
 
 Rule for now: **no new costs until Aqona earns money.** No domain and no paid services yet. Use free tiers and
 free options first. PayMongo (no monthly fee, a fee on each payment) comes in section B.
@@ -29,15 +29,22 @@ Status: `[ ]` to do · `[~]` in progress · `[x]` done · `(owner)` = a task onl
   alerts are off), the customer's row says "Can't reach phone. Call #N." Owner decided: the customer page stays
   as it is.
 - [ ] **A6. Account safety** (owner). Turn on 2FA for the Cloudflare account and every super-admin Google account.
+- [ ] **A7. Safe deploys** (owner). Every merge to `main` deploys the live site (Cloudflare Workers Builds) without
+  database changes; on 2026-11-29 that took the queue pages down until a rollback. Set the build's deploy command to
+  `npm run deploy` (Cloudflare dashboard → Workers → aqona → Settings → Build) so database changes run first.
+- [~] **A8. Free plan: 300 tickets a day.** Shown ("Today: 9 of 300 tickets") but not enforced yet. At the limit,
+  new customers see "This counter is full for today. Please ask the staff."; staff get a warning from 250.
 
 ## B. Ready to take money
 
-- [ ] **B1. Plan end dates.** Store "paid until" for each shop, with a renewal reminder a few days before it ends.
-- [ ] **B2. Downgrade rules.** What happens to extra counters, staff, branding and reports when a paid plan ends.
-- [ ] **B3. Admin screen.** A list of all shops, with sign-ups, plans and usage, and a way to change a plan from
-  there. Today a plan can only be switched from inside each shop.
-- [ ] **B4. PayMongo checkout** (GCash and cards). Check the current fees and the documents needed to accept live
-  payments first (business registration such as DTI).
+- [x] **B1. Plan end dates.** Paid time has start and end dates, 7 days of grace, reminders from 7 days before (#51).
+- [x] **B2. Downgrade rules.** After grace: oldest counters stay on, newest staff over the limit, nothing deleted,
+  waiting customers still served (#51).
+- [x] **B3. Admin screen.** `/admin`: shops, record outside payments, give free time, void, payments, sign-ups (#51).
+- [x] **B4. Checkout with auto-renew.** Card or Maya through PayMongo Subscriptions (no GCash: PayMongo
+  Subscriptions don't support it). Built and tested with test payments (#52) and against PayMongo's docs (#53).
+- [ ] **B4a. Real PayMongo test run.** Waiting on PayMongo support to turn on Subscriptions for the account (case
+  a83bfe90, 2026-11-29). Then run the 11 test cases in #53 and fix any field names their docs got wrong.
 - [ ] **B5. Terms page and privacy notice** (draft PR #30). Waiting on the owner's public contact inbox and address.
 - [ ] **B6. Business registration** (owner). DTI and BIR before charging money. This is a small cost; check the
   current fees.
@@ -50,8 +57,8 @@ Status: `[ ]` to do · `[~]` in progress · `[x]` done · `(owner)` = a task onl
 
 ## D. Trust and reach
 
-- [ ] **D1. Abuse protection.** A "report this shop" link, an admin switch to turn a shop off, and a way for staff
-  to clear many tickets at once.
+- [x] **D1. Abuse protection.** "Report this shop" on customer pages, an admin switch to turn a shop off, and
+  "Clear waiting" for staff (#54).
 - [ ] **D2. Filipino/Taglish wording**, starting with the customer pages.
 - [ ] **D3. Sign-in and email screens** from the design canvas (after email sending exists).
 
@@ -68,7 +75,7 @@ Status: `[ ]` to do · `[~]` in progress · `[x]` done · `(owner)` = a task onl
 
 ## Code clean-ups (no decision needed)
 
-- Strict CSP `script-src` (per-page nonces; inline `onclick` handlers out first).
-- `onclick="removeStaff(...)"` in the staff team list → `data-` attributes.
-- The comment at the top of `src/plans.ts` says only the counter limit is checked. Staff limits and paid features
-  are checked too now.
+- [x] Strict CSP `script-src` with per-page nonces; no inline handlers (#55).
+- [x] `onclick="removeStaff(...)"` in the staff team list → `data-` attributes (#55).
+- [ ] The comment at the top of `src/plans.ts` says only the counter limit is checked. Staff limits and paid
+  features are checked too now (fixed with A8).
