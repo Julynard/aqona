@@ -499,7 +499,89 @@ check("back on Free, the shop's colours stop showing", !(await pageText("")).inc
   setPlan("free");
 }
 
-// ---------- admin screen (Aqona's own people only; 404 for everyone else) ----------
+// ---------- billing: test checkout and auto-renew (needs PAYMENT_PROVIDER=simulated) ----------
+interface SubJson { id: string; plan: string; cycle: string; status: string; cancelAtPeriodEnd: boolean; startsAt: number }
+interface BillingJson { provider: string | null; state: { plan: string; status: string; endsAt: number | null }; current: SubJson | null; scheduled: SubJson | null; subscriptions: SubJson[]; payments: { method: string; subscriptionId: string | null; startsAt: number }[] }
+const billing = async (cookie = cookieA) => (await site("/api/app/billing?workspaceId=" + WS, cookie)).json() as Promise<BillingJson>;
+const billPost = (p: string, body: Record<string, unknown>, cookie = cookieA) => site("/api/app/billing" + p, cookie, { method: "POST", body: JSON.stringify(body) });
+const checkout = async (plan: string, cycle: string) => {
+  const r = await billPost("/checkout", { workspaceId: WS, plan, cycle });
+  const d = (await r.json()) as { url?: string; error?: string };
+  return { status: r.status, url: d.url ?? "", id: (d.url ?? "").split("/").pop() ?? "", error: d.error };
+};
+const simulate = (subscriptionId: string, outcome: string) => billPost("/simulate", { subscriptionId, outcome });
+type MeBill = { id: string; plan: string; banner: string | null; billing: { status: string; autoRenew: boolean; pastDue: boolean } };
+const meBill = async (): Promise<MeBill> => ((await (await site("/api/app/me", cookieA)).json()) as { workspaces: MeBill[] }).workspaces.find((w) => w.id === WS)!;
+{
+  const b0 = await billing();
+  check("billing: test payments are on locally", b0.provider === "simulated" && b0.state.plan === "free", JSON.stringify(b0).slice(0, 200));
+  check("billing: another shop's owner can't see it (403)", (await site("/api/app/billing?workspaceId=" + WS, cookieB)).status === 403);
+  check("billing: another shop's owner can't start a checkout (403)", (await billPost("/checkout", { workspaceId: WS, plan: "pro", cycle: "month" }, cookieB)).status === 403);
+  check("billing: another shop's owner can't cancel (403)", (await billPost("/cancel", { workspaceId: WS }, cookieB)).status === 403);
+  check("billing: a made-up plan is refused (400)", (await billPost("/checkout", { workspaceId: WS, plan: "gold", cycle: "month" })).status === 400);
+  const pro = await checkout("pro", "month");
+  check("checkout Pro: goes to the test checkout page", pro.status === 200 && pro.url === "/app/billing/checkout/" + pro.id, JSON.stringify(pro));
+  const page = await site(pro.url, cookieA);
+  check("test checkout page says no real money", page.status === 200 && (await page.text()).includes("Test payment. No real money is taken."));
+  check("another shop's owner can't open it", (await site(pro.url, cookieB)).status !== 200);
+  check("another shop's owner can't pay it (403)", (await billPost("/simulate", { subscriptionId: pro.id, outcome: "paid" }, cookieB)).status === 403);
+  const declined = await simulate(pro.id, "declined");
+  check("card declined (test): not paid, plan stays Free", declined.ok && ((await declined.json()) as { ok: boolean }).ok === false && (await meBill()).plan === "free");
+  // Two taps at once (two tabs): only one payment may count.
+  const both = await Promise.all([simulate(pro.id, "paid"), simulate(pro.id, "paid")]);
+  const paid = both.find((r) => r.ok) ?? both[0]!;
+  const paidBody = (await paid.json()) as { ok: boolean; next: string };
+  check("pay (test): goes to the checking page", paid.ok && paidBody.next === "/app/billing/done?sub=" + pro.id, JSON.stringify(paidBody));
+  check("checking page loads", (await site(paidBody.next, cookieA)).status === 200);
+  const me1 = await meBill();
+  check("paid: shop is on Pro with auto-renew on and no banner", me1.plan === "pro" && me1.billing.autoRenew && me1.banner === null, JSON.stringify(me1));
+  check("paying the same checkout again is refused (409)", (await simulate(pro.id, "paid")).status === 409);
+  const b1 = await billing();
+  check("one payment recorded for that checkout (two taps at once)", b1.payments.filter((x) => x.subscriptionId === pro.id).length === 1 && b1.current?.id === pro.id);
+  check("same plan again is refused (409)", (await checkout("pro", "month")).status === 409);
+  check("cancel auto-renew", (await billPost("/cancel", { workspaceId: WS })).ok && (await billing()).current?.cancelAtPeriodEnd === true);
+  check("buying the plan being cancelled says turn auto-renew back on (409)", (await checkout("pro", "month")).error === "Turn auto-renew back on instead.");
+  check("turn auto-renew back on", (await billPost("/resume", { workspaceId: WS })).ok && (await billing()).current?.cancelAtPeriodEnd === false);
+  // A change scheduled for later, then an upgrade: the scheduled one must not survive (no double charging).
+  const later = await checkout("pro", "year");
+  await simulate(later.id, "paid");
+  check("Pro yearly scheduled for when Pro monthly ends", (await billing()).scheduled?.id === later.id);
+  // Upgrade: Max starts now and replaces Pro at once.
+  const max = await checkout("max", "month");
+  const t0 = Date.now();
+  await simulate(max.id, "paid");
+  const b2 = await billing();
+  const maxPeriod = b2.payments.find((x) => x.subscriptionId === max.id);
+  check("upgrade to Max: on Max now", (await meBill()).plan === "max" && b2.current?.id === max.id);
+  check("upgrade to Max: starts now, not after Pro ends", !!maxPeriod && Math.abs(maxPeriod.startsAt - t0) < 60_000, JSON.stringify(maxPeriod));
+  check("upgrade to Max: the Pro subscription is cancelled", b2.subscriptions.find((x) => x.id === pro.id)?.status === "canceled", JSON.stringify(b2.subscriptions));
+  check("upgrade to Max: the scheduled Pro yearly is cancelled too", b2.subscriptions.find((x) => x.id === later.id)?.status === "canceled" && b2.scheduled === null, JSON.stringify(b2.subscriptions));
+  // Downgrade: Pro starts when the Max month ends; Max stops renewing then.
+  const down = await checkout("pro", "month");
+  const b3 = await billing();
+  check("downgrade to Pro: checkout made", down.status === 200, JSON.stringify(down));
+  await simulate(down.id, "paid");
+  const b4 = await billing();
+  check("downgrade to Pro: scheduled for when Max ends", b4.scheduled?.id === down.id && b4.scheduled.startsAt === b3.state.endsAt, JSON.stringify({ s: b4.scheduled, e: b3.state.endsAt }));
+  check("downgrade to Pro: Max stays until then, auto-renew off", (await meBill()).plan === "max" && b4.current?.plan === "max" && b4.current.cancelAtPeriodEnd === true);
+  check("keeping Max instead cancels the scheduled change", (await billPost("/resume", { workspaceId: WS })).ok && await (async () => {
+    const b5 = await billing();
+    return b5.scheduled === null && b5.current?.plan === "max" && !b5.current.cancelAtPeriodEnd && b5.subscriptions.find((x) => x.id === down.id)?.status === "canceled";
+  })());
+  // Two changes scheduled one after the other: only the newest is kept.
+  const d1 = await checkout("pro", "month"); await simulate(d1.id, "paid");
+  const d2 = await checkout("pro", "year"); await simulate(d2.id, "paid");
+  const b6 = await billing();
+  check("a second scheduled change replaces the first", b6.scheduled?.id === d2.id && b6.subscriptions.find((x) => x.id === d1.id)?.status === "canceled" &&
+    b6.subscriptions.filter((x) => x.status === "active" && x.startsAt > Date.now()).length === 1, JSON.stringify(b6.subscriptions.map((x) => [x.plan, x.cycle, x.status])));
+  await billPost("/resume", { workspaceId: WS }); // keep Max for the admin checks
+  // A subscription with a provider this build can't reach is never changed only in our database.
+  const wsB = ((await (await site("/api/app/me", cookieB)).json()) as { workspaces: { id: string; role: string }[] }).workspaces.find((w) => w.role === "owner")!.id;
+  localSql(`insert into billing_subscription (id, workspace_id, provider, provider_ref, plan, cycle, status, cancel_at_period_end, starts_at, created_by, created_at, updated_at) values (lower(hex(randomblob(16))), '${wsB.replace(/'/g, "")}', 'paymongo', 'sub_smoke_${run}', 'pro', 'month', 'active', 0, ${Date.now() - 60_000}, 'smoke', ${Date.now()}, ${Date.now()})`);
+  check("cancelling a subscription we can't reach is refused (409)", (await billPost("/cancel", { workspaceId: wsB }, cookieB)).status === 409);
+  check("dashboard has a Billing tab", (await (await site("/app", cookieA)).text()).includes('id="tab-billing"'));
+}
+
 {
   const ADMIN = "smoke-admin@aqona.test";
   const cookieAdmin = await devLogin(ADMIN, B);
@@ -508,6 +590,27 @@ check("back on Free, the shop's colours stop showing", !(await pageText("")).inc
     fails++;
   } else {
     const adminPost = (p: string, body: unknown, cookie = cookieAdmin) => site(p, cookie, { method: "POST", body: JSON.stringify(body) });
+    // Time machine for test subscriptions (the shop is on Max from the billing checks above).
+    const tm = (subscriptionId: string, action: string, cookie = cookieAdmin) => adminPost("/api/admin/simulate", { subscriptionId, action }, cookie);
+    const bNow = await billing();
+    const maxSub = bNow.current!;
+    const proSub = bNow.subscriptions.find((x) => x.plan === "pro" && x.cycle === "month")!;
+    const total = async () => ((await (await site("/api/admin/overview", cookieAdmin)).json()) as { monthTotal: number }).monthTotal;
+    const total0 = await total();
+    check("time machine: a shop owner can't use it (404)", (await tm(maxSub.id, "renew-paid", cookieA)).status === 404);
+    check("time machine: unknown subscription (404)", (await tm("00000000-0000-0000-0000-000000000000", "renew-paid")).status === 404);
+    check("time machine: unknown action (400)", (await tm(maxSub.id, "explode")).status === 400);
+    const detailTm = (await (await site("/api/admin/shops/" + WS, cookieAdmin)).json()) as { subscriptions: { id: string }[] };
+    check("admin sees the shop's subscriptions", detailTm.subscriptions.some((x) => x.id === maxSub.id) && detailTm.subscriptions.some((x) => x.id === proSub.id));
+    check("renewal failed: grace with the card warning", (await tm(maxSub.id, "renew-failed")).ok && await (async () => {
+      const m = await meBill();
+      return m.plan === "max" && m.billing.status === "grace" && m.billing.pastDue && (m.banner ?? "").startsWith("We couldn't charge your card for Max.");
+    })());
+    check("renewal paid: back to active", (await tm(maxSub.id, "renew-paid")).ok && (await meBill()).billing.status === "active");
+    check("test payments don't count as money received", (await total()) === total0, `${total0} -> ${await total()}`);
+    check("subscription ended: grace", (await tm(maxSub.id, "end")).ok && (await meBill()).billing.status === "grace" && (await billing()).subscriptions.find((x) => x.id === maxSub.id)?.status === "ended");
+    check("skip past grace: Free", (await tm(maxSub.id, "skip-grace")).ok && (await meBill()).plan === "free");
+    setPlan("free"); // start the admin checks from Free
     const planOfA = async () => ((await (await site("/api/app/me", cookieA)).json()) as { workspaces: { id: string; plan: string }[] }).workspaces.find((w) => w.id === WS)!.plan;
     const signedOut = await site("/admin");
     check("signed out: /admin -> 404, no redirect", signedOut.status === 404 && !signedOut.headers.get("location"), String(signedOut.status));
@@ -565,6 +668,9 @@ check("a deleted queue's address is never reused", !!onboardC.slug && `/q/${onbo
 check("Wi-Fi typed at onboarding is on the new shop's poster", (await (await site(`/q/${onboardC.slug}/qr`, cookieC)).text()).includes("WIFI:T:WPA;S:Smoke-Onb;P:milktea123;;"));
 await site("/api/app/account", cookieC, { method: "DELETE", body: JSON.stringify({ confirm: "DELETE" }) });
 check("account delete needs DELETE typed", (await site("/api/app/account", cookieA, { method: "DELETE", body: JSON.stringify({ confirm: "yes" }) })).status === 400);
+// B's shop has a subscription this build can't reach (added in the billing checks): deleting must not leave it renewing.
+check("account delete is refused while auto-renew can't be stopped (409)", (await site("/api/app/account", cookieB, { method: "DELETE", body: JSON.stringify({ confirm: "DELETE" }) })).status === 409);
+localSql(`update billing_subscription set status = 'canceled' where provider = 'paymongo' and provider_ref = 'sub_smoke_${run}'`);
 for (const [who, c] of [["A", cookieA], ["B", cookieB]] as const) {
   check(`account ${who} deleted`, (await site("/api/app/account", c, { method: "DELETE", body: JSON.stringify({ confirm: "DELETE" }) })).ok);
   check(`account ${who}'s session no longer works`, (await site("/api/app/me", c)).status === 401);
@@ -573,6 +679,9 @@ for (const [who, c] of [["A", cookieA], ["B", cookieB]] as const) {
 const keptPeriods = (JSON.parse(execFileSync("npx", ["wrangler", "d1", "execute", "aqona", "--local", "--json", "--command",
   `select count(*) as n from plan_period where workspace_id = '${WS_SQL}'`], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] })) as { results: { n: number }[] }[])[0]!.results[0]!.n;
 check("deleting the account keeps the shop's payment records", keptPeriods > 0, String(keptPeriods));
+const leftRenewing = (JSON.parse(execFileSync("npx", ["wrangler", "d1", "execute", "aqona", "--local", "--json", "--command",
+  `select count(*) as n from billing_subscription where workspace_id = '${WS_SQL}'`], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] })) as { results: { n: number }[] }[])[0]!.results[0]!.n;
+check("deleting the account removes its subscriptions", leftRenewing === 0, String(leftRenewing));
 
 console.log(fails ? `\n${fails} FAILED, ${passes} passed` : `\n${passes} checks, ALL PASSED`);
 process.exit(fails ? 1 : 0);

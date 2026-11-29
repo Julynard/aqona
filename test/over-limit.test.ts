@@ -67,3 +67,24 @@ test("plan chip", () => {
   assert.equal(planChip(st({ renewSoon: true })), "Pro · ends Dec 5");
   assert.equal(planChip(st({ status: "grace", plan: "max" })), "Max · ends Dec 5");
 });
+
+const ON = { autoRenew: true, pastDue: false, hasSubscription: true };
+const OFF = { autoRenew: false, pastDue: false, hasSubscription: true };
+
+test("auto-renew on: no banner, plain chip", () => {
+  assert.equal(planBanner(st({ renewSoon: true }), 0, ON), null);
+  assert.equal(planChip(st({ renewSoon: true }), ON), "Pro plan");
+});
+
+test("auto-renew off: turn it back on", () => {
+  assert.equal(planBanner(st({ renewSoon: true }), 0, OFF), "Your Pro plan ends on Dec 5. Turn auto-renew back on to keep it.");
+  assert.equal(planBanner(st({}), 0, OFF), null);
+  assert.equal(planChip(st({ renewSoon: true }), OFF), "Pro · ends Dec 5");
+  // No subscription at all (free time or an outside payment): the PR 1 wording.
+  assert.equal(planBanner(st({ renewSoon: true }), 0, { autoRenew: false, pastDue: false, hasSubscription: false }), "Your Pro plan ends on Dec 5. Renew to keep it.");
+});
+
+test("failed renewal in grace", () => {
+  assert.equal(planBanner(st({ status: "grace" }), 0, { autoRenew: false, pastDue: true, hasSubscription: true }),
+    "We couldn't charge your card for Pro. Update it by Dec 12, or extra counters pause.");
+});

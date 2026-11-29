@@ -87,6 +87,10 @@
       <thead><tr><th>Plan</th><th>From</th><th>To</th><th>Amount</th><th>How</th><th>Reference / note</th><th>By</th><th></th></tr></thead>
       <tbody id="periods"></tbody>
     </table></div>
+    <div class="card tablewrap hide" id="subsCard" style="margin-bottom:16px"><table>
+      <thead><tr><th>Subscription</th><th>Status</th><th>Auto-renew</th><th>Starts</th><th>Time machine (test only)</th></tr></thead>
+      <tbody id="subs"></tbody>
+    </table></div>
     <div class="forms">
       <form class="card pad" id="payForm">
         <h2>Record outside payment</h2>
@@ -190,8 +194,20 @@ async function loadShop(id){
     '</td><td class="small">' + esc(p.recordedBy) + (p.voidedAt ? '<br>voided' + (p.voidedBy ? ' by ' + esc(p.voidedBy) : '') : '') + '</td><td>' +
     (p.voidedAt ? '' : '<button class="btn sm bad" data-void="' + esc(p.id) + '">Void</button>') + '</td></tr>').join('') :
     '<tr><td colspan="8" class="small">No payments or free time yet. This shop is on Free.</td></tr>';
+  const subs = d.subscriptions || [];
+  $('subsCard').classList.toggle('hide', !subs.length);
+  $('subs').innerHTML = subs.map(s => '<tr><td>' + LABEL[s.plan] + ' · ' + (s.cycle === 'year' ? 'yearly' : 'monthly') + '<div class="small">' + (s.provider === 'simulated' ? 'Test payments' : 'PayMongo') + '</div></td>' +
+    '<td>' + esc(s.status.replace('_', ' ')) + '</td><td>' + (s.status === 'active' || s.status === 'past_due' ? (s.cancelAtPeriodEnd ? 'off' : 'on') : '–') + '</td><td>' + fmt(s.startsAt) + '</td><td>' +
+    (s.provider === 'simulated' && s.status !== 'pending' && s.status !== 'canceled' ? '<span class="row">' +
+      [['renew-paid', 'Renew now (paid)'], ['renew-failed', 'Renew now (failed)'], ['end', 'End subscription'], ['skip-grace', 'Skip grace']]
+        .map(([a, l]) => '<button class="btn sm" data-sim="' + a + '" data-sub="' + esc(s.id) + '">' + l + '</button>').join('') + '</span>' : '') + '</td></tr>').join('');
   fillPay();
 }
+$('subs').onclick = async e => {
+  const b = e.target.closest('[data-sim]'); if (!b) return;
+  b.disabled = true;
+  try { await api('/simulate', { subscriptionId: b.dataset.sub, action: b.dataset.sim }); await loadShop(SHOP.shop.id); } catch (err) { alert(err.message); b.disabled = false; }
+};
 function fillPay(){
   const f = $('payForm'), cyc = f.cycle.value === 'year' ? 'year' : 'month';
   f.amount.value = SHOP.prices[f.plan.value][cyc];

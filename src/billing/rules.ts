@@ -1,0 +1,91 @@
+// Subscription rules, pure: what a payment buys, how a subscription's status moves, and what a plan change means.
+// Spec: docs/superpowers/specs/2026-11-28-plan-periods-design.md (rules 1-7, "How a shop pays").
+
+import { GRACE_MS, addCycle, nextPeriod, planState } from "../plan-state.ts";
+import type { PaidPlan, PlanPeriod, PlanState } from "../plan-state.ts";
+import type { Plan } from "../plans.ts";
+
+export type Provider = "simulated" | "paymongo";
+export type SubStatus = "pending" | "active" | "past_due" | "canceled" | "ended";
+
+/** One auto-renew agreement with a payment provider (table billing_subscription). */
+export interface Subscription {
+  id: string; workspaceId: string; provider: Provider; providerRef: string; plan: PaidPlan; cycle: "month" | "year";
+  status: SubStatus; cancelAtPeriodEnd: boolean; startsAt: number; createdAt: number;
+}
+
+/** What a provider tells us, in one shape for every provider. */
+export type BillingEvent =
+  | { id: string; type: "payment.paid"; subRef: string; paymentId: string; amountPhp: number; paidAt: number }
+  | { id: string; type: "payment.failed"; subRef: string }
+  | { id: string; type: "subscription.activated" | "subscription.canceled" | "subscription.ended"; subRef: string };
+
+const RANK: Record<Plan, number> = { free: 0, pro: 1, max: 2 };
+
+/**
+ * Dates a successful payment buys. A renewal continues the subscription's own schedule (from its last end, unless
+ * paid after grace). A first payment for a higher plan than the one in use starts now (upgrade). Anything else
+ * follows rule 2 from the subscription's start: continue the shop's schedule if within grace, else start that day.
+ */
+export function periodForPayment(periods: readonly (PlanPeriod & { subscriptionId?: string | null })[], sub: Subscription, paidAt: number): { startsAt: number; endsAt: number } {
+  const own = periods.filter((p) => p.voidedAt === null && p.subscriptionId === sub.id);
+  let startsAt: number;
+  if (own.length) {
+    const last = Math.max(...own.map((p) => p.endsAt));
+    startsAt = paidAt < last + GRACE_MS ? last : paidAt;
+  } else {
+    const now = planState(periods, paidAt);
+    startsAt = now.status !== "free" && RANK[sub.plan] > RANK[now.plan] ? paidAt : nextPeriod(periods, sub.cycle, Math.max(paidAt, sub.startsAt)).startsAt;
+  }
+  return { startsAt, endsAt: addCycle(startsAt, sub.cycle) };
+}
+
+export function nextStatus(status: SubStatus, type: BillingEvent["type"]): SubStatus {
+  switch (type) {
+    case "payment.paid": return status === "canceled" || status === "ended" ? status : "active";
+    case "payment.failed": return status === "active" ? "past_due" : status;
+    case "subscription.activated": return status === "pending" ? "active" : status;
+    case "subscription.canceled": return "canceled";
+    case "subscription.ended": return "ended";
+  }
+}
+
+const newest = (subs: Subscription[]): Subscription | null => subs.reduce<Subscription | null>((a, b) => (!a || b.createdAt > a.createdAt ? b : a), null);
+
+/** The subscription paying for the shop now: newest active or past-due one that has started. */
+export function currentSubscription(subs: readonly Subscription[], now: number): Subscription | null {
+  return newest(subs.filter((s) => (s.status === "active" || s.status === "past_due") && s.startsAt <= now));
+}
+
+/** A confirmed subscription that starts later (a downgrade or change of cycle at the end of the paid time). */
+export function scheduledSubscription(subs: readonly Subscription[], now: number): Subscription | null {
+  return newest(subs.filter((s) => s.status === "active" && s.startsAt > now));
+}
+
+/**
+ * What choosing `plan`/`cycle` means. new: pay now (Free, or grace: the period still continues the schedule).
+ * upgrade: higher plan, starts now. resume: it's the plan being cancelled, turn auto-renew back on instead.
+ * same: already on it. schedule: lower plan, other cycle, or no subscription yet: starts when paid time ends.
+ */
+export type ChangeKind = "new" | "upgrade" | "schedule" | "resume" | "same";
+export function changeKind(state: PlanState, current: Subscription | null, plan: PaidPlan, cycle: "month" | "year"): ChangeKind {
+  if (state.status === "free" || state.status === "grace") return "new";
+  if (RANK[plan] > RANK[state.plan]) return "upgrade";
+  if (current && current.plan === plan && current.cycle === cycle) return current.cancelAtPeriodEnd ? "resume" : "same";
+  return "schedule";
+}
+
+/**
+ * Which payment provider this person may use. Simulated (test) payments: everyone only when PAYMENT_TEST_EVERYONE
+ * is "1" (set in local .dev.vars, never on the live site), otherwise only Aqona's own people, so nobody gets free
+ * Pro on the live site. PayMongo arrives in a later change.
+ */
+export function billingProvider(setting: string | undefined, testEveryone: string | undefined, superadmin: boolean): Provider | null {
+  if (setting === "simulated") return testEveryone === "1" || superadmin ? "simulated" : null;
+  return null;
+}
+
+/** Auto-renew as the owner sees it, from the subscription paying now (banners and the plan chip). */
+export function renewalOf(current: Subscription | null): { autoRenew: boolean; pastDue: boolean; hasSubscription: boolean } {
+  return { autoRenew: !!current && current.status === "active" && !current.cancelAtPeriodEnd, pastDue: current?.status === "past_due", hasSubscription: !!current };
+}

@@ -16,6 +16,8 @@ export interface PeriodRow extends PlanPeriod {
 export interface NewPeriod {
   workspaceId: string; plan: PaidPlan; cycle: Cycle; startsAt: number; endsAt: number; amountPhp: number;
   method: Method; reference: string | null; note: string | null; recordedBy: string;
+  /** The billing_subscription this payment came from, if any. */
+  subscriptionId?: string | null;
 }
 
 const DAY_MS = 86_400_000;
@@ -60,8 +62,8 @@ export async function allPeriods(db: D1Database): Promise<PeriodRow[]> {
 export async function insertPeriod(db: D1Database, p: NewPeriod, now = Date.now()): Promise<{ id: string } | { error: "duplicate" }> {
   const id = crypto.randomUUID();
   try {
-    await db.prepare('insert into "plan_period" (id, workspace_id, plan, cycle, starts_at, ends_at, amount_php, method, reference, note, recorded_by, created_at) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
-      .bind(id, p.workspaceId, p.plan, p.cycle, p.startsAt, p.endsAt, p.amountPhp, p.method, p.reference, p.note, p.recordedBy, now).run();
+    await db.prepare('insert into "plan_period" (id, workspace_id, plan, cycle, starts_at, ends_at, amount_php, method, subscription_id, reference, note, recorded_by, created_at) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+      .bind(id, p.workspaceId, p.plan, p.cycle, p.startsAt, p.endsAt, p.amountPhp, p.method, p.subscriptionId ?? null, p.reference, p.note, p.recordedBy, now).run();
   } catch (e) {
     if (/UNIQUE/i.test(String((e as Error)?.message ?? e))) return { error: "duplicate" };
     throw e;

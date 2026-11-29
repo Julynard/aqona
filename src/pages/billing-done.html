@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Checking your payment · Aqona</title>
+<meta name="robots" content="noindex">
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Anton&family=Inter:wght@400;500;600;700;800&family=Space+Grotesk:wght@700&display=swap" rel="stylesheet">
+<style>
+  :root{--accent:#0B6FB8;--ink:#0A2A4A;--soft:#33506E;--ground:#F6F7F9}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--ground);color:var(--ink);font-family:Inter,system-ui,sans-serif;min-height:100vh;display:flex;flex-direction:column;align-items:center;padding:32px 16px}
+  .brand{font-family:'Space Grotesk',Inter,sans-serif;font-weight:700;font-size:26px;letter-spacing:-.03em;text-decoration:none;color:var(--ink);margin-bottom:24px}.brand b{color:var(--accent)}
+  .card{width:100%;max-width:440px;background:#fff;border:2px solid var(--ink);border-radius:8px;padding:26px 22px;display:flex;flex-direction:column;gap:14px}
+  h1{font-family:Anton,Impact,sans-serif;font-weight:400;font-size:38px;line-height:1.05;margin:0}
+  p{margin:0;font-size:15px;color:var(--soft);line-height:1.5}
+  a.btn{display:block;text-align:center;border:2px solid var(--ink);border-radius:6px;padding:12px 16px;font-weight:800;background:var(--ink);color:#fff;text-decoration:none}
+  .hide{display:none}
+</style></head><body>
+<a class="brand" href="/app"><b>aqo</b>na</a>
+<main class="card" aria-live="polite">
+  <h1 id="head">Checking your payment…</h1>
+  <p id="sub">This takes a few seconds. You can leave this page; your plan updates as soon as the payment comes through.</p>
+  <a class="btn hide" id="back" href="/app#billing">Back to your shop</a>
+</main>
+<script>
+// This page only waits and shows the result. The plan changes when the payment provider confirms the payment.
+const SUB = __SUB__;
+const $ = id => document.getElementById(id);
+const NAME = { pro: 'Pro', max: 'Max' };
+const date = ms => new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'Asia/Manila' }).format(ms);
+$('back').href = '/app?shop=' + encodeURIComponent(SUB.workspaceId) + '#billing';
+const started = Date.now();
+async function check(){
+  try {
+    const d = await (await fetch('/api/app/billing/status?sub=' + encodeURIComponent(SUB.id), { cache: 'no-store' })).json();
+    if (d.status && d.status !== 'pending') {
+      if (d.status === 'active' && d.startsAt > Date.now()) { $('head').textContent = 'Your change to ' + NAME[d.plan] + ' is set.'; $('sub').textContent = 'It starts on ' + date(d.startsAt) + ', when your current paid time ends.'; }
+      else if (d.status === 'active') { $('head').textContent = "You're on " + NAME[d.plan] + '.'; $('sub').textContent = 'Auto-renew is on. You can turn it off any time in Billing.'; }
+      else { $('head').textContent = 'The payment didn\'t go through.'; $('sub').textContent = 'Nothing was charged. You can try again from Billing.'; }
+      $('back').classList.remove('hide'); return;
+    }
+  } catch (e) {}
+  if (Date.now() - started > 30000) { $('head').textContent = 'Still checking.'; $('sub').textContent = 'Your plan updates as soon as the payment comes through.'; $('back').classList.remove('hide'); return; }
+  setTimeout(check, 2000);
+}
+check();
+</script></body></html>

@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Test checkout · Aqona</title>
+<meta name="robots" content="noindex">
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Anton&family=Inter:wght@400;500;600;700;800&family=Space+Grotesk:wght@700&display=swap" rel="stylesheet">
+<style>
+  :root{--accent:#0B6FB8;--paper:#CFE4F5;--ink:#0A2A4A;--soft:#33506E;--mute:#6B7280;--ground:#F6F7F9;--hi:#FFE58A;--danger:#B42318}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--ground);color:var(--ink);font-family:Inter,system-ui,sans-serif;min-height:100vh;display:flex;flex-direction:column;align-items:center;padding:32px 16px}
+  .brand{font-family:'Space Grotesk',Inter,sans-serif;font-weight:700;font-size:26px;letter-spacing:-.03em;text-decoration:none;color:var(--ink);margin-bottom:24px}.brand b{color:var(--accent)}
+  .card{width:100%;max-width:440px;background:#fff;border:2px solid var(--ink);border-radius:8px;overflow:hidden}
+  .test{background:var(--hi);padding:12px 20px;font-weight:800;font-size:14px;border-bottom:2px solid var(--ink)}
+  .body{padding:22px 20px;display:flex;flex-direction:column;gap:14px}
+  .shop{font-size:14px;color:var(--soft)}
+  .plan{font-family:Anton,Impact,sans-serif;font-size:40px;line-height:1}
+  .amt{font-family:Anton,Impact,sans-serif;font-size:34px}.amt span{font-family:Inter,sans-serif;font-size:14px;font-weight:700;color:var(--soft)}
+  .note{font-size:14px;color:var(--soft);line-height:1.5}
+  .card-field{border:2px dashed #CBD0D6;border-radius:6px;padding:12px;font-size:14px;color:var(--mute)}
+  button{font:inherit;cursor:pointer;border:2px solid var(--ink);border-radius:6px;padding:12px 16px;font-weight:800;font-size:15px;background:#fff;color:var(--ink);width:100%}
+  button.pay{background:var(--ink);color:#fff}
+  button:disabled{opacity:.6;cursor:default}
+  .row{display:flex;gap:10px}
+  .err{color:var(--danger);font-weight:700;font-size:14px;min-height:1em}
+</style></head><body>
+<a class="brand" href="/app"><b>aqo</b>na</a>
+<main class="card">
+  <div class="test" role="note">Test payment. No real money is taken.</div>
+  <div class="body">
+    <div class="shop" id="shop"></div>
+    <div class="plan" id="plan"></div>
+    <div class="amt" id="amt"></div>
+    <div class="note" id="when"></div>
+    <div class="card-field">Test card •••• 4242 (nothing is charged)</div>
+    <div class="err" id="err" role="alert"></div>
+    <button class="pay" id="pay"></button>
+    <div class="row"><button id="decline">Card declined (test)</button><button id="cancel">Cancel</button></div>
+  </div>
+</main>
+<script>
+const SUB = __SUB__;
+const $ = id => document.getElementById(id);
+const NAME = { pro: 'Pro', max: 'Max' };
+const peso = n => '₱' + Number(n).toLocaleString('en-US');
+const date = ms => new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'Asia/Manila' }).format(ms);
+const later = SUB.startsAt > Date.now() + 60000;
+$('shop').textContent = SUB.shop;
+$('plan').textContent = NAME[SUB.plan] + (SUB.cycle === 'year' ? ' · yearly' : ' · monthly');
+$('amt').innerHTML = peso(SUB.amount) + ' <span>/ ' + (SUB.cycle === 'year' ? 'year' : 'month') + '</span>';
+$('when').textContent = later
+  ? 'Starts on ' + date(SUB.startsAt) + ', when your current paid time ends. Your card is charged then, and again every ' + SUB.cycle + ' until you cancel.'
+  : 'Starts today. Renews by itself every ' + SUB.cycle + ' until you cancel.';
+$('pay').textContent = later ? 'Confirm (test)' : 'Pay ' + peso(SUB.amount) + ' (test)';
+async function send(outcome){
+  document.querySelectorAll('button').forEach(b => b.disabled = true); $('err').textContent = '';
+  try {
+    const r = await fetch('/api/app/billing/simulate', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ subscriptionId: SUB.id, outcome }) });
+    const d = await r.json().catch(() => ({}));
+    if (d.next) { location.href = d.next; return; }
+    $('err').textContent = d.error || 'Something went wrong. Please try again.';
+  } catch (e) { $('err').textContent = 'No connection. Check your internet and try again.'; }
+  document.querySelectorAll('button').forEach(b => b.disabled = false);
+}
+$('pay').onclick = () => send('paid');
+$('decline').onclick = () => send('declined');
+$('cancel').onclick = () => send('cancel');
+</script></body></html>
