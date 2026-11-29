@@ -46,7 +46,19 @@
   </div>
   <div class="foot"><a href="/about">About</a><a href="/privacy">Privacy notice</a><a href="/">Home</a></div>
 </div>
-<script>
+<script nonce="__NONCE__">
+const ACTIONS = {
+  accept,
+  signOut,
+};
+// Buttons, fields and forms name the action they run (data-click, data-change, data-input, data-submit);
+// the page's security policy refuses inline event handlers. Only actions listed in ACTIONS can run,
+// each called with the element and the event.
+for (const type of ['click', 'change', 'input', 'submit']) document.addEventListener(type, e => {
+  const el = e.target.closest && e.target.closest('[data-' + type + ']');
+  const fn = el && Object.hasOwn(ACTIONS, el.dataset[type]) ? ACTIONS[el.dataset[type]] : null;
+  if (fn) fn(el, e);
+});
 const INVITE = __INVITE__;
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -67,7 +79,7 @@ async function accept(){
     location.replace(d.slug ? '/q/' + d.slug + '/staff' : '/app');
   } catch(e) {
     $('err').textContent = e.message;
-    $('actions').innerHTML = '<button class="btn" onclick="accept()">Try again</button>';
+    $('actions').innerHTML = '<button class="btn" data-click="accept">Try again</button>';
   }
 }
 
@@ -85,8 +97,9 @@ if (INVITE.state !== 'ok') {
     accept();   // signed in with the invited email: join straight away
   } else {
     $('actions').innerHTML = '<p>You\'re signed in as <b>' + esc(INVITE.me) + '</b>. This invite is for <b>' + esc(INVITE.email) + '</b>.</p>' +
-      '<button class="btn" onclick="signOut()">Sign out and use ' + esc(INVITE.email) + '</button>';
+      '<button class="btn" data-click="signOut">Sign out and use ' + esc(INVITE.email) + '</button>';
   }
 }
+
 </script>
 </body></html>

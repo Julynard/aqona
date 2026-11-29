@@ -31,7 +31,7 @@ import { findQueueBySlug, renameQueue, roleIn } from "./queues.ts";
 import type { QueueRow } from "./queues.ts";
 import type { CustomerView, PublicTicket, Settings } from "./queue-core.ts";
 import { ADMIN_HEADER, wifiInfo } from "./queue-core.ts";
-import { safeJson, fill, escHtml, safeNext } from "./html.ts";
+import { safeJson, fill, escHtml, safeNext, withPageNonce } from "./html.ts";
 import { guardJoin } from "./join-guard.ts";
 import { inviteById, isLive } from "./team.ts";
 import { LOGO_KEY, brandCss, brandingOf, pageBrand } from "./branding.ts";
@@ -39,7 +39,7 @@ import { shopAccess } from "./periods.ts";
 import type { ShopAccess } from "./periods.ts";
 import { staffPaused } from "./over-limit.ts";
 import { ACTOR_HEADER } from "./activity.ts";
-import { sameOrigin, withSecurityHeaders } from "./security.ts";
+import { newNonce, sameOrigin, withSecurityHeaders } from "./security.ts";
 import { checkHealth, healthResponse } from "./health.ts";
 import { homeJsonLd, llmsTxt, robotsTxt, siteVerificationFile, sitemapXml, withRobotsHeader } from "./seo.ts";
 
@@ -60,7 +60,9 @@ const isUpgrade = (request: Request): boolean => request.headers.get("Upgrade")?
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const path = new URL(request.url).pathname;
-    return withRobotsHeader(withSecurityHeaders(await handle(request, env), path), path);
+    // Every page's own <script> tags get this response's nonce; the policy then refuses any other script.
+    const nonce = newNonce();
+    return withRobotsHeader(withSecurityHeaders(await withPageNonce(nonce, () => handle(request, env)), path, nonce), path);
   },
   // Hourly billing check: stop cancelled PayMongo auto-renews whose charge is near, settle unpaid checkouts
   // (closed if PayMongo dropped them, applied if paid), and catch renewals whose notice was lost. See src/billing/events.ts.
@@ -104,7 +106,7 @@ async function handle(request: Request, env: Env): Promise<Response> {
       if (session) return redirect(next);
       return html(fill(LOGIN_HTML, { METHODS: safeJson(signInMethods(env)), TURNSTILE_SITE: env.TURNSTILE_SITE_KEY, NEXT: safeJson(next) }));
     }
-    if (p === "/app") return session ? html(APP_HTML) : redirect("/login?next=/app");
+    if (p === "/app") return session ? html(fill(APP_HTML, {})) : redirect("/login?next=/app");
     // Around checkout: the test checkout page and the "checking your payment" page.
     if (p.startsWith("/app/billing/")) return session ? billingPage(request, env, session) : redirect("/login?next=" + encodeURIComponent(p + url.search));
     if (request.method !== "GET" && !sameOrigin(request, ownOrigins)) return crossSite();
@@ -117,7 +119,7 @@ async function handle(request: Request, env: Env): Promise<Response> {
   if (p === "/admin" || p.startsWith("/api/admin/")) {
     const session = hasSessionCookie(request) ? await getSession(createAuth(env, request), request) : null;
     if (!session || !isSuperadmin(session.user.email, env.SUPERADMIN_EMAILS)) return new Response("Not found", { status: 404 });
-    if (p === "/admin") return html(ADMIN_HTML);
+    if (p === "/admin") return html(fill(ADMIN_HTML, {}));
     if (request.method !== "GET" && !sameOrigin(request, ownOrigins)) return crossSite();
     return handleAdmin(request, env, session);
   }

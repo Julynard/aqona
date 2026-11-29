@@ -13,6 +13,7 @@
     "check": "wrangler types --env-file /dev/null --strict-vars=false --check && tsc --noEmit && tsc --noEmit -p tsconfig.node.json",
     "types": "wrangler types --env-file /dev/null --strict-vars=false",
     "smoke": "node scripts/smoke.ts",
+    "browser-check": "node scripts/browser-check.ts",
     "db:migrate:local": "wrangler d1 migrations apply aqona --local",
     "db:migrate": "wrangler d1 migrations apply aqona --remote",
     "db:schema": "node scripts/auth-schema.ts > migrations/0001_auth.sql"

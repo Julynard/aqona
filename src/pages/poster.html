@@ -5,7 +5,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
-<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js" integrity="sha512-CNgIRecGo7nphbeZ04Sc13ka07paqdeTu0WR1IM4kNcpmBAUSHSQX0FslNhTDadL4O5SAGapGt4FodqL8My0mA==" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+<script nonce="__NONCE__" src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js" integrity="sha512-CNgIRecGo7nphbeZ04Sc13ka07paqdeTu0WR1IM4kNcpmBAUSHSQX0FslNhTDadL4O5SAGapGt4FodqL8My0mA==" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
 <style>
   :root{--accent:#0B6FB8;--ink:#0F1115;--soft:#545B66;--mute:#6B7280}
   *{box-sizing:border-box}
@@ -45,7 +45,7 @@
   @media print{.sheet.haswifi .qrframe{width:min(330px,31vh);height:min(330px,31vh)}}
   .badge img{width:100%;height:100%;object-fit:contain;border-radius:14px;background:#fff}
 </style>__BRAND_CSS__</head><body>
-<button class="print" onclick="print()">Print</button>
+<button class="print" data-click="print">Print</button>
 <div class="sheet">
   <div style="display:flex;align-items:center;gap:14px" id="shopRow">
     <div class="badge sg" id="badge" aria-hidden="true"></div>
@@ -74,15 +74,26 @@
     <div class="sg" style="font-size:22px;letter-spacing:-.02em"><span class="aqo" style="color:var(--accent)">aqo</span>na <span style="font-family:Inter,sans-serif;font-weight:400;font-size:16px;color:var(--mute)">· Ako na!</span></div>
   </div>
 </div>
-<script>
+<script nonce="__NONCE__">
 // Free Wi-Fi (only when the owner turned it on and the password never changes).
+const ACTIONS = {
+  print: () => window.print(),
+};
+// Buttons, fields and forms name the action they run (data-click, data-change, data-input, data-submit);
+// the page's security policy refuses inline event handlers. Only actions listed in ACTIONS can run,
+// each called with the element and the event.
+for (const type of ['click', 'change', 'input', 'submit']) document.addEventListener(type, e => {
+  const el = e.target.closest && e.target.closest('[data-' + type + ']');
+  const fn = el && Object.hasOwn(ACTIONS, el.dataset[type]) ? ACTIONS[el.dataset[type]] : null;
+  if (fn) fn(el, e);
+});
 const WIFI = __WIFI__;
 if (WIFI) {
   document.querySelector('.sheet').classList.add('haswifi');
   document.getElementById('wifiBox').hidden = false;
   document.getElementById('wSsid').textContent = WIFI.ssid;
   if (WIFI.pass) document.getElementById('wPass').textContent = WIFI.pass; else document.getElementById('wPassRow').textContent = 'Open network, no password';
-  new QRCode(document.getElementById('wqr'), { text: WIFI.qr, width: 236, height: 236, colorDark: '#0F1115', colorLight: '#FFFFFF' });
+  window.QRCode && new QRCode(document.getElementById('wqr'), { text: WIFI.qr, width: 236, height: 236, colorDark: '#0F1115', colorLight: '#FFFFFF' });
 }
 // Paused (the shop is over its plan's counter limit): no QR to scan.
 const PAUSED = __PAUSED__;
@@ -90,7 +101,7 @@ if (PAUSED) {
   document.querySelector('.qrframe').remove();
   document.querySelector('h1').textContent = 'This counter is paused.';
   document.querySelector('.lead').textContent = 'Please ask the staff.';
-} else new QRCode(document.getElementById('qr'), { text: '__JOIN__', width: 680, height: 680, colorDark: '#0F1115', colorLight: '#FFFFFF' });
+} else window.QRCode && new QRCode(document.getElementById('qr'), { text: '__JOIN__', width: 680, height: 680, colorDark: '#0F1115', colorLight: '#FFFFFF' });
 // Badge: initials of the shop name (the part before " · ").
 const shop = document.getElementById('shop').textContent.split(' · ')[0];
 if (!shop.trim()) document.getElementById('shopRow').style.display = 'none';
@@ -99,5 +110,6 @@ const LOGO = '__LOGO__';
 const badge = document.getElementById('badge');
 if (LOGO) { const img = new Image(); img.src = LOGO; img.alt = ''; badge.textContent = ''; badge.style.background = '#fff'; badge.style.border = '2px solid #E3E6EA'; badge.append(img); }
 else badge.textContent = shop.split(/\s+/).filter(w => /^[\p{L}\p{N}]/u.test(w)).slice(0, 2).map(w => w[0].toUpperCase()).join('') || 'Q';
+
 </script>
 </body></html>

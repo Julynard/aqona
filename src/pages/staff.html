@@ -5,7 +5,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Anton&family=Inter:wght@400;500;600;700;800&family=Space+Grotesk:wght@700&display=swap" rel="stylesheet">
-<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js" integrity="sha512-CNgIRecGo7nphbeZ04Sc13ka07paqdeTu0WR1IM4kNcpmBAUSHSQX0FslNhTDadL4O5SAGapGt4FodqL8My0mA==" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+<script nonce="__NONCE__" src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js" integrity="sha512-CNgIRecGo7nphbeZ04Sc13ka07paqdeTu0WR1IM4kNcpmBAUSHSQX0FslNhTDadL4O5SAGapGt4FodqL8My0mA==" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
 <style>
   :root{--accent:#0B6FB8;--paper:#CFE4F5;--ink:#0A2A4A;--soft:#33506E;--mute:#6B7280;--ground:#F6F7F9;--line:#E3E6EA;--hi:#FFE58A}
   *{box-sizing:border-box}
@@ -278,7 +278,7 @@
 <header class="topbar">
   <a class="brand" href="/app" style="text-decoration:none"><b>aqo</b>na</a>
   <span class="grow"></span>
-  <button class="planchip" id="planChip" onclick="go('plan')">Free plan · <span>See Pro</span></button>
+  <button class="planchip" id="planChip" data-click="go" data-key="plan">Free plan · <span>See Pro</span></button>
   <details class="acct" id="acct">
     <summary aria-label="Account menu"><span class="avatar" id="avatar" aria-hidden="true"></span><span class="nm" id="meName"></span>
       <svg class="caret" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></summary>
@@ -287,7 +287,7 @@
       <div class="phoneonly" style="flex-direction:column" id="menuShops"></div>
       <a href="/app#account">Account</a>
       <a href="/admin" class="hide" id="adminLink">Admin</a>
-      <button onclick="signOut()">Sign out</button>
+      <button data-click="signOut">Sign out</button>
     </div>
   </details>
 </header>
@@ -310,19 +310,19 @@
       <div class="titlerow">
         <div><h1>Counter</h1><div class="sub" id="queueSub"></div><div class="sub hide" id="joinCodeLine">Today's code for customers without location: <b id="joinCodeVal"></b></div></div>
         <div class="row"><span class="conn off" id="conn"><span class="dot"></span><span id="connText">Connecting…</span></span>
-          <button type="button" class="btn kioskbtn" id="clearWaitingBtn" onclick="clearWaiting()" disabled title="Remove everyone not called yet, e.g. after fake tickets">Clear waiting</button>
-          <button type="button" class="btn kioskbtn" onclick="go('kiosk')" title="Only the list, full screen, for a tablet at the counter">Kiosk mode</button></div>
+          <button type="button" class="btn kioskbtn" id="clearWaitingBtn" data-click="clearWaiting" disabled title="Remove everyone not called yet, e.g. after fake tickets">Clear waiting</button>
+          <button type="button" class="btn kioskbtn" data-click="go" data-key="kiosk" title="Only the list, full screen, for a tablet at the counter">Kiosk mode</button></div>
       </div>
       <div class="kioskbar" aria-label="Kiosk mode">
         <div><div class="kname" id="kName">Counter</div><div class="kwait"><b id="kOpen">0</b> waiting or called</div></div>
-        <div class="row"><span class="kclock" id="kClock"></span><button type="button" class="btn" onclick="exitKiosk()">Exit kiosk</button></div>
+        <div class="row"><span class="kclock" id="kClock"></span><button type="button" class="btn" data-click="exitKiosk">Exit kiosk</button></div>
       </div>
       <!-- Plan warnings: this counter is paused (everyone), or the owner's plan is ending / ended -->
       <div class="card fullbar hide" id="pausedBar" role="status"><div style="flex:1"><b style="font-size:16px" id="pausedHead"></b>
         <div style="font-size:14px;margin-top:4px" id="pausedSub"></div></div>
-        <button class="btn ink hide" id="pausedBtn" onclick="toBilling()">Renew</button></div>
+        <button class="btn ink hide" id="pausedBtn" data-click="toBilling">Renew</button></div>
       <div class="card fullbar hide" id="planBar" role="status"><b style="flex:1;font-size:16px" id="planBarText"></b>
-        <button class="btn ink" id="planBarBtn" onclick="toBilling()">Renew</button></div>
+        <button class="btn ink" id="planBarBtn" data-click="toBilling">Renew</button></div>
       <div class="card" style="overflow:hidden;margin-top:20px">
         <div class="tablewrap">
           <table>
@@ -344,16 +344,16 @@
           <div class="muted" style="font-size:14px;line-height:1.5">It shows the numbers being called and the ones still preparing, plus your QR so new customers can join. Ticket numbers only unless you switch on first names below. It updates by itself; tap "Tap to turn on sound" on the TV once for a chime when a number is called.</div>
           <div class="row" style="margin-top:6px">
             <a class="btn acc" href="__BASE__/display" target="_blank" rel="noopener">Open display screen</a>
-            <button class="btn" type="button" id="copyDisplay" onclick="copyDisplayLink()">Copy link</button>
+            <button class="btn" type="button" id="copyDisplay" data-click="copyDisplayLink">Copy link</button>
           </div>
         </div>
       </div>
       <div class="card dispset hide" id="dispSet" style="margin-top:20px;max-width:820px">
         <div class="sec" style="gap:14px">
           <h2>Screen settings</h2>
-          <label class="check"><input type="checkbox" id="dispOn" onchange="saveDisplay()"><span><b>Show the display screen</b><br><span class="muted">Turn off to hide it without changing the link.</span></span></label>
-          <label class="check"><input type="checkbox" id="dispNames" onchange="saveDisplay()"><span><b>Show first names</b><br><span class="muted">Off: ticket numbers only (better for privacy). On: the first word of the name the customer typed.</span></span></label>
-          <label class="check"><input type="checkbox" id="dispQr" onchange="saveDisplay()"><span><b>Show the QR to join</b><br><span class="muted">New customers can scan it from the TV.</span></span></label>
+          <label class="check"><input type="checkbox" id="dispOn" data-change="saveDisplay"><span><b>Show the display screen</b><br><span class="muted">Turn off to hide it without changing the link.</span></span></label>
+          <label class="check"><input type="checkbox" id="dispNames" data-change="saveDisplay"><span><b>Show first names</b><br><span class="muted">Off: ticket numbers only (better for privacy). On: the first word of the name the customer typed.</span></span></label>
+          <label class="check"><input type="checkbox" id="dispQr" data-change="saveDisplay"><span><b>Show the QR to join</b><br><span class="muted">New customers can scan it from the TV.</span></span></label>
           <span class="msg" id="dispMsg" role="status"></span>
         </div>
       </div>
@@ -370,8 +370,8 @@
           <div style="font-size:14px;color:var(--soft);line-height:1.5">This address never changes, so printed posters keep working.</div>
           <div class="row" style="margin-top:6px">
             <a class="btn acc" href="__BASE__/qr" target="_blank" rel="noopener">Print poster</a>
-            <button class="btn" onclick="downloadQr()">Download PNG</button>
-            <button class="btn" onclick="copyLink(this)">Copy link</button>
+            <button class="btn" data-click="downloadQr">Download PNG</button>
+            <button class="btn" data-click="copyLink">Copy link</button>
           </div>
           <div class="warn hide" id="httpWarn">Not on a secure (https) link: lock-screen alerts and keeping phone screens on are off.</div>
         </div>
@@ -381,7 +381,7 @@
     <!-- Team (not built yet) -->
     <section data-tab="team" class="hide">
       <div><h1>Team</h1><div class="sub">Staff run the counter: they notify customers and mark orders done. Only the owner adds or removes staff.<span id="teamPick" class="hide"> Pick which counter each person opens to.</span></div></div>
-      <form class="card teamsec hide" id="teamInvite" style="margin-top:20px" onsubmit="teamInvite(event)">
+      <form class="card teamsec hide" id="teamInvite" style="margin-top:20px" data-submit="teamInvite">
         <label for="teamEmail" style="font-size:16px;font-weight:800">Invite staff</label>
         <div class="row" style="flex-wrap:nowrap"><input id="teamEmail" class="field" type="email" placeholder="name@example.com" autocomplete="off" style="flex:1">
           <select id="teamCounter" class="repsel hide" aria-label="Counter they open to"></select>
@@ -390,14 +390,14 @@
         <div class="muted" id="teamSeats"></div>
       </form>
       <div class="card fullbar hide" id="teamFull"><div style="flex:1"><b style="font-size:16px" id="teamFullHead"></b><div style="font-size:14px;margin-top:4px">Remove someone to invite another person, or move to a bigger plan.</div></div>
-        <button class="btn ink" id="teamUpBtn" onclick="openUpgrade(PLAN === 'free' ? 'team' : 'staff')">See Pro</button></div>
+        <button class="btn ink" id="teamUpBtn" data-click="openUpgradeTeam">See Pro</button></div>
       <div class="card" id="teamList" style="margin-top:20px"><div class="muted" style="padding:20px 22px">Loading…</div></div>
     </section>
 
     <!-- Settings -->
     <section data-tab="settings" class="hide">
       <h1>Settings</h1>
-      <form class="card" style="max-width:820px;margin-top:20px" onsubmit="saveSettings(event)">
+      <form class="card" style="max-width:820px;margin-top:20px" data-submit="saveSettings">
         <div class="sec">
           <h2>Counter</h2>
           <label for="qname" class="flabel">Name customers see</label>
@@ -406,17 +406,17 @@
         </div>
         <div class="sec" style="gap:12px">
           <h2>Free Wi-Fi</h2>
-          <label class="check"><input type="checkbox" id="wifiOn" onchange="wifiForm()">Show free Wi-Fi to customers</label>
+          <label class="check"><input type="checkbox" id="wifiOn" data-change="wifiForm">Show free Wi-Fi to customers</label>
           <div class="muted">Adds a Wi-Fi QR code so customers without mobile data can get online and join the queue. Off: your poster stays as it is.</div>
           <div id="wifiFields" class="hide" style="display:flex;flex-direction:column;gap:10px">
             <div class="note" style="padding:10px 14px;background:var(--hi);border:2px solid var(--ink);border-radius:6px;font-size:14px;font-weight:600">Use a guest network, never your main one. Anyone who scans the code can see the password.</div>
             <label for="wifiSsid" class="flabel">Wi-Fi name</label>
-            <input id="wifiSsid" class="field" maxlength="32" autocomplete="off" style="max-width:420px" oninput="wifiForm()">
+            <input id="wifiSsid" class="field" maxlength="32" autocomplete="off" style="max-width:420px" data-input="wifiForm">
             <label for="wifiPass" class="flabel">Password</label>
-            <div class="row" style="flex-wrap:nowrap;max-width:420px"><input id="wifiPass" class="field" type="password" maxlength="63" autocomplete="off" style="flex:1" oninput="wifiForm()">
-              <button type="button" class="btn" style="min-height:44px" id="wifiShow" onclick="const p=$('wifiPass');p.type=p.type==='password'?'text':'password';this.textContent=p.type==='password'?'Show':'Hide'">Show</button></div>
-            <label class="check"><input type="checkbox" id="wifiOpen" onchange="wifiForm()">No password (open network)</label>
-            <label class="check"><input type="checkbox" id="wifiStable" onchange="wifiForm()">The password stays the same</label>
+            <div class="row" style="flex-wrap:nowrap;max-width:420px"><input id="wifiPass" class="field" type="password" maxlength="63" autocomplete="off" style="flex:1" data-input="wifiForm">
+              <button type="button" class="btn" style="min-height:44px" id="wifiShow" data-click="toggleWifiPass">Show</button></div>
+            <label class="check"><input type="checkbox" id="wifiOpen" data-change="wifiForm">No password (open network)</label>
+            <label class="check"><input type="checkbox" id="wifiStable" data-change="wifiForm">The password stays the same</label>
             <div class="muted">Untick this if your Wi-Fi password changes often. A printed code would stop working, so it only shows on the display screen, where you can update it any time.</div>
             <div class="muted" id="wifiWhere" style="font-size:14px"></div>
           </div>
@@ -427,14 +427,14 @@
           <label for="timeZone" class="flabel">Time zone</label>
           <input id="timeZone" class="field" placeholder="Asia/Manila" autocomplete="off" style="max-width:300px">
           <div class="muted" id="nextReset"></div>
-          <div><button type="button" class="btn" style="min-height:46px;padding:0 16px" onclick="startNewDay()">Start new day now</button></div>
+          <div><button type="button" class="btn" style="min-height:46px;padding:0 16px" data-click="startNewDay">Start new day now</button></div>
         </div>
         <div class="sec" style="gap:12px">
           <h2>Only people at the shop</h2>
           <label class="check"><input type="checkbox" id="nearbyOnly">Only phones at the shop can take a number</label>
           <div class="muted">Stops people joining from a photo of your QR code. Customers share their location once (it is never saved). Phones within about 300 m count as here. Anyone who can't share location joins with today's code, shown on the Counter page. The code changes every new day.</div>
           <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
-            <button type="button" class="btn" style="min-height:46px;padding:0 16px" onclick="setShopLocation()">Use this phone's location</button>
+            <button type="button" class="btn" style="min-height:46px;padding:0 16px" data-click="setShopLocation">Use this phone's location</button>
             <span class="muted" id="shopLoc" role="status"></span>
           </div>
         </div>
@@ -453,14 +453,14 @@
     <section data-tab="branding" class="hide">
       <div><h1>Branding</h1><div class="sub">Your colours and logo on the customer ticket, the QR poster and the display screen.</div></div>
       <div class="card brandgrid">
-        <form class="brandform" onsubmit="saveBranding(event)">
+        <form class="brandform" data-submit="saveBranding">
           <div>
             <h2 id="logoLabel">Logo</h2>
             <div class="drop" id="drop" aria-labelledby="logoLabel">
               <img id="logoImg" class="hide" alt="Your logo">
               <span id="dropText">Drop your logo here or</span>
-              <label class="btn" style="min-height:44px;cursor:pointer">Choose file<input type="file" id="logoFile" accept="image/png,image/jpeg,image/webp" class="hide" onchange="uploadLogo(this.files[0])"></label>
-              <button type="button" class="btn hide" id="logoRemove" style="min-height:44px" onclick="removeLogo()">Remove</button>
+              <label class="btn" style="min-height:44px;cursor:pointer">Choose file<input type="file" id="logoFile" accept="image/png,image/jpeg,image/webp" class="hide" data-change="uploadLogo"></label>
+              <button type="button" class="btn hide" id="logoRemove" style="min-height:44px" data-click="removeLogo">Remove</button>
             </div>
             <div class="muted" style="margin-top:6px">PNG, JPG or WebP, up to 512 KB. A square logo looks best.</div>
           </div>
@@ -469,7 +469,7 @@
           <div class="muted" style="font-size:14px">Status colours (Waiting, Notified, Done…) stay the same so customers are never confused.</div>
           <div class="row">
             <button type="submit" class="btn acc" id="brandSave">Save branding</button>
-            <button type="button" class="linkbtn" onclick="resetBranding()">Use Aqona's colours</button>
+            <button type="button" class="linkbtn" data-click="resetBranding">Use Aqona's colours</button>
             <span class="msg" id="brandMsg" role="status"></span>
           </div>
         </form>
@@ -488,8 +488,8 @@
       <div class="rephead">
         <div><h1>Reports</h1><div class="sub" id="repSub">Last 7 days · all counters</div></div>
         <div class="row">
-          <select id="repSpan" class="repsel" aria-label="Period" onchange="loadReports()"><option value="7">Last 7 days</option><option value="30">Last 30 days</option></select>
-          <select id="repQueue" class="repsel" aria-label="Counter" onchange="loadReports()"><option value="">All counters</option></select>
+          <select id="repSpan" class="repsel" aria-label="Period" data-change="loadReports"><option value="7">Last 7 days</option><option value="30">Last 30 days</option></select>
+          <select id="repQueue" class="repsel" aria-label="Counter" data-change="loadReports"><option value="">All counters</option></select>
         </div>
       </div>
       <div class="card stats" id="repStats" aria-live="polite"></div>
@@ -505,8 +505,8 @@
       <div class="rephead">
         <div><h1>Activity log</h1><div class="sub">Who did what at the counter, and when. Ticket numbers only: customer names are never kept here.</div></div>
         <div class="row">
-          <select id="logDate" class="repsel" aria-label="Day" onchange="loadLog()"></select>
-          <select id="logQueue" class="repsel hide" aria-label="Counter" onchange="loadLog()"><option value="">All counters</option></select>
+          <select id="logDate" class="repsel" aria-label="Day" data-change="loadLog"></select>
+          <select id="logQueue" class="repsel hide" aria-label="Counter" data-change="loadLog"><option value="">All counters</option></select>
           <a class="btn" id="logCsv" href="#" download style="min-height:44px">Download CSV</a>
         </div>
       </div>
@@ -541,7 +541,7 @@
       <div class="card locked" style="margin-top:20px">
         <div class="head" id="lockedHead"></div>
         <div class="body" id="lockedBody"></div>
-        <div class="row" style="margin-top:6px"><button class="btn" onclick="go('queue')">Back to counter</button></div>
+        <div class="row" style="margin-top:6px"><button class="btn" data-click="go" data-key="queue">Back to counter</button></div>
       </div>
     </section>
   </main>
@@ -549,7 +549,7 @@
 
 <dialog class="upg" id="upg" aria-labelledby="upgTitle">
   <div class="top">
-    <button class="x" type="button" aria-label="Close" onclick="closeUpgrade()"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+    <button class="x" type="button" aria-label="Close" data-click="closeUpgrade"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
     <div class="kick"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg><span id="upgKick"></span><span class="tag" style="font-size:12px;padding:3px 10px;letter-spacing:0;text-transform:none" id="upgPlan">Pro</span></div>
     <h2 id="upgTitle"></h2>
     <p class="lead" id="upgBody"></p>
@@ -558,19 +558,62 @@
     <div class="price"><b id="upgPrice">₱299</b><span id="upgPer">/ month · or ₱2,990 a year</span></div>
     <ul class="ticks" id="upgTicks"></ul>
     <div class="maxline" id="upgMax"><span>Need more than 5 counters or one QR for a whole food park? <b>Max · ₱999 a month</b> (or ₱9,990 a year): up to 10 counters, unlimited staff, branches and a food-park QR.</span>
-      <button class="btn" type="button" style="min-height:44px;font-size:13px;padding:0 14px" onclick="openUpgrade('max')">See Max</button></div>
-    <button class="linkbtn hide" type="button" id="upgBack" style="align-self:flex-start" onclick="openUpgrade('plan')">Back to Pro (₱299 a month)</button>
+      <button class="btn" type="button" style="min-height:44px;font-size:13px;padding:0 14px" data-click="openUpgrade" data-key="max">See Max</button></div>
+    <button class="linkbtn hide" type="button" id="upgBack" style="align-self:flex-start" data-click="openUpgrade" data-key="plan">Back to Pro (₱299 a month)</button>
     <div class="note hide" id="upgNote" role="status">Paid plans are coming soon. We'll tell you when you can switch; your counter and settings carry over.</div>
     <div class="row" style="gap:12px">
-      <button class="btn ink" type="button" id="upgGo" autofocus onclick="upgradeGo()">Upgrade to Pro</button>
-      <button class="btn" type="button" onclick="closeUpgrade()">Not now</button>
+      <button class="btn ink" type="button" id="upgGo" autofocus data-click="upgradeGo">Upgrade to Pro</button>
+      <button class="btn" type="button" data-click="closeUpgrade">Not now</button>
       <span style="flex:1"></span>
       <a href="/#pricing" style="font-size:14px;font-weight:700;color:var(--ink)">Compare plans</a>
     </div>
   </div>
 </dialog>
 
-<script>
+<script nonce="__NONCE__">
+const ACTIONS = {
+  go: el => go(el.dataset.key),
+  signOut,
+  clearWaiting,
+  exitKiosk,
+  toBilling,
+  copyDisplayLink,
+  saveDisplay,
+  downloadQr,
+  copyLink: el => copyLink(el),
+  teamInvite: (el, e) => teamInvite(e),
+  openUpgrade: el => openUpgrade(el.dataset.key),
+  openUpgradeTeam: () => openUpgrade(PLAN === 'free' ? 'team' : 'staff'),
+  saveSettings: (el, e) => saveSettings(e),
+  wifiForm,
+  toggleWifiPass: el => { const p = $('wifiPass'); p.type = p.type === 'password' ? 'text' : 'password'; el.textContent = p.type === 'password' ? 'Show' : 'Hide'; },
+  startNewDay,
+  setShopLocation,
+  saveBranding: (el, e) => saveBranding(e),
+  uploadLogo: el => uploadLogo(el.files[0]),
+  removeLogo,
+  resetBranding,
+  loadReports,
+  loadLog,
+  closeUpgrade,
+  upgradeGo,
+  pickColour: el => pickColour(el.dataset.kind, el.dataset.hex),
+  pickColourCustom: el => pickColour(el.dataset.kind, el.value.toUpperCase()),
+  addCounterHere,
+  setHome: el => setHome(el.dataset.kind, el.dataset.id, el.value),
+  removeStaff: el => removeStaff(el.dataset.id, el.dataset.name),
+  cancelInvite: el => cancelInvite(el.dataset.id),
+  copyInvite: el => copyInvite(el.dataset.id, el.dataset.link),
+  act: el => el.dataset.a === 'buzz' ? act('buzz', el.dataset.id, el) : act(el.dataset.a, el.dataset.id),
+};
+// Buttons, fields and forms name the action they run (data-click, data-change, data-input, data-submit);
+// the page's security policy refuses inline event handlers. Only actions listed in ACTIONS can run,
+// each called with the element and the event.
+for (const type of ['click', 'change', 'input', 'submit']) document.addEventListener(type, e => {
+  const el = e.target.closest && e.target.closest('[data-' + type + ']');
+  const fn = el && Object.hasOwn(ACTIONS, el.dataset[type]) ? ACTIONS[el.dataset[type]] : null;
+  if (fn) fn(el, e);
+});
 const JOIN = '__JOIN__';
 const BASE = '__BASE__'; // this queue's address, e.g. /q/anas-milk-tea
 const CAN_MANAGE = __CAN_MANAGE__; // owner (or superadmin): Team and Settings. Staff only run the queue.
@@ -687,8 +730,8 @@ async function loadBranding(){
 }
 function swatches(el, list, current, kind){
   const custom = !list.includes(current);
-  el.innerHTML = list.map(h => '<button type="button" class="sw" style="background:' + h + '" aria-pressed="' + (h === current) + '" aria-label="' + (kind === 'accent' ? 'Main colour ' : 'Ticket paper ') + h + '" onclick="pickColour(\'' + kind + '\',\'' + h + '\')"></button>').join('') +
-    '<label class="swcustom"><input type="color" value="' + current.toLowerCase() + '" oninput="pickColour(\'' + kind + '\', this.value.toUpperCase())"' + (custom ? ' style="border:3px solid #0A2A4A"' : '') + '>Custom</label>';
+  el.innerHTML = list.map(h => '<button type="button" class="sw" style="background:' + h + '" aria-pressed="' + (h === current) + '" aria-label="' + (kind === 'accent' ? 'Main colour ' : 'Ticket paper ') + h + '" data-click="pickColour" data-kind="' + kind + '" data-hex="' + h + '"></button>').join('') +
+    '<label class="swcustom"><input type="color" value="' + current.toLowerCase() + '" data-input="pickColourCustom" data-kind="' + kind + '"' + (custom ? ' style="border:3px solid #0A2A4A"' : '') + '>Custom</label>';
 }
 function pickColour(kind, hex){ pick[kind] = hex; renderBranding(true); }
 function renderBranding(keepMsg){
@@ -829,7 +872,7 @@ function counterRow(btn, open){
   const qs = ME_HERE.queues, cap = ME_HERE.limits ? ME_HERE.limits.queues : 1;
   const keep = ['queue', 'qr', 'display', 'settings'].includes(tab) ? tab : 'queue';
   const tip = 'Add a counter (' + qs.length + ' of ' + cap + ')';
-  const add = CAN_MANAGE ? '<button type="button" class="addctr" onclick="addCounterHere()" aria-label="' + tip + '" data-tip="' + tip + '">' + PLUS + '</button>' : '';
+  const add = CAN_MANAGE ? '<button type="button" class="addctr" data-click="addCounterHere" aria-label="' + tip + '" data-tip="' + tip + '">' + PLUS + '</button>' : '';
   const list = qs.length < 2 ? '' : '<div class="subctrs">' + qs.map(q => {
     const here = BASE === '/q/' + q.slug, n = here ? open : CTR_WAIT[q.id];
     return '<a class="subctr" href="' + (here ? '#queue' : '/q/' + esc(q.slug) + '/staff#' + keep) + '"' + (here ? ' aria-current="true"' : '') + '>' +
@@ -863,7 +906,7 @@ async function renderPlan(){
   $('ypTicks').innerHTML = ticks.map(t => '<li>' + TICK + '<span>' + esc(t) + (NOT_YET.includes(t) ? ' <span class="soon">· on its way</span>' : '') + '</span></li>').join('');
   $('ypNext').innerHTML = max
     ? '<div><b style="font-size:17px">You\'re on our biggest plan.</b><div class="muted" style="font-size:14px;margin-top:4px">Priority support: we answer Max shops first. Need more than 10 counters? Tell us.</div></div><a class="btn" href="mailto:hello@aqona.app">Message support</a>'
-    : '<div><b style="font-size:17px">Need more counters or a food park?</b><div class="muted" style="font-size:14px;margin-top:4px"><b style="color:var(--ink)">Max · ₱999 a month</b> (or ₱9,990 a year): up to 10 counters, unlimited staff, branches, one QR for a whole food park, priority support.</div></div><button class="btn ink" type="button" onclick="openUpgrade(\'max\')">See Max</button>';
+    : '<div><b style="font-size:17px">Need more counters or a food park?</b><div class="muted" style="font-size:14px;margin-top:4px"><b style="color:var(--ink)">Max · ₱999 a month</b> (or ₱9,990 a year): up to 10 counters, unlimited staff, branches, one QR for a whole food park, priority support.</div></div><button class="btn ink" type="button" data-click="openUpgrade" data-key="max">See Max</button>';
   const lim = ME_HERE && ME_HERE.limits ? ME_HERE.limits : { queues: max ? 10 : 5, people: max ? null : 6 };
   const counters = ME_HERE ? ME_HERE.queues.length : 1;
   let staff = null;
@@ -912,17 +955,17 @@ async function loadTeam(){
   $('teamCounter').classList.toggle('hide', !many);
   if (many) $('teamCounter').innerHTML = t.queues.map(q => '<option value="' + esc(q.id) + '"' + '>' + esc(cname(q)) + '</option>').join('');
   if (many && ME_HERE) { const cur = ME_HERE.queues.find(q => BASE === '/q/' + q.slug); if (cur) $('teamCounter').value = cur.id; }
-  const pick = (kind, id, current) => !many ? '' : '<select class="repsel" style="min-height:40px;font-size:13px" aria-label="Counter they open to" onchange="setHome(\'' + kind + '\',\'' + esc(id) + '\',this.value)">' +
+  const pick = (kind, id, current) => !many ? '' : '<select class="repsel" style="min-height:40px;font-size:13px" aria-label="Counter they open to" data-change="setHome" data-kind="' + kind + '" data-id="' + esc(id) + '">' +
     t.queues.map(q => '<option value="' + esc(q.id) + '"' + ((current || t.queues[0].id) === q.id ? ' selected' : '') + '>' + esc(cname(q)) + '</option>').join('') + '</select>';
   const row = (who, sub, badge, extra) => '<div class="teamrow"><div class="who2"><b>' + who + '</b><span>' + sub + '</span></div><div class="row" style="flex-wrap:nowrap">' + extra + badge + '</div></div>';
-  const menu = (label, note, action) => '<details class="rowmenu"><summary aria-label="More options" title="More options">' + DOTS + '</summary><div class="menu">' +
-    '<button type="button" onclick="' + action + '">' + label + '</button><div class="note">' + note + '</div></div></details>';
+  const menu = (label, note, attrs) => '<details class="rowmenu"><summary aria-label="More options" title="More options">' + DOTS + '</summary><div class="menu">' +
+    '<button type="button" ' + attrs + '>' + label + '</button><div class="note">' + note + '</div></div></details>';
   $('teamList').innerHTML = '<div class="muted" style="padding:14px 22px 0;font-size:12px;font-weight:800;letter-spacing:.1em;text-transform:uppercase">People</div>' +
     t.members.map(m => row(esc(m.name || m.email) + (m.you ? ' (you)' : ''), esc(m.email) + (m.role === 'owner' && many ? ' · all counters' : ''), m.role === 'owner' ? '<span class="rbadge owner">Owner</span>' : '<span class="rbadge staff">Staff</span>',
-      m.role === 'owner' || m.you ? '' : pick('user', m.userId, m.counterId) + menu('Remove from team', 'They can no longer run this counter.', "removeStaff('" + esc(m.userId) + "','" + esc((m.name || m.email).replace(/'/g, '')) + "')"))).join('') +
+      m.role === 'owner' || m.you ? '' : pick('user', m.userId, m.counterId) + menu('Remove from team', 'They can no longer run this counter.', 'data-click="removeStaff" data-id="' + esc(m.userId) + '" data-name="' + esc(m.name || m.email) + '"'))).join('') +
     t.invites.map(i => row(esc(i.email), '<span id="inv-' + esc(i.id) + '">Invited · link works until ' + new Date(i.expiresAt).toLocaleDateString([], { day: 'numeric', month: 'short' }) + '</span>', '<span class="rbadge">Invited</span>',
-      pick('invite', i.id, i.counterId) + '<button class="iconbtn" type="button" title="Copy invite link" aria-label="Copy invite link for ' + esc(i.email) + '" onclick="copyInvite(\'' + esc(i.id) + '\',\'' + esc(i.link) + '\')">' + COPY_ICON + '</button>' +
-      menu('Cancel invite', 'The link stops working.', "cancelInvite('" + esc(i.id) + "')"))).join('');
+      pick('invite', i.id, i.counterId) + '<button class="iconbtn" type="button" title="Copy invite link" aria-label="Copy invite link for ' + esc(i.email) + '" data-click="copyInvite" data-id="' + esc(i.id) + '" data-link="' + esc(i.link) + '">' + COPY_ICON + '</button>' +
+      menu('Cancel invite', 'The link stops working.', 'data-click="cancelInvite" data-id="' + esc(i.id) + '"'))).join('');
 }
 async function teamInvite(e){
   e.preventDefault();
@@ -978,7 +1021,7 @@ function renderNav(){
   const many = !!ME_HERE && ME_HERE.queues.length > 1;
   const item = ([key, label, locked]) => {
     if (key === 'home') return '<a class="item" href="/app#home"><span class="bar"></span><span class="lbl">' + label + '</span></a>';
-    const btn = '<button class="item" onclick="go(\'' + key + '\')"' + (tab === key ? ' aria-current="page"' : '') + '>' +
+    const btn = '<button class="item" data-click="go" data-key="' + key + '"' + (tab === key ? ' aria-current="page"' : '') + '>' +
       '<span class="bar"></span><span class="lbl">' + (key === 'queue' && many ? 'Counters' : label) + '</span>' +
       (locked && PLAN === 'free' ? LOCK : '') + (key === 'queue' && !many ? '<span class="count">' + open + '</span>' : '') + '</button>';
     return key === 'queue' ? counterRow(btn, open) : btn;
@@ -1044,7 +1087,7 @@ go(location.hash.slice(1));
 
 // ---------- QR ----------
 if (location.protocol !== 'https:') $('httpWarn').classList.remove('hide');
-new QRCode($('qr'), { text: JOIN, width: 512, height: 512, colorDark: '#0A2A4A', colorLight: '#FFFFFF' });
+window.QRCode && new QRCode($('qr'), { text: JOIN, width: 512, height: 512, colorDark: '#0A2A4A', colorLight: '#FFFFFF' });
 function downloadQr(){
   const c = $('qr').querySelector('canvas');
   if (!c) return;
@@ -1100,14 +1143,14 @@ connect();
 
 // Tickets whose Notify request is still on its way: the button shows "Notifying…" until it is done.
 const notifying = new Set();
-const notifyBtn = (id, q) => notifying.has(id)
+const notifyBtn = id => notifying.has(id)
   ? '<button class="act notify" disabled>' + BELL + 'Notifying…</button>'
-  : '<button class="act notify" onclick="act(\'buzz\',' + q + ',this)">' + BELL + 'Notify</button>';
+  : '<button class="act notify" data-click="act" data-a="buzz" data-id="' + id + '">' + BELL + 'Notify</button>';
 async function act(a, id, btn){
   if (a === 'buzz') {
     if (notifying.has(id)) return;
     notifying.add(id);
-    if (btn) btn.outerHTML = notifyBtn(id, "'" + id + "'");
+    if (btn) btn.outerHTML = notifyBtn(id);
   }
   try { await fetch(BASE+'/api/'+a+'/'+id, {method:'POST'}); } catch(e){}
   if (a === 'buzz') {
@@ -1197,7 +1240,7 @@ function render(d){
   const el = $('list');
   if (!rows.length) el.innerHTML = '<tr><td colspan="5" class="empty">Waiting for customers to scan…</td></tr>';
   else el.innerHTML = sortForCounter(rows).map(t => {
-    const p = (t.status === 'buzzing' && t.online ? PILLS.ringing : PILLS[t.status]) || PILLS.waiting, isOpen = t.status !== 'done', q = "'" + t.id + "'";
+    const p = (t.status === 'buzzing' && t.online ? PILLS.ringing : PILLS[t.status]) || PILLS.waiting, isOpen = t.status !== 'done';
     return '<tr class="' + (isOpen ? '' : 'closed') + '">' +
       '<td class="num">' + pad(t.num) + '</td>' +
       '<td><div style="font-weight:700"><span class="live" title="' + (t.online ? 'Page open' : 'Page closed') + '" style="background:' + (t.online ? '#16A34A' : '#CBD0D6') + '"></span>' + (t.name ? esc(t.name) : 'No name') + '</div>' +
@@ -1206,7 +1249,7 @@ function render(d){
         '<div class="small' + (t.alert === 'failed' ? ' bad' : '') + '">' + alertLine(t) + '</div></td>' +
       '<td><span class="pill' + (p.cls || '') + '" style="background:' + p.bg + ';color:' + p.fg + '">' + p.label + '</span></td>' +
       '<td style="white-space:nowrap">' +
-        (isOpen ? notifyBtn(t.id, q) + '<button class="act" onclick="act(\'done\',' + q + ')">Done</button>' : '') +
+        (isOpen ? notifyBtn(t.id) + '<button class="act" data-click="act" data-a="done" data-id="' + t.id + '">Done</button>' : '') +
         '</td></tr>';
   }).join('');
   if (!settingsShown && d.settings) { showSettings(d.settings); showDisplaySettings(d.settings); settingsShown = true; }
@@ -1313,4 +1356,5 @@ async function startNewDay(){
   catch(e) { $('settingsMsg').textContent = 'Could not reset. Check the connection.'; }
   if (!ws || ws.readyState !== 1) poll();
 }
+
 </script></body></html>

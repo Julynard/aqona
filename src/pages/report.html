@@ -6,7 +6,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Anton&family=Inter:wght@400;500;600;700;800&family=Space+Grotesk:wght@700&display=swap" rel="stylesheet">
-<script src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit" async defer></script>
+<script nonce="__NONCE__" src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit" async defer></script>
 <style>
   :root{--accent:#0B6FB8;--ink:#0A2A4A;--soft:#33506E;--mute:#6B7280;--ground:#E9EDF1;--line:#CBD0D6;--danger:#B42318}
   *{box-sizing:border-box}
@@ -44,7 +44,7 @@
   </form>
   <p class="hide" id="thanks" role="status">Thanks. Aqona will look into it.</p>
 </main>
-<script>
+<script nonce="__NONCE__">
 // Sends a report about this shop to Aqona. Nothing about the person reporting is kept.
 const SHOP = __SHOP__, BASE = __BASE__, REASONS = __REASONS__;
 const TS_SITE = '__TURNSTILE_SITE__';

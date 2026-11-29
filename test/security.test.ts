@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { SECURITY_HEADERS, sameOrigin, withSecurityHeaders } from "../src/security.ts";
+import { SECURITY_HEADERS, contentSecurityPolicy, newNonce, sameOrigin, withSecurityHeaders } from "../src/security.ts";
 
 test("every security header is added to a response", async () => {
   const res = withSecurityHeaders(new Response("hi", { status: 201, headers: { "Content-Type": "text/plain" } }), "/");
@@ -57,4 +57,31 @@ test("calls from another site's page are refused", () => {
 
 test("callers that send no Origin (not a browser) pass", () => {
   assert.equal(sameOrigin(req(), ours), true);
+});
+
+test("pages only run our own scripts: the policy names this response's nonce", () => {
+  const csp = contentSecurityPolicy("abc123", "/app");
+  assert.match(csp, /script-src 'nonce-abc123' 'strict-dynamic'/);
+  assert.match(csp, /object-src 'none'/);
+  assert.match(csp, /base-uri 'self'/);
+  assert.match(csp, /frame-ancestors 'none'/);
+  assert.doesNotMatch(csp, /'unsafe-eval'/);
+  assert.match(csp, /worker-src 'self'/);
+  // The display screen can still be framed, with the same script rule.
+  const tv = contentSecurityPolicy("abc123", "/q/anas/display");
+  assert.match(tv, /script-src 'nonce-abc123'/);
+  assert.doesNotMatch(tv, /frame-ancestors/);
+});
+
+test("a page response gets the nonce policy; other responses keep the plain one", () => {
+  const page = withSecurityHeaders(new Response("<p>x</p>", { headers: { "Content-Type": "text/html; charset=utf-8" } }), "/", "n0nce");
+  assert.match(page.headers.get("Content-Security-Policy") ?? "", /'nonce-n0nce'/);
+  const api = withSecurityHeaders(new Response("{}", { headers: { "Content-Type": "application/json" } }), "/api/app/me", "n0nce");
+  assert.doesNotMatch(api.headers.get("Content-Security-Policy") ?? "", /script-src/);
+});
+
+test("each nonce is new and long enough to guess", () => {
+  const a = newNonce(), b = newNonce();
+  assert.notEqual(a, b);
+  assert.match(a, /^[A-Za-z0-9+/]{22,}={0,2}$/);
 });

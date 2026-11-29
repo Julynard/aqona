@@ -159,7 +159,7 @@
     <div class="card pad"><h2 style="margin-bottom:12px">New shops per day (last 30 days, Manila time)</h2><div class="bars" id="signupList"></div></div>
   </section>
 </main>
-<script>
+<script nonce="__NONCE__">
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const LABEL = { free: 'Free', pro: 'Pro', max: 'Max' };

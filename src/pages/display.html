@@ -5,7 +5,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Anton&family=Inter:wght@400;600;700;800&family=Space+Grotesk:wght@700&display=swap" rel="stylesheet">
-<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js" integrity="sha512-CNgIRecGo7nphbeZ04Sc13ka07paqdeTu0WR1IM4kNcpmBAUSHSQX0FslNhTDadL4O5SAGapGt4FodqL8My0mA==" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+<script nonce="__NONCE__" src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js" integrity="sha512-CNgIRecGo7nphbeZ04Sc13ka07paqdeTu0WR1IM4kNcpmBAUSHSQX0FslNhTDadL4O5SAGapGt4FodqL8My0mA==" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
 <style>
   /* Made for a TV or tablet in landscape; everything scales with the screen. Ticket numbers only, never names. */
   :root{--accent:#0B6FB8;--paper:#CFE4F5;--ink:#0A2A4A;--hi:#FFE58A}
@@ -93,7 +93,7 @@
 <div class="offnote hide" id="offNote" role="status"><b>Screen turned off</b><span>The shop turned this screen off. Your phone will still buzz.</span></div>
 <div class="status hide" id="status">Reconnecting…</div>
 <button class="sound" id="soundBtn" type="button">Tap to turn on sound</button>
-<script>
+<script nonce="__NONCE__">
 const JOIN = '__JOIN__';
 const LOGO = '__LOGO__';
 if (LOGO) { document.getElementById('logo').src = LOGO; document.getElementById('logo').classList.remove('hide'); }
@@ -108,7 +108,7 @@ if (PAUSED) {
   $('qr').remove();
   document.querySelector('.join .t').textContent = 'This counter is paused.';
   document.querySelector('.join .s').textContent = 'Please ask the staff.';
-} else new QRCode($('qr'), { text: JOIN, width: 400, height: 400, colorDark: '#0A2A4A', colorLight: '#FFFFFF' });
+} else window.QRCode && new QRCode($('qr'), { text: JOIN, width: 400, height: 400, colorDark: '#0A2A4A', colorLight: '#FFFFFF' });
 
 // Optional chime when a new number is called (browsers need one tap before playing sound).
 let ctx = null;
@@ -142,7 +142,7 @@ function render(v){
     wifiShown = v.wifi.qr;
     $('wSsid').textContent = v.wifi.ssid;
     $('wPassRow').innerHTML = v.wifi.pass ? 'Password <span>' + esc(v.wifi.pass) + '</span>' : 'Open network';
-    $('wqr').innerHTML = ''; new QRCode($('wqr'), { text: v.wifi.qr, width: 240, height: 240, colorDark: '#0A2A4A', colorLight: '#FFFFFF' });
+    $('wqr').innerHTML = ''; window.QRCode && new QRCode($('wqr'), { text: v.wifi.qr, width: 240, height: 240, colorDark: '#0A2A4A', colorLight: '#FFFFFF' });
   }
   const nm = n => v.names && v.names[n] ? '<small>' + esc(v.names[n]) + '</small>' : '';
   const calling = v.calling.slice(0, 4);
