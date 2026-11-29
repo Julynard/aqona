@@ -426,7 +426,7 @@ async function loadToday(){
     $('usage').innerHTML = 'Today: <b>' + (d.ticketsToday ?? 0) + '</b>' + (limit ? ' of ' + limit : '') + ' tickets';
     // Past the Free plan's 300 a day (customers still get numbers): a nudge to Pro (same wording as the counter page).
     if (limit && (d.ticketsToday ?? 0) > limit) $('usage').insertAdjacentHTML('beforeend', '<div class="usagenote">You passed ' + limit + ' tickets today. Pro has no daily limit. ' +
-      '<a href="' + (shop.canPay ? '#billing' : '/#pricing') + '">Upgrade</a></div>');
+      (shop.role === 'owner' ? '<a href="' + (shop.canPay ? '#billing' : '/#pricing') + '">Upgrade</a>' : 'Tell the owner.') + '</div>');
     if ($('navCount')) $('navCount').textContent = waiting;
     if ($('nowNum')) $('nowNum').textContent = waiting;
   } catch(e) { $('usage').textContent = 'Today: open the counter to see tickets'; }

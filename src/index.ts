@@ -60,11 +60,11 @@ const crossSite = (): Response => json({ error: "This request didn't come from a
 const isUpgrade = (request: Request): boolean => request.headers.get("Upgrade")?.toLowerCase() === "websocket";
 
 export default {
-  async fetch(request: Request, env: Env): Promise<Response> {
+  async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const path = new URL(request.url).pathname;
     // Every page's own <script> tags get this response's nonce; the policy then refuses any other script.
     const nonce = newNonce();
-    return withRobotsHeader(withSecurityHeaders(await withPageNonce(nonce, () => handle(request, env)), path, nonce), path);
+    return withRobotsHeader(withSecurityHeaders(await withPageNonce(nonce, () => handle(request, env, ctx)), path, nonce), path);
   },
   // Hourly billing check: stop cancelled PayMongo auto-renews whose charge is near, settle unpaid checkouts
   // (closed if PayMongo dropped them, applied if paid), and catch renewals whose notice was lost. See src/billing/events.ts.
@@ -78,7 +78,7 @@ export default {
   },
 } satisfies ExportedHandler<Env>;
 
-async function handle(request: Request, env: Env): Promise<Response> {
+async function handle(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
   const url = new URL(request.url);
   const p = url.pathname;
   // PUBLIC_URL lets local testing put a phone-reachable address in the QR (e.g. http://192.168.1.5:8787).
@@ -198,7 +198,7 @@ async function handle(request: Request, env: Env): Promise<Response> {
       }
     }
     try {
-      return await queueRoute(request, env, row, route.forward, origin, role, actor, access, admin);
+      return await queueRoute(request, env, row, route.forward, origin, role, actor, access, admin, ctx);
     } catch (e) {
       // The queue says the shop is off (this instance's cached lookup was out of date).
       if (e instanceof ShopOff) return unavailable(row, route.forward);
@@ -270,7 +270,7 @@ async function reportRoute(request: Request, env: Env, row: QueueRow, forward: s
 }
 
 /** A request under /q/<slug>, already allowed. `forward` is the path inside the queue (e.g. /api/buzz/<id>). */
-async function queueRoute(request: Request, env: Env, row: QueueRow, forward: string, origin: string, role: Role | null, actor = "", access: ShopAccess | null = null, admin = false): Promise<Response> {
+async function queueRoute(request: Request, env: Env, row: QueueRow, forward: string, origin: string, role: Role | null, actor = "", access: ShopAccess | null = null, admin = false, ctx?: ExecutionContext): Promise<Response> {
   const stub = env.QUEUE.get(env.QUEUE.idFromName(row.id));
   const base = `/q/${row.slug}`;
   // Reads the queue's own data; null when the queue is gone (deleted moments ago, still in the slug cache).
@@ -362,11 +362,16 @@ async function queueRoute(request: Request, env: Env, row: QueueRow, forward: st
   if (admin) fwd.headers.set(ADMIN_HEADER, "1");
   const res = await stub.fetch(fwd);
   if (res.status === 410) return isPage(forward) ? notFound() : json({ error: "This queue doesn't exist" }, 404);
-  // A Free counter passing its 300 tickets a day: customers keep getting numbers; the day is recorded for admins.
+  // A Free counter passing its 300 tickets a day: customers keep getting numbers; the day is recorded for admins
+  // after the reply, and a failed write never touches the customer's ticket (it's only logged).
   const allowance = access?.limits.softTicketsPerDay ?? null;
   if (forward === "/api/join" && res.ok && allowance !== null) {
     const d = (await res.clone().json()) as { num?: number };
-    if (passedAllowance(d.num ?? 0, allowance)) await recordPassed(env.DB, row.workspace_id, row.id, manilaDay(Date.now()));
+    if (passedAllowance(d.num ?? 0, allowance)) {
+      const write = recordPassed(env.DB, row.workspace_id, row.id, manilaDay(Date.now()))
+        .catch((e) => console.error("ticket allowance: couldn't record the day", row.id, e instanceof Error ? e.message : e));
+      if (ctx) ctx.waitUntil(write); else await write;
+    }
   }
   // Keep the dashboard's queue name in step with the name customers see.
   if (forward === "/api/settings" && res.ok) {

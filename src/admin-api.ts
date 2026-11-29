@@ -81,16 +81,16 @@ export async function handleAdmin(request: Request, env: Env, session: SessionIn
   let m: RegExpMatchArray | null;
 
   if (p === "/api/admin/shops" && request.method === "GET") {
-    const [shops, periods, off, busy] = await Promise.all([shopRows(env.DB), allPeriods(env.DB), shopsOff(env.DB), passedDays(env.DB, manilaDay(now - 30 * DAY_MS))]);
+    const [shops, periods, off, busy] = await Promise.all([shopRows(env.DB), allPeriods(env.DB), shopsOff(env.DB), passedDays(env.DB, manilaDay(now - 29 * DAY_MS))]);
     const per = byShop(periods);
-    // busy: days in the last 30 a Free counter passed 300 tickets (shops outgrowing Free).
+    // busy: days in the last 30 (today and the 29 before) a Free counter passed 300 tickets (shops outgrowing Free).
     return json({ shops: shops.map((s) => ({ ...shopView(s, per.get(s.id) ?? [], now), off: off.has(s.id), busy: busy.get(s.id) ?? null })) });
   }
 
   if ((m = p.match(/^\/api\/admin\/shops\/([^/]{1,80})$/)) && request.method === "GET") {
     const [shop] = await shopRows(env.DB, m[1]!);
     if (!shop) return json({ error: "No such shop." }, 404);
-    const [periods, subscriptions, off, history, busy] = await Promise.all([periodsOf(env.DB, shop.id), subscriptionsOf(env.DB, shop.id), shopsOff(env.DB, [shop.id]), blockHistory(env.DB, shop.id), passedDays(env.DB, manilaDay(now - 30 * DAY_MS))]);
+    const [periods, subscriptions, off, history, busy] = await Promise.all([periodsOf(env.DB, shop.id), subscriptionsOf(env.DB, shop.id), shopsOff(env.DB, [shop.id]), blockHistory(env.DB, shop.id), passedDays(env.DB, manilaDay(now - 29 * DAY_MS), shop.id)]);
     return json({
       shop: { ...shopView(shop, periods, now), off: off.has(shop.id), busy: busy.get(shop.id) ?? null }, periods, subscriptions, blockHistory: history,
       // Turning a shop off doesn't touch billing: the admin sees when it still renews by itself.

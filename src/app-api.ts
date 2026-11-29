@@ -353,6 +353,8 @@ export async function handleAppApi(request: Request, env: Env, auth: Auth, sessi
       for (const q of await queuesOf(env.DB, w.id)) await deleteQueue(env, q);
       const logo = (await brandingFor(env.DB, w.id)).branding.logoKey;
       if (logo) await env.LOGOS.delete(logo);
+      // Its "passed 300 a day" days go too (best effort; they're only an admin hint).
+      await env.DB.prepare('delete from "ticket_allowance_day" where workspace_id = ?').bind(w.id).run().catch(() => {});
       await env.DB.prepare('delete from "organization" where id = ?').bind(w.id).run();
     }
     // Sessions, sign-in methods and memberships go with the user (foreign keys cascade).

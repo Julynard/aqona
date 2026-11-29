@@ -4,6 +4,7 @@
 // It signs up throwaway accounts with email codes read from the LOCAL database, so it only works
 // against `wrangler dev` (EMAIL_MODE=console). Never point it at the live site.
 import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { createHmac } from "node:crypto";
 import { createServer } from "node:http";
 import { devLogin } from "./dev-login.ts";
@@ -685,11 +686,21 @@ const meBill = async (): Promise<MeBill> => ((await (await site("/api/app/me", c
     for (let i = 0; i < 300; i++) last = ((await (await joinD()).json()) as TicketJson).num;
     const busyOf = async () => ((await (await site("/api/admin/shops", cookieAdmin)).json()) as { shops: { id: string; busy: { days: number } | null }[] }).shops.find((x) => x.id === shopD.workspaceId)?.busy ?? null;
     check("300 tickets on a Free counter: all given, nothing recorded yet", last === 300 && (await busyOf()) === null, String(last));
-    const t301 = await joinD();
-    check("ticket 301 on Free is still given (the queue keeps going)", t301.ok && ((await t301.json()) as TicketJson).num === 301);
+    // Before migration 0010 (or if the database write fails), ticket 301 must still be given and the admin list
+    // must still load; the day is just not recorded.
+    localSql('drop table if exists "ticket_allowance_day"');
+    const key301 = [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, "0")).join("");
+    const join301 = () => site(`/q/${shopD.slug}/api/join`, "", { method: "POST", headers: asPhone(), body: JSON.stringify({ key: key301 }) });
+    const t301 = await join301();
+    check("ticket 301 on Free is still given (the queue keeps going), even if recording the day fails", t301.ok && ((await t301.clone().json()) as TicketJson).num === 301, String(t301.status));
+    const shopsNoTable = await site("/api/admin/shops", cookieAdmin);
+    check("the admin shop list still loads if recording isn't set up", shopsNoTable.ok, String(shopsNoTable.status));
+    localSql(readFileSync("migrations/0010_ticket_allowance.sql", "utf8").replace(/--[^\n]*\n/g, ""));
+    // The phone retries the same ticket (same key): now the day is recorded, and only once.
+    await join301();
+    await new Promise((r) => setTimeout(r, 500));
     check("admin sees the shop passed 300 today", (await busyOf())?.days === 1);
-    await joinD();
-    check("passing it again the same day counts once", (await busyOf())?.days === 1);
+    check("the same ticket 301 again counts once", ((await (await join301()).json()) as TicketJson).num === 301 && (await busyOf())?.days === 1);
     check("the counter page has the allowance note", (await (await site(`/q/${shopD.slug}/staff`, cookieD)).text()).includes("Pro has no daily limit."));
     await site("/api/app/account", cookieD, { method: "DELETE", body: JSON.stringify({ confirm: "DELETE" }) });
 
