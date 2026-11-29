@@ -28,7 +28,12 @@ export interface Ticket {
   /** Claim deadline while notified / on the way; at this time the ticket becomes No show. */
   claimBy: number | null;
   subs: PushSubscriptionJSON[];
+  /** Result of the last Notify's lock-screen alert, for the staff screen. null = no alert was sent. */
+  alert: AlertResult;
 }
+
+/** "sent" = the push service accepted it (it doesn't prove the phone showed it). */
+export type AlertResult = "sending" | "sent" | "failed" | null;
 
 export interface Settings {
   autoReset: boolean;
@@ -86,6 +91,7 @@ export interface ListedTicket {
   createdAt: number;
   online: boolean;
   push: boolean;
+  alert: AlertResult;
 }
 
 /** What a "Now calling" TV shows: ticket numbers only, never names. */
@@ -223,11 +229,6 @@ export function pushPayload(t: Ticket, base: string, queueName: string): { title
   };
 }
 
-/**
- * What a queue's Durable Object may do with a request. An object with no saved state was never set up
- * (or was wiped and then restarted): it serves nothing, so it can't schedule a daily-reset alarm for a
- * queue that no longer exists. A deleted queue is never set up again.
- */
 /** Header the Worker sets (and drops when sent from outside) when one of Aqona's own people makes the request. */
 export const ADMIN_HEADER = "X-Aqona-Admin";
 
@@ -240,7 +241,13 @@ export function offRefuses(off: boolean, path: string, admin: boolean): boolean 
   return off && !admin && !path.startsWith("/internal/");
 }
 
-export function queueGate(state: { initialized: boolean; deleted: boolean }, path: string): "serve" | "init" | "wipe" | "gone" {
+/**
+ * What a queue's Durable Object may do with a request. An object with no saved state was never set up
+ * (or was wiped and then restarted): it serves nothing, so it can't schedule a daily-reset alarm for a
+ * queue that no longer exists. A deleted queue is never set up again.
+ */
+export function queueGate(state: { initialized: boolean; deleted: boolean }, path: string): "serve" | "init" | "wipe" | "gone" | "health" {
+  if (path === "/internal/health") return "health";
   if (state.deleted) return "gone";
   if (path === "/internal/init") return "init";
   if (!state.initialized) return "gone";
@@ -256,7 +263,7 @@ export class QueueCore {
   /** `saved` is what was loaded from storage. */
   constructor({ tickets = [], meta = {} }: { tickets?: Ticket[]; meta?: Partial<Meta> } = {}) {
     // Tickets saved before the claim timer existed have no calledAt / claimBy.
-    this.tickets = new Map(tickets.map((t) => [t.id, { ...t, calledAt: t.calledAt ?? null, claimBy: t.claimBy ?? null }]));
+    this.tickets = new Map(tickets.map((t) => [t.id, { ...t, calledAt: t.calledAt ?? null, claimBy: t.claimBy ?? null, alert: t.alert ?? null }]));
     this.meta = {
       nextNum: 1,
       settings: { ...DEFAULT_SETTINGS },
@@ -309,7 +316,7 @@ export class QueueCore {
 
     const t: Ticket = {
       id, num: this.meta.nextNum++, name: String(name ?? "").trim().slice(0, NAME_MAX),
-      status: "waiting", key: cleanKey, createdAt: now, calledAt: null, claimBy: null, subs: [],
+      status: "waiting", key: cleanKey, createdAt: now, calledAt: null, claimBy: null, subs: [], alert: null,
     };
     this.tickets.set(id, t);
     if (this.meta.dayStartedAt == null) this.meta.dayStartedAt = now;
@@ -347,7 +354,11 @@ export class QueueCore {
     t.status = RESULT[action];
     if (action !== "ack" && t.calledAt == null) { t.calledAt = now; changed = true; }
     // Every Notify (including a repeat) restarts the claim timer; Done stops it.
-    if (action === "buzz") { t.claimBy = now + this.meta.settings.claimMinutes * MIN_MS; changed = true; }
+    if (action === "buzz") {
+      t.claimBy = now + this.meta.settings.claimMinutes * MIN_MS;
+      t.alert = t.subs.length ? "sending" : null; // the DO sends the push after saving, then calls alertResult
+      changed = true;
+    }
     if (action === "done" && t.claimBy != null) { t.claimBy = null; changed = true; }
     if (changed) this.#touch(t);
     return { ok: true, changed, ticket: t };
@@ -376,6 +387,14 @@ export class QueueCore {
     t.subs.push(clean);
     this.#touch(t);
     return true;
+  }
+
+  /** Record how the last Notify's lock-screen alert went. No-op if the ticket is gone. */
+  alertResult(id: string, sent: boolean): void {
+    const t = this.tickets.get(id);
+    if (!t) return;
+    t.alert = sent ? "sent" : "failed";
+    this.#touch(t);
   }
 
   /** Forget a push address the push service says is dead (HTTP 404/410). */
@@ -578,7 +597,7 @@ export class QueueCore {
   /** Tickets newest first, in the shape the staff screen uses. `isOnline(id)` comes from the DO. */
   list(isOnline: (id: string) => boolean = () => false): ListedTicket[] {
     return [...this.tickets.values()].sort((a, b) => b.num - a.num).map((t) => ({
-      id: t.id, num: t.num, name: t.name, status: t.status, createdAt: t.createdAt, online: isOnline(t.id), push: t.subs.length > 0,
+      id: t.id, num: t.num, name: t.name, status: t.status, createdAt: t.createdAt, online: isOnline(t.id), push: t.subs.length > 0, alert: t.alert,
     }));
   }
 
@@ -601,4 +620,23 @@ export class QueueCore {
   }
 
   publicTicket(t: Ticket): PublicTicket { return { id: t.id, num: t.num, name: t.name, status: t.status, createdAt: t.createdAt }; }
+}
+
+export type WifiSettings = Pick<Settings, "wifiOn" | "wifiSsid" | "wifiPass" | "wifiOpen" | "wifiStable">;
+
+/**
+ * Free Wi-Fi typed while setting up a new shop: `{ ssid, pass, open, stable }`, or null/absent for none.
+ * Checked by the same rules as Settings, so a bad entry is refused before the shop is created.
+ */
+export function onboardingWifi(input: unknown): { ok: true; wifi: WifiSettings | null } | { ok: false; error: string } {
+  if (input == null) return { ok: true, wifi: null };
+  if (typeof input !== "object") return { ok: false, error: "Check the Wi-Fi details" };
+  const w = input as Record<string, unknown>;
+  const open = w.open === true;
+  // An open network has no password to change, so it always goes on the printed poster.
+  const core = new QueueCore();
+  const r = core.setSettings({ wifiOn: true, wifiSsid: w.ssid, wifiPass: open ? "" : w.pass, wifiOpen: open, wifiStable: open || w.stable !== false }, 0);
+  if (!r.ok) return r;
+  const { wifiOn, wifiSsid, wifiPass, wifiOpen, wifiStable } = core.meta.settings;
+  return { ok: true, wifi: { wifiOn, wifiSsid, wifiPass, wifiOpen, wifiStable } };
 }

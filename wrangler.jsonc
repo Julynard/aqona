@@ -41,7 +41,7 @@
     //   local: VAPID_PRIVATE_KEY in .dev.vars    deployed: npx wrangler secret put VAPID_PRIVATE_KEY
     "VAPID_PUBLIC_KEY": "BASvt5_OUiBwIjzKMhhAANAw79gwBrz3d5qLGcjou0DGSDNKyfdzAXRoyYQOWqdRZ8CgdI6sOnHnIF_Pwj3B6ZU",
     // Contact the push services can use. Change to a real mailto: or https: address before going live.
-    "VAPID_SUBJECT": "mailto:test@example.com",
+    "VAPID_SUBJECT": "https://aqona.tagoonjulynard.workers.dev",
     // How login codes are delivered (no email sending until aqona.app is set up):
     //   "log"     live site, for testing: the code is written to the Worker's logs (dashboard → Workers → aqona → Logs,
     //             or `npx wrangler tail`). Only the account owner can read them, so only they can finish an email sign-in.
