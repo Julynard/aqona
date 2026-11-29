@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { acceptProblem, inviteProblem, isEmail, isInviteId, isLive, newInviteId, normEmail, seatsLeft } from "../src/team.ts";
+import { acceptProblem, inviteProblem, isEmail, isInviteId, isLive, newInviteId, normEmail, seatsForAccept, seatsLeft } from "../src/team.ts";
 import type { InviteRow } from "../src/team.ts";
 
 const NOW = Date.parse("2026-11-22T10:00:00Z");
@@ -59,4 +59,12 @@ test("accepting: right email, live invite, seat free; accepting twice is fine", 
   assert.equal(acceptProblem(invite(), "Marco@Example.com", NOW, false, 1), null, "email case doesn't matter");
   assert.equal(acceptProblem(invite({ status: "accepted" }), "marco@example.com", NOW, true, 0), null, "already joined: no-op");
   assert.match(acceptProblem(invite({ status: "accepted" }), "marco@example.com", NOW, false, 1)!, /already used/);
+});
+
+test("accepting an invite needs a real free seat, even when the shop is over its limit", () => {
+  assert.equal(seatsForAccept(3, 1, 1), 2, "Free: owner + this invite");
+  assert.equal(seatsForAccept(3, 2, 1), 1, "owner + 1 staff + this invite still fits");
+  assert.equal(seatsForAccept(3, 3, 1), 0, "full");
+  assert.ok(seatsForAccept(3, 6, 1)! <= 0, "Pro shop (6 people) dropped to Free: no seat");
+  assert.equal(seatsForAccept(null, 40, 3), null);
 });

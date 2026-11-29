@@ -339,6 +339,7 @@ function tsRender(){
 function tsGet(ms){ return tsToken ? Promise.resolve(tsToken) : new Promise((res) => { tsWaiters.push(res); setTimeout(() => res(''), ms); }); }
 function tsReset(){ tsToken = ''; if (window.turnstile && tsWidget !== null) turnstile.reset(tsWidget); }
 const JOIN_ERRORS = {
+  paused: 'This counter is paused. Please ask the staff.',
   full: 'The queue is full right now. Please ask the staff.',
   busy: 'Too many tries from this network. Wait a minute, then try again.',
   check: "We couldn't check this phone. Try again, or open this page in Chrome or Safari.",
@@ -546,7 +547,12 @@ if (ticket) {
   $('ahead').textContent = w === 0 ? 'No one ahead of you' : w + ' ahead of you';
   $('aheadWait').textContent = QUEUE.waitMin ? 'about ' + QUEUE.waitMin + ' min' : '';
   $('nextNo').textContent = pad(QUEUE.nextNum || 1);
-  show('nearPart', !!QUEUE.nearbyOnly);
+  show('nearPart', !!QUEUE.nearbyOnly && !QUEUE.paused);
+  // Paused (the shop is over its plan's counter limit): no new numbers; people already waiting are still served.
+  if (QUEUE.paused) {
+    for (const el of [$('joinBtn'), $('name'), document.querySelector('label[for=name]')]) if (el) el.classList.add('hide');
+    $('joinErr').textContent = 'This counter is paused. Please ask the staff.';
+  }
   $('codeLink').onclick = (e) => { e.preventDefault(); showCode(); };
   showOnly('joinView');
   tsRender();

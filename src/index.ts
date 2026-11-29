@@ -14,11 +14,13 @@ import PRIVACY_HTML from "./pages/privacy.html";
 import ABOUT_HTML from "./pages/about.html";
 import INVITE_HTML from "./pages/invite.html";
 import DISPLAY_HTML from "./pages/display.html";
+import ADMIN_HTML from "./pages/admin.html";
 
 export { QueueDO } from "./queue-do.ts";
 import { createAuth, getSession, signInMethods } from "./auth.ts";
 import { handleAppApi } from "./app-api.ts";
-import { allows, canManage, classifyQueuePath } from "./access.ts";
+import { handleAdmin } from "./admin-api.ts";
+import { allows, canManage, classifyQueuePath, isSuperadmin } from "./access.ts";
 import type { Role } from "./access.ts";
 import { findQueueBySlug, renameQueue, roleIn } from "./queues.ts";
 import type { QueueRow } from "./queues.ts";
@@ -27,13 +29,16 @@ import { wifiInfo } from "./queue-core.ts";
 import { safeJson, fill, escHtml, safeNext } from "./html.ts";
 import { guardJoin } from "./join-guard.ts";
 import { inviteById, isLive } from "./team.ts";
-import { LOGO_KEY, brandCss, brandingFor, pageBrand } from "./branding.ts";
+import { LOGO_KEY, brandCss, brandingOf, pageBrand } from "./branding.ts";
+import { shopAccess } from "./periods.ts";
+import type { ShopAccess } from "./periods.ts";
+import { staffPaused } from "./over-limit.ts";
 import { ACTOR_HEADER } from "./activity.ts";
 import { sameOrigin, withSecurityHeaders } from "./security.ts";
 import { checkHealth, healthResponse } from "./health.ts";
 import { homeJsonLd, llmsTxt, robotsTxt, siteVerificationFile, sitemapXml, withRobotsHeader } from "./seo.ts";
 
-interface QueueInfo { queueName: string; waiting: number; waitMin: number | null; nextNum: number; nearbyOnly: boolean }
+interface QueueInfo { queueName: string; waiting: number; waitMin: number | null; nextNum: number; nearbyOnly: boolean; paused?: boolean }
 
 const send = (body: BodyInit | null, type: string, extra: Record<string, string> = {}, status = 200): Response =>
   new Response(body, { status, headers: { "Content-Type": type, ...extra } });
@@ -87,6 +92,16 @@ async function handle(request: Request, env: Env): Promise<Response> {
     return handleAppApi(request, env, auth, session);
   }
 
+  // Aqona's admin screen. Anyone who isn't one of Aqona's own people (signed out included) gets a plain
+  // "Not found", the same as any unknown address, so the page doesn't reveal it exists.
+  if (p === "/admin" || p.startsWith("/api/admin/")) {
+    const session = hasSessionCookie(request) ? await getSession(createAuth(env, request), request) : null;
+    if (!session || !isSuperadmin(session.user.email, env.SUPERADMIN_EMAILS)) return new Response("Not found", { status: 404 });
+    if (p === "/admin") return html(ADMIN_HTML);
+    if (request.method !== "GET" && !sameOrigin(request, ownOrigins)) return crossSite();
+    return handleAdmin(request, env, session);
+  }
+
   // A staff invite link. Anyone with the link sees which shop it's for; joining needs the invited email.
   if ((m = p.match(/^\/invite\/([a-f0-9]{24})$/))) {
     const inv = await inviteById(env.DB, m[1]!);
@@ -130,6 +145,9 @@ async function handle(request: Request, env: Env): Promise<Response> {
     if (!route) return notFound();
     let role: Role | null = null;
     let actor = "";
+    // The shop's plan and what's over its limits, read once and only where it matters.
+    const needsPlan = route.need !== "public" || ["/join", "/display", "/qr", "/api/join"].includes(route.forward) || route.forward.startsWith("/t/");
+    const access = needsPlan ? await shopAccess(env.DB, row.workspace_id) : null;
     if (route.need !== "public") {
       // Staff and owner actions, and the staff live connection, only from our own pages: another site can't
       // make a signed-in visitor's browser tap Notify, start a new day, or read the queue over a socket.
@@ -142,8 +160,13 @@ async function handle(request: Request, env: Env): Promise<Response> {
         const why = role ? "Only the owner can do this." : "You are not on this queue's team.";
         return isPage(route.forward) ? html(`<!doctype html><meta charset=utf-8><p>${why}</p>`, 403) : json({ error: why }, 403);
       }
+      // Staff over the plan's people limit (newest first) can't use any counter until the shop renews.
+      if (staffPaused(role, session.user.id, access!.overLimit)) {
+        const why = "Your access to this shop is paused until the owner renews the plan.";
+        return isPage(route.forward) ? html(`<!doctype html><meta charset=utf-8><p>${why}</p>`, 402) : json({ error: why }, 402);
+      }
     }
-    return queueRoute(request, env, row, route.forward, origin, role, actor);
+    return queueRoute(request, env, row, route.forward, origin, role, actor, access);
   }
 
   return new Response("Not found", { status: 404 });
@@ -173,7 +196,7 @@ function manifest(startUrl: string, scope: string): string {
 }
 
 /** A request under /q/<slug>, already allowed. `forward` is the path inside the queue (e.g. /api/buzz/<id>). */
-async function queueRoute(request: Request, env: Env, row: QueueRow, forward: string, origin: string, role: Role | null, actor = ""): Promise<Response> {
+async function queueRoute(request: Request, env: Env, row: QueueRow, forward: string, origin: string, role: Role | null, actor = "", access: ShopAccess | null = null): Promise<Response> {
   const stub = env.QUEUE.get(env.QUEUE.idFromName(row.id));
   const base = `/q/${row.slug}`;
   // Reads the queue's own data; null when the queue is gone (deleted moments ago, still in the slug cache).
@@ -183,7 +206,9 @@ async function queueRoute(request: Request, env: Env, row: QueueRow, forward: st
   };
   let m: RegExpMatchArray | null;
   // The shop's own colours and logo, on paid plans only (customer pages, poster, display screen).
-  const brand = async () => { const { plan, branding } = await brandingFor(env.DB, row.workspace_id); return pageBrand(plan, branding); };
+  const brand = async () => pageBrand(access?.state.plan ?? "free", await brandingOf(env.DB, row.workspace_id));
+  // Over the plan's counter limit: no new customers (people already waiting are still served).
+  const paused = !!access?.paused.has(row.id);
 
   if (forward === "/staff") return html(fill(STAFF_HTML, { JOIN: origin + base, BASE: base, CAN_MANAGE: String(canManage(role)) }));
   // The "Now calling" screen for a TV at the counter: public, ticket numbers only.
@@ -191,7 +216,7 @@ async function queueRoute(request: Request, env: Env, row: QueueRow, forward: st
     const info = await internal<QueueInfo>("/api/info");
     if (!info) return notFound();
     const b = await brand();
-    return html(fill(DISPLAY_HTML, { JOIN: origin + base, BASE: base, QUEUE_NAME: escHtml(info.queueName || "Now calling"), BRAND_CSS: brandCss(b), LOGO: escHtml(b.logo) }));
+    return html(fill(DISPLAY_HTML, { JOIN: origin + base, BASE: base, QUEUE_NAME: escHtml(info.queueName || "Now calling"), BRAND_CSS: brandCss(b), LOGO: escHtml(b.logo), PAUSED: String(paused) }));
   }
   if (forward === "/qr") {
     const info = await internal<QueueInfo>("/api/info");
@@ -200,7 +225,7 @@ async function queueRoute(request: Request, env: Env, row: QueueRow, forward: st
     // Free Wi-Fi goes on the printed poster only when its password never changes.
     const st = await internal<{ settings: Settings }>("/api/state");
     const wifi = st ? wifiInfo({ ...st.settings }, true) : null;
-    return html(fill(POSTER_HTML, { JOIN: origin + base, QUEUE_NAME: escHtml(info.queueName), BRAND_CSS: brandCss(b), LOGO: escHtml(b.logo), WIFI: safeJson(wifi) }));
+    return html(fill(POSTER_HTML, { JOIN: origin + base, QUEUE_NAME: escHtml(info.queueName), BRAND_CSS: brandCss(b), LOGO: escHtml(b.logo), WIFI: safeJson(wifi), PAUSED: String(paused) }));
   }
   if ((m = forward.match(/^\/manifest\/([a-f0-9]{12})\.json$/))) {
     return send(manifest(`${base}/t/${m[1]}`, `${base}/`), "application/manifest+json");
@@ -221,6 +246,7 @@ async function queueRoute(request: Request, env: Env, row: QueueRow, forward: st
     } else {
       info = await internal<QueueInfo>("/api/info");
       if (!info) return notFound();
+      info = { ...info, paused };
     }
     const b = await brand();
     return html(fill(CUSTOMER_HTML, {
@@ -233,6 +259,8 @@ async function queueRoute(request: Request, env: Env, row: QueueRow, forward: st
 
   // "Take a number" is open to anyone: rate-limited, and checked with Turnstile when its secret is set.
   if (forward === "/api/join") {
+    // 409, not 404/410: the customer page treats those as "this queue was closed".
+    if (paused) return json({ error: "paused", message: "This counter is paused. Please ask the staff." }, 409);
     const g = await guardJoin({
       limiter: env.JOIN_LIMIT, secret: env.TURNSTILE_SECRET_KEY, token: request.headers.get("x-captcha-response"),
       ip: request.headers.get("cf-connecting-ip"), hostname: new URL(request.url).hostname, queueId: row.id,

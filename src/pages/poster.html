@@ -84,7 +84,13 @@ if (WIFI) {
   if (WIFI.pass) document.getElementById('wPass').textContent = WIFI.pass; else document.getElementById('wPassRow').textContent = 'Open network, no password';
   new QRCode(document.getElementById('wqr'), { text: WIFI.qr, width: 236, height: 236, colorDark: '#0F1115', colorLight: '#FFFFFF' });
 }
-new QRCode(document.getElementById('qr'), { text: '__JOIN__', width: 680, height: 680, colorDark: '#0F1115', colorLight: '#FFFFFF' });
+// Paused (the shop is over its plan's counter limit): no QR to scan.
+const PAUSED = __PAUSED__;
+if (PAUSED) {
+  document.querySelector('.qrframe').remove();
+  document.querySelector('h1').textContent = 'This counter is paused.';
+  document.querySelector('.lead').textContent = 'Please ask the staff.';
+} else new QRCode(document.getElementById('qr'), { text: '__JOIN__', width: 680, height: 680, colorDark: '#0F1115', colorLight: '#FFFFFF' });
 // Badge: initials of the shop name (the part before " · ").
 const shop = document.getElementById('shop').textContent.split(' · ')[0];
 if (!shop.trim()) document.getElementById('shopRow').style.display = 'none';

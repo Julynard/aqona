@@ -3,10 +3,12 @@
 
 import type { Auth, SessionInfo } from "./auth.ts";
 import { uniqueSlug, randomSuffix } from "./slug.ts";
-import { isPlan, limitsFor } from "./plans.ts";
 import { createQueue, deleteQueueRow, memberRole, queuesOf, roleIn, slugTaken } from "./queues.ts";
-import { acceptProblem, addMember, createInvite, homeCountersOf, inviteById, inviteKey, inviteProblem, invitesForEmail, invitesOf, membersOf, moveInviteHome, normEmail, removeMember, seatsLeft, setHomeCounter, setInviteStatus } from "./team.ts";
+import { acceptProblem, seatsForAccept, addMember, createInvite, homeCountersOf, inviteById, inviteKey, inviteProblem, invitesForEmail, invitesOf, membersOf, moveInviteHome, normEmail, removeMember, seatsLeft, setHomeCounter, setInviteStatus } from "./team.ts";
 import { allows, isSuperadmin } from "./access.ts";
+import { shopAccess } from "./periods.ts";
+import { planBanner, planChip, staffPaused } from "./over-limit.ts";
+import type { Role } from "./access.ts";
 import type { QueueRow } from "./queues.ts";
 import { buildReport, localDate } from "./reports.ts";
 import { toCsv, toRows } from "./activity.ts";
@@ -23,11 +25,11 @@ const cleanName = (v: unknown): string => (typeof v === "string" ? v.trim().slic
 // The organization plugin's server call (its types don't survive the shared options type in auth.ts).
 type CreateOrganization = (args: { body: { name: string; slug: string }; headers: Headers }) => Promise<{ id: string } | null>;
 
-interface WorkspaceRow { id: string; name: string; plan: string | null; role: string }
+interface WorkspaceRow { id: string; name: string; role: string }
 
 async function workspacesOf(db: D1Database, userId: string): Promise<WorkspaceRow[]> {
   const r = await db.prepare(
-    'select o.id, o.name, o.plan, m.role from "member" m join "organization" o on o.id = m."organizationId" where m."userId" = ? order by m."createdAt"',
+    'select o.id, o.name, m.role from "member" m join "organization" o on o.id = m."organizationId" where m."userId" = ? order by m."createdAt"',
   ).bind(userId).all<WorkspaceRow>();
   return r.results;
 }
@@ -82,10 +84,18 @@ export async function handleAppApi(request: Request, env: Env, auth: Auth, sessi
 
   if (p === "/api/app/me" && request.method === "GET") {
     const workspaces = await Promise.all((await workspacesOf(env.DB, userId)).map(async (w) => {
-      const queues = (await queuesOf(env.DB, w.id)).map((q) => ({ id: q.id, slug: q.slug, name: q.name }));
+      // The plan comes from the shop's paid periods; counters and staff over its limits are paused.
+      const a = await shopAccess(env.DB, w.id);
+      const queues = (await queuesOf(env.DB, w.id)).map((q) => ({ id: q.id, slug: q.slug, name: q.name, paused: a.paused.has(q.id) }));
       // The counter this person opens to (staff in shops with several counters); null = the first one.
       const home = (await homeCountersOf(env.DB, w.id)).get(userId) ?? null;
-      return { id: w.id, name: w.name, role: w.role, plan: w.plan ?? "free", limits: limitsFor(w.plan), queues, home: queues.some((q) => q.id === home) ? home : null };
+      const { plan, status, endsAt, graceEndsAt, renewSoon, comp } = a.state;
+      return {
+        id: w.id, name: w.name, role: w.role, plan, limits: a.limits, queues, home: queues.some((q) => q.id === home) ? home : null,
+        billing: { status, endsAt, graceEndsAt, renewSoon, comp }, chip: planChip(a.state),
+        banner: w.role === "owner" ? planBanner(a.state, a.paused.size) : null,
+        accessPaused: staffPaused(w.role as Role, userId, a.overLimit),
+      };
     }));
     // Invites waiting for this email, so invited staff join a shop instead of making their own.
     const invites = (await invitesForEmail(env.DB, session.user.email, Date.now()))
@@ -115,9 +125,10 @@ export async function handleAppApi(request: Request, env: Env, auth: Auth, sessi
     if (!name) return json({ error: "Please enter a queue name." }, 400);
     const w = (await workspacesOf(env.DB, userId)).find((x) => x.id === workspaceId);
     if (!w || w.role !== "owner") return json({ error: "Only the owner can add queues." }, 403);
-    if ((await queuesOf(env.DB, w.id)).length >= limitsFor(w.plan).queues) {
-      const n = limitsFor(w.plan).queues;
-      return json({ error: "upgrade", limit: "queues", message: `Your plan has ${n} counter${n === 1 ? "" : "s"}. More counters come with ${w.plan === "pro" ? "Max" : "Pro"}.` }, 402);
+    const { state, limits } = await shopAccess(env.DB, w.id);
+    if ((await queuesOf(env.DB, w.id)).length >= limits.queues) {
+      const n = limits.queues;
+      return json({ error: "upgrade", limit: "queues", message: `Your plan has ${n} counter${n === 1 ? "" : "s"}. More counters come with ${state.plan === "pro" ? "Max" : "Pro"}.` }, 402);
     }
     const q = await newQueue(env, w.id, name);
     return json({ id: q.id, slug: q.slug });
@@ -128,11 +139,8 @@ export async function handleAppApi(request: Request, env: Env, auth: Auth, sessi
   const ownerOf = async (workspaceId: string): Promise<boolean> => !!workspaceId && allows("owner", await roleIn(env, session.user, workspaceId));
   const teamOf = async (workspaceId: string) => {
     const now = Date.now();
-    const plan = (await env.DB.prepare('select plan from "organization" where id = ?').bind(workspaceId).first<{ plan: string | null }>())?.plan ?? "free";
-    const members = await membersOf(env.DB, workspaceId);
-    const invites = await invitesOf(env.DB, workspaceId, now);
-    const limits = limitsFor(plan);
-    return { plan, limits, members, invites, seatsLeft: seatsLeft(limits.people, members.length, invites.length) };
+    const [{ state, limits }, members, invites] = await Promise.all([shopAccess(env.DB, workspaceId, now), membersOf(env.DB, workspaceId), invitesOf(env.DB, workspaceId, now)]);
+    return { plan: state.plan, limits, members, invites, seatsLeft: seatsLeft(limits.people, members.length, invites.length) };
   };
   const inviteLink = (id: string) => `${origin}/invite/${id}`;
 
@@ -175,9 +183,9 @@ export async function handleAppApi(request: Request, env: Env, auth: Auth, sessi
     const now = Date.now();
     const inv = await inviteById(env.DB, m[1]!);
     const already = inv ? !!(await memberRole(env.DB, userId, inv.organizationId)) : false;
-    const seats = inv ? (await teamOf(inv.organizationId)).seatsLeft : null;
-    // This invite itself is one of the pending ones counted in seatsLeft, so give its seat back before checking.
-    const problem = acceptProblem(inv, session.user.email, now, already, seats === null ? null : seats + 1);
+    const t = inv ? await teamOf(inv.organizationId) : null;
+    const seats = t ? seatsForAccept(t.limits.people, t.members.length, t.invites.length) : null;
+    const problem = acceptProblem(inv, session.user.email, now, already, seats);
     if (problem) return json({ error: problem }, 400);
     if (!already) await addMember(env.DB, inv!.organizationId, userId, now);
     if (inv!.status === "pending") await setInviteStatus(env.DB, inv!.id, "accepted");
@@ -298,16 +306,6 @@ export async function handleAppApi(request: Request, env: Env, auth: Auth, sessi
     }
     const dates = [...new Set([today, ...ok.flatMap((x) => x.dates)])].sort().reverse().slice(0, 90);
     return json({ date: day, today, timeZone, dates, rows, queues: all.map((x) => ({ id: x.id, name: x.name })), queueId: queueId || null });
-  }
-
-  // Aqona's own people (SUPERADMIN_EMAILS) can put a shop on any plan by hand, e.g. to try Pro before payments exist.
-  if (p === "/api/app/plan" && request.method === "POST") {
-    if (!isSuperadmin(session.user.email, env.SUPERADMIN_EMAILS)) return json({ error: "Only Aqona admins can change a plan." }, 403);
-    const workspaceId = typeof body.workspaceId === "string" ? body.workspaceId : "";
-    if (!isPlan(body.plan)) return json({ error: "Plan must be free, pro or max." }, 400);
-    const r = await env.DB.prepare('update "organization" set plan = ? where id = ?').bind(body.plan, workspaceId).run();
-    if (!r.meta.changes) return json({ error: "No such shop." }, 404);
-    return json({ ok: true, plan: body.plan, limits: limitsFor(body.plan) });
   }
 
   if ((m = p.match(/^\/api\/app\/queues\/([0-9a-f-]{36})$/)) && request.method === "DELETE") {

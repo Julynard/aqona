@@ -23,13 +23,6 @@
   .planchip{font-size:12px;font-weight:800;padding:6px 12px;border-radius:999px;background:var(--ground);border:1px solid #CBD0D6;color:var(--ink);text-decoration:none;white-space:nowrap}
   .planchip span{color:var(--accent)}
   .planchip:hover{color:var(--ink);border-color:var(--ink)}
-  .planmenu{position:relative;flex:none}
-  .planmenu summary{list-style:none;cursor:pointer;display:flex;align-items:center;gap:6px}
-  .planmenu summary::-webkit-details-marker{display:none}
-  .planmenu .menu{position:absolute;right:0;top:calc(100% + 6px);min-width:250px;background:#fff;border:2px solid var(--ink);border-radius:8px;box-shadow:0 14px 30px rgba(10,42,74,.14);padding:6px;display:flex;flex-direction:column;z-index:25}
-  .planmenu .menu button[aria-pressed=true]{background:var(--paper);font-weight:800}
-  .planmenu summary #planMenuName{color:var(--ink)}
-  .planmenu .note{padding:6px 12px 8px;font-size:12px;color:var(--mute)}
   .menu .who .emailcopy{display:block;width:100%;min-height:0;padding:2px 0 0;border:0;border-radius:0;background:none;font:inherit;font-size:13px;font-weight:500;color:var(--soft);text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:copy}
   .menu .who .emailcopy:hover{background:none;color:var(--ink);text-decoration:underline}
   .menu .who .emailcopy.copied{color:#166534;font-weight:700;text-decoration:none}
@@ -142,6 +135,7 @@
   .plancard ul{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:8px;font-size:14px}
   .plancard li{display:flex;gap:8px;align-items:flex-start}
   .plancard li::before{content:"";width:18px;height:18px;flex:none;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23166534' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E") no-repeat center/18px}
+  .planbar{background:var(--hi);padding:16px 20px;display:flex;flex-wrap:wrap;align-items:center;gap:14px}
   .notice{max-width:900px;width:100%;padding:12px 16px;background:var(--hi);border:2px solid var(--ink);border-radius:6px;font-size:15px;font-weight:600}
   .onbcard{width:100%;max-width:620px;background:#fff;border:3px solid var(--ink);border-radius:6px;padding:28px;display:flex;flex-direction:column;gap:12px}
   .onbcard.paper{background:var(--paper)}
@@ -193,15 +187,6 @@
   <a class="brand" href="/app#home"><b>aqo</b>na</a>
   <span class="grow"></span>
   <a class="planchip hide" id="planChip" href="/#pricing">Free plan · <span>See Pro</span></a>
-  <details class="planmenu hide" id="planMenu">
-    <summary class="planchip" aria-label="Change plan (super admin)"><span id="planMenuName">Free plan</span>
-      <svg class="caret" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></summary>
-    <div class="menu">
-      <div class="mtitle">Super admin · this shop's plan</div>
-      <button data-plan="free">Free</button><button data-plan="pro">Pro</button><button data-plan="max">Max</button>
-      <div class="note" id="planNote">Changes this shop's plan right away. No payment is taken.</div>
-    </div>
-  </details>
   <span class="signedas hide" id="signedAs"><span class="who">Signed in as <b id="signedEmail"></b> ·</span><button type="button" class="linkbtn" onclick="signOut()">Sign out</button></span>
   <details class="acct" id="acct">
     <summary aria-label="Account menu"><span class="avatar" id="avatar" aria-hidden="true"></span><span class="nm" id="whoName"></span>
@@ -210,6 +195,7 @@
       <div class="who"><b id="menuName"></b><button type="button" class="emailcopy" id="menuEmail"></button></div>
       <div class="phoneonly" style="flex-direction:column" id="menuShops"></div>
       <a href="/app#account">Account</a>
+      <a href="/admin" class="hide" id="adminLink">Admin</a>
       <button onclick="signOut()">Sign out</button>
     </div>
   </details>
@@ -314,26 +300,11 @@ const counterName = q => (q.name.split(' · ')[1] || 'Counter 1');
 // The counter someone opens to: the one the owner picked for them (staff), else the first.
 const homeQ = w => w.queues.find(q => q.id === w.home) || w.queues[0];
 let me = null, shop = null, tab = 'home';
-// ---------- plan chip; super admins can switch the shop's plan here ----------
-const PLAN_LABEL = { free: 'Free', pro: 'Pro', max: 'Max' };
-function applyPlan(plan, superadmin, workspaceId){
-  const name = (PLAN_LABEL[plan] || 'Free') + ' plan';
-  $('planChip').innerHTML = plan === 'free' ? 'Free plan · <span>See Pro</span>' : name;
-  $('planChip').classList.toggle('hide', !!(superadmin && workspaceId));
-  $('planMenu').classList.toggle('hide', !(superadmin && workspaceId));
-  $('planMenuName').textContent = name;
-  document.querySelectorAll('#planMenu [data-plan]').forEach(b => {
-    b.setAttribute('aria-pressed', String(b.dataset.plan === plan));
-    b.onclick = async () => {
-      $('planNote').textContent = 'Saving…';
-      try {
-        const r = await fetch('/api/app/plan', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ workspaceId, plan: b.dataset.plan }) });
-        const d = await r.json().catch(() => ({}));
-        if (!r.ok) throw new Error(d.error || 'Could not change the plan.');
-        location.reload();
-      } catch(e) { $('planNote').textContent = e.message; }
-    };
-  });
+// The plan chip shows the real state ("Pro · ends Dec 5"); Free links to the upgrade. Aqona's own people get an Admin link.
+function applyPlan(w, superadmin){
+  $('planChip').innerHTML = !w || w.plan === 'free' ? 'Free plan · <span>See Pro</span>' : esc(w.chip || 'Paid plan');
+  $('planChip').classList.remove('hide');
+  $('adminLink').classList.toggle('hide', !superadmin);
 }
 
 
@@ -373,7 +344,7 @@ async function load(){
   $('signedAs').classList.add('hide'); $('acct').classList.remove('hide');
   $('side').classList.remove('hide');
   renderShell();
-  applyPlan(shop.plan || 'free', me.superadmin, shop.role === 'owner' || me.superadmin ? shop.id : '');
+  applyPlan(shop, me.superadmin);
   render();
   go(location.hash.slice(1));
   loadToday();
@@ -434,8 +405,8 @@ function go(key){
   $('acct').open = false;
 }
 window.addEventListener('hashchange', () => { if (shop) go(location.hash.slice(1)); });
-document.addEventListener('click', e => { for (const d of [$('acct'), $('shopsw'), $('planMenu')]) if (d.open && !d.contains(e.target)) d.open = false; });
-document.addEventListener('keydown', e => { if (e.key === 'Escape') { $('acct').open = false; $('shopsw').open = false; $('planMenu').open = false; } });
+document.addEventListener('click', e => { for (const d of [$('acct'), $('shopsw')]) if (d.open && !d.contains(e.target)) d.open = false; });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') { $('acct').open = false; $('shopsw').open = false; } });
 
 // ---------- onboarding ----------
 let newShop = null;
@@ -539,6 +510,14 @@ function renderInvited(box, extra){
   box.innerHTML = '<span><b>You\'re invited to ' + esc(inv.shop) + '.</b>' + (extra || '') + '</span><a class="btn acc" href="/invite/' + esc(inv.id) + '">Join ' + esc(inv.shop) + '</a>';
 }
 
+// The owner's plan warning on Home (ending soon, grace, or counters paused on Free).
+function planBarHtml(){
+  if (!shop.banner) return '';
+  const q = shop.queues[0], href = q ? '/q/' + q.slug + '/staff#plan' : '/#pricing';
+  return '<div class="card planbar" role="status"><b style="flex:1;font-size:15px">' + esc(shop.banner) + '</b>' +
+    '<a class="btn ink" href="' + esc(href) + '">' + (shop.plan === 'free' ? 'Upgrade' : 'Renew') + '</a></div>';
+}
+
 // ---------- Pro / Max Home: every counter at a glance, add a counter, today's numbers ----------
 const PAID = p => p === 'pro' || p === 'max';
 const greet = () => { const h = new Date().getHours(); return h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening'; };
@@ -546,7 +525,7 @@ function renderPaidHome(){
   const first = (me.user.name || '').split(/\s+/)[0];
   const n = shop.queues.length, cap = shop.limits ? shop.limits.queues : 5;
   const owner = shop.role === 'owner';
-  $('tab-home').innerHTML = '<div id="homeInvited" class="invitedcard hide"></div>' +
+  $('tab-home').innerHTML = planBarHtml() + '<div id="homeInvited" class="invitedcard hide"></div>' +
     '<div><h1>' + greet() + (first ? ', ' + esc(first) : '') + '</h1><div class="sub">' + esc(shop.name) + ' · ' + n + ' counter' + (n === 1 ? '' : 's') + '<span id="staffCount"></span></div></div>' +
     '<div class="ctrgrid">' + shop.queues.map(q => '<section class="card ctr" aria-label="' + esc(counterName(q)) + '">' +
       '<div class="top"><span class="nm">' + esc(counterName(q)) + '</span><span class="live quiet" id="live-' + esc(q.id) + '">…</span></div>' +
@@ -609,7 +588,7 @@ function render(){
   const link = q ? ORIGIN + '/q/' + q.slug : '';
   const staffUrl = q ? '/q/' + q.slug + '/staff' : '#home';
   // Home: print the poster first, then the getting-started steps.
-  $('tab-home').innerHTML = '<div id="homeInvited" class="invitedcard hide"></div>' +
+  $('tab-home').innerHTML = planBarHtml() + '<div id="homeInvited" class="invitedcard hide"></div>' +
     '<div><h1>' + (first ? 'Welcome, ' + esc(first) : 'Welcome') + '</h1><div class="sub">' + esc(shop.name) +
       (q ? ' is ready. Print your poster and you can take your first customer.' : '') + '</div></div>' +
     (q ? '<div class="homegrid">' +

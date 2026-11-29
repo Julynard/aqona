@@ -364,9 +364,17 @@ check("owner turns nearby-only off", (await post("/api/settings", { nearbyOnly: 
 staff.close();
 
 // ---------- branding (paid plans) ----------
-// Plans are switched by Aqona's own people; here straight in the local database.
-const setPlan = (plan: string) => execFileSync("npx", ["wrangler", "d1", "execute", "aqona", "--local", "--command",
-  `update "organization" set plan = '${plan}' where id = '${WS.replace(/'/g, "")}'`], { stdio: "ignore" });
+// A shop's plan comes from its paid periods; here they are written straight in the local database.
+// setPlan("pro") adds 30 days of free Pro from now; setPlan("free") voids every period of the shop.
+const localSql = (sql: string) => execFileSync("npx", ["wrangler", "d1", "execute", "aqona", "--local", "--command", sql], { stdio: "ignore" });
+const WS_SQL = WS.replace(/'/g, "");
+const setPeriod = (startsAt: number, endsAt: number) => localSql(
+  `update "plan_period" set voided_at = ${Date.now()}, voided_by = 'smoke' where workspace_id = '${WS_SQL}' and voided_at is null; ` +
+  `insert into "plan_period" (id, workspace_id, plan, cycle, starts_at, ends_at, amount_php, method, recorded_by, created_at) ` +
+  `values (lower(hex(randomblob(16))), '${WS_SQL}', 'pro', 'custom', ${Math.round(startsAt)}, ${Math.round(endsAt)}, 0, 'comp', 'smoke', ${Date.now()})`);
+const setPlan = (plan: "pro" | "free") => plan === "pro"
+  ? setPeriod(Date.now() - 60_000, Date.now() + 30 * 86_400_000)
+  : localSql(`update "plan_period" set voided_at = ${Date.now()}, voided_by = 'smoke' where workspace_id = '${WS_SQL}' and voided_at is null`);
 const brandPost = (body: Record<string, unknown>, cookie = cookieA) => site("/api/app/branding", cookie, { method: "POST", body: JSON.stringify({ workspaceId: WS, ...body }) });
 const putLogo = (bytes: Uint8Array, type: string) => fetch(B + "/api/app/branding/logo?workspaceId=" + WS, { method: "PUT", headers: { "Content-Type": type, Origin: B, Cookie: cookieA }, body: bytes });
 const PNG = Uint8Array.from(atob("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="), (c) => c.charCodeAt(0));
@@ -378,6 +386,8 @@ check("too light a main colour is refused", (await brandPost({ accent: "#FFE58A"
 check("a broken colour is refused", (await brandPost({ accent: "#0F766E;}", paper: "#D3EFEA" })).status === 400);
 check("owner saves branding on Pro", (await brandPost({ accent: "#0F766E", paper: "#D3EFEA" })).ok);
 check("customer page uses the shop's colours", (await pageText("")).includes("--accent:#0F766E;--paper:#D3EFEA"));
+const brandedTicket = await postJson<TicketJson>("/api/join", {});
+check("a customer's ticket page uses the shop's colours", (await pageText("/t/" + brandedTicket.id)).includes("--accent:#0F766E;--paper:#D3EFEA"));
 check("display screen uses the shop's colours", (await pageText("/display")).includes("--accent:#0F766E"));
 check("poster uses the shop's colours", (await pageText("/qr")).includes("--accent:#0F766E"));
 check("SVG logo refused (415)", (await putLogo(new TextEncoder().encode("<svg/>"), "image/svg+xml")).status === 415);
@@ -445,8 +455,97 @@ setPlan("free");
 check("activity log on Free -> 402", (await site("/api/app/log?workspaceId=" + WS, cookieA)).status === 402);
 check("back on Free, the shop's colours stop showing", !(await pageText("")).includes("--accent:#0F766E"));
 
+// ---------- plans: grace and pausing (the plan comes from paid periods) ----------
+{
+  const DAY = 86_400_000;
+  interface MeWs { id: string; plan: string; billing: { status: string }; banner: string | null; queues: { id: string; slug: string; paused: boolean }[] }
+  const meWs = async (): Promise<MeWs> => ((await (await site("/api/app/me", cookieA)).json()) as { workspaces: MeWs[] }).workspaces.find((w) => w.id === WS)!;
+  const joinAt = (q: string) => site(q + "/api/join", "", { method: "POST", body: "{}", headers: asPhone() });
+  setPlan("pro");
+  const add = await site("/api/app/queues", cookieA, { method: "POST", body: JSON.stringify({ workspaceId: WS, name: "Smoke Two" }) });
+  const q2 = (await add.json()) as { id: string; slug: string };
+  const Q2 = `/q/${q2.slug}`;
+  check("Pro: owner adds a second counter", add.ok && !!q2.slug, String(add.status));
+  const j2 = await joinAt(Q2);
+  const t2 = ((await j2.clone().json()) as TicketJson).id;
+  check("Pro: a customer joins the second counter", j2.ok);
+  setPeriod(Date.now() - 33 * DAY, Date.now() - 3 * DAY);
+  const grace = await meWs();
+  check("plan ended 3 days ago: still Pro, in grace", grace.plan === "pro" && grace.billing.status === "grace", JSON.stringify(grace));
+  check("grace: owner sees the renew banner", /^Your free Pro time ended on .+\. Renew by .+, or extra counters pause\.$/.test(grace.banner ?? ""), String(grace.banner));
+  check("grace: the second counter still takes customers", (await joinAt(Q2)).ok);
+  setPeriod(Date.now() - 40 * DAY, Date.now() - 10 * DAY);
+  const after = await meWs();
+  check("plan ended 10 days ago: back on Free", after.plan === "free" && after.billing.status === "free", JSON.stringify(after));
+  check("after grace: the newest counter is paused, the first is not",
+    after.queues.find((q) => q.id === q2.id)?.paused === true && after.queues.find((q) => `/q/${q.slug}` === Q)?.paused === false, JSON.stringify(after.queues));
+  const nPaused = after.queues.filter((q) => q.paused).length;
+  check("after grace: owner sees how many counters are paused", nPaused === after.queues.length - 1 && after.banner === `You're on Free. ${nPaused === 1 ? "1 counter is" : nPaused + " counters are"} paused.`, String(after.banner));
+  const refused = await joinAt(Q2);
+  const refusedBody = (await refused.json()) as { error: string; message: string };
+  check("paused counter refuses new customers (409)", refused.status === 409 && refusedBody.error === "paused" && refusedBody.message === "This counter is paused. Please ask the staff.", JSON.stringify(refusedBody));
+  check("customer page knows the paused message", (await (await site(Q)).text()).includes("paused: 'This counter is paused. Please ask the staff.'"));
+  check("the first counter still takes customers", (await joinAt(Q)).ok);
+  check("paused counter's join page says so", (await (await site(Q2)).text()).includes('"paused":true'));
+  check("first counter's join page isn't paused", (await (await site(Q)).text()).includes('"paused":false'));
+  check("paused counter's display screen says so", (await (await site(Q2 + "/display")).text()).includes("const PAUSED = true;"));
+  check("first counter's display screen isn't paused", (await (await site(Q + "/display")).text()).includes("const PAUSED = false;"));
+  check("paused counter's poster says so", (await (await site(Q2 + "/qr", cookieA)).text()).includes("const PAUSED = true;"));
+  check("a customer already waiting at a paused counter can still be notified", (await site(Q2 + "/api/buzz/" + t2, cookieA, { method: "POST" })).ok);
+  check("their ticket page still works", (await site(Q2 + "/t/" + t2)).status === 200);
+  setPlan("pro");
+  check("paying again turns the counter back on", (await joinAt(Q2)).ok);
+  await site("/api/app/queues/" + q2.id, cookieA, { method: "DELETE" });
+  setPlan("free");
+}
+
+// ---------- admin screen (Aqona's own people only; 404 for everyone else) ----------
+{
+  const ADMIN = "smoke-admin@aqona.test";
+  const cookieAdmin = await devLogin(ADMIN, B);
+  if ((await site("/api/admin/shops", cookieAdmin)).status !== 200) {
+    console.log(`FAIL admin set-up: set SUPERADMIN_EMAILS=${ADMIN} in .dev.vars and restart npm run dev`);
+    fails++;
+  } else {
+    const adminPost = (p: string, body: unknown, cookie = cookieAdmin) => site(p, cookie, { method: "POST", body: JSON.stringify(body) });
+    const planOfA = async () => ((await (await site("/api/app/me", cookieA)).json()) as { workspaces: { id: string; plan: string }[] }).workspaces.find((w) => w.id === WS)!.plan;
+    const signedOut = await site("/admin");
+    check("signed out: /admin -> 404, no redirect", signedOut.status === 404 && !signedOut.headers.get("location"), String(signedOut.status));
+    check("signed out: admin API -> 404", (await site("/api/admin/shops")).status === 404);
+    check("a shop owner: /admin -> 404", (await site("/admin", cookieA)).status === 404);
+    check("a shop owner: admin API -> 404", (await site("/api/admin/shops", cookieA)).status === 404);
+    check("a shop owner can't give free time (404)", (await adminPost("/api/admin/periods", { workspaceId: WS, kind: "comp", plan: "pro", days: 30 }, cookieA)).status === 404);
+    const page = await site("/admin", cookieAdmin);
+    check("admin opens /admin, not indexed", page.status === 200 && page.headers.get("X-Robots-Tag") === "noindex");
+    const shops = (await (await site("/api/admin/shops", cookieAdmin)).json()) as { shops: { id: string; ownerEmail: string }[] };
+    check("admin sees the shop and its owner", shops.shops.some((s) => s.id === WS && s.ownerEmail.startsWith("smoke-a-")));
+    const before = ((await (await site("/api/admin/overview", cookieAdmin)).json()) as { monthCount: number }).monthCount;
+    const comp = await adminPost("/api/admin/periods", { workspaceId: WS, kind: "comp", plan: "pro", days: 30, note: "pilot" });
+    check("admin gives 30 days of free Pro", comp.ok && !!((await comp.json()) as { id?: string }).id, String(comp.status));
+    check("the shop is on Pro now", (await planOfA()) === "pro");
+    const detail = (await (await site("/api/admin/shops/" + WS, cookieAdmin)).json()) as { next: { month: { startsAt: number; endsAt: number } } };
+    const manual = (reference: string, extra: Record<string, unknown> = {}) => adminPost("/api/admin/periods",
+      { workspaceId: WS, kind: "manual", plan: "pro", cycle: "month", amountPhp: 299, startsAt: detail.next.month.startsAt, endsAt: detail.next.month.endsAt, reference, ...extra });
+    check("payment with a blank reference saves", (await manual("")).ok);
+    check("a second payment with a blank reference saves too", (await manual(" ")).ok);
+    check("a reference is recorded once", (await manual(`smoke-ref-${run}`)).ok && (await manual(`smoke-ref-${run}`)).status === 409);
+    check("end before start is refused (400)", (await manual("", { endsAt: detail.next.month.startsAt - 1 })).status === 400);
+    check("free time needs 1 to 366 days (400)", (await adminPost("/api/admin/periods", { workspaceId: WS, kind: "comp", plan: "pro", days: 0 })).status === 400);
+    check("unknown shop (404)", (await adminPost("/api/admin/periods", { workspaceId: "nope", kind: "comp", plan: "pro", days: 5 })).status === 404);
+    const after = ((await (await site("/api/admin/overview", cookieAdmin)).json()) as { monthCount: number; signups: unknown[] });
+    check("this month's payments count the 3 just recorded", after.monthCount === before + 3, `${before} -> ${after.monthCount}`);
+    check("sign-ups list covers 30 days", after.signups.length === 30);
+    const periods = ((await (await site("/api/admin/shops/" + WS, cookieAdmin)).json()) as { periods: { id: string; voidedAt: number | null }[] }).periods;
+    for (const p of periods.filter((x) => x.voidedAt === null)) await adminPost(`/api/admin/periods/${p.id}/void`, {});
+    check("after voiding every record the shop is on Free", (await planOfA()) === "free");
+    check("voiding twice is refused (409)", (await adminPost(`/api/admin/periods/${periods[0]!.id}/void`, {})).status === 409);
+    check("voiding from another site is refused", (await fetch(B + `/api/admin/periods/${periods[0]!.id}/void`, { method: "POST", headers: { Cookie: cookieAdmin, Origin: "https://evil.example" } })).status === 403);
+    await site("/api/app/account", cookieAdmin, { method: "DELETE", body: JSON.stringify({ confirm: "DELETE" }) });
+  }
+}
+
 // ---------- deleting ----------
-const meA = await (await site("/api/app/me", cookieA)).json() as { workspaces: { queues: { id: string }[] }[] };
+const meA = await(await site("/api/app/me", cookieA)).json() as { workspaces: { queues: { id: string }[] }[] };
 const queueId = meA.workspaces[0]!.queues[0]!.id;
 const last = await postJson<TicketJson>("/api/join", {});
 const phone = new Socket("/ws/t/" + last.id, "");
@@ -470,6 +569,10 @@ for (const [who, c] of [["A", cookieA], ["B", cookieB]] as const) {
   check(`account ${who} deleted`, (await site("/api/app/account", c, { method: "DELETE", body: JSON.stringify({ confirm: "DELETE" }) })).ok);
   check(`account ${who}'s session no longer works`, (await site("/api/app/me", c)).status === 401);
 }
+// Payment records are kept for bookkeeping when a shop is deleted (the shop itself, queues and tickets are gone).
+const keptPeriods = (JSON.parse(execFileSync("npx", ["wrangler", "d1", "execute", "aqona", "--local", "--json", "--command",
+  `select count(*) as n from plan_period where workspace_id = '${WS_SQL}'`], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] })) as { results: { n: number }[] }[])[0]!.results[0]!.n;
+check("deleting the account keeps the shop's payment records", keptPeriods > 0, String(keptPeriods));
 
 console.log(fails ? `\n${fails} FAILED, ${passes} passed` : `\n${passes} checks, ALL PASSED`);
 process.exit(fails ? 1 : 0);

@@ -17,9 +17,16 @@ function readCode(email: string): string {
 
 export async function devLogin(email: string, base = "http://127.0.0.1:8787"): Promise<string> {
   const headers = { "Content-Type": "application/json", Origin: base };
-  const sent = await fetch(base + "/api/auth/email-otp/send-verification-otp", {
+  const send = () => fetch(base + "/api/auth/email-otp/send-verification-otp", {
     method: "POST", headers: { ...headers, "x-captcha-response": TEST_CAPTCHA }, body: JSON.stringify({ email, type: "sign-in" }),
   });
+  let sent = await send();
+  // Sending codes is limited to 3 a minute: wait it out once (smoke signs in several accounts back to back).
+  if (sent.status === 429) {
+    console.log("  (code sending is rate-limited; waiting 65 s)");
+    await new Promise((r) => setTimeout(r, 65_000));
+    sent = await send();
+  }
   if (!sent.ok) throw new Error(`send code failed: ${sent.status} ${await sent.text()}`);
   const r = await fetch(base + "/api/auth/sign-in/email-otp", { method: "POST", headers, body: JSON.stringify({ email, otp: readCode(email) }) });
   if (!r.ok) throw new Error(`sign in failed: ${r.status} ${await r.text()}`);

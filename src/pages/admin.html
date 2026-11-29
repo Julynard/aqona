@@ -1,0 +1,245 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Admin · Aqona</title>
+<meta name="robots" content="noindex">
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Anton&family=Inter:wght@400;500;600;700;800&family=Space+Grotesk:wght@700&display=swap" rel="stylesheet">
+<style>
+  :root{--accent:#0B6FB8;--paper:#CFE4F5;--ink:#0A2A4A;--soft:#33506E;--mute:#6B7280;--ground:#F6F7F9;--line:#E3E6EA;--hi:#FFE58A;--danger:#B42318;--ok:#166534}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--ground);color:var(--ink);font-family:Inter,system-ui,sans-serif}
+  button,input,select{font:inherit}
+  button{cursor:pointer}
+  .hide{display:none!important}
+  .topbar{display:flex;align-items:center;gap:14px;padding:14px 24px;background:#fff;border-bottom:1px solid var(--line)}
+  .brand{font-family:'Space Grotesk',Inter,sans-serif;font-weight:700;font-size:26px;letter-spacing:-.03em;text-decoration:none;color:var(--ink)}.brand b{color:var(--accent);font-weight:700}
+  .tag{font-size:12px;font-weight:800;padding:4px 10px;border-radius:999px;background:var(--ink);color:#fff}
+  .grow{flex:1}
+  .topbar a.link{font-size:14px;font-weight:700;color:var(--ink)}
+  main{max-width:1180px;margin:0 auto;padding:24px 24px 60px;display:flex;flex-direction:column;gap:18px}
+  h1{font-family:Anton,Impact,sans-serif;font-weight:400;font-size:44px;line-height:1;margin:0}
+  h2{font-size:18px;margin:0}
+  .tabs{display:flex;gap:6px;flex-wrap:wrap}
+  .tabs a{padding:8px 14px;border-radius:999px;border:2px solid var(--ink);color:var(--ink);text-decoration:none;font-weight:700;font-size:14px;background:#fff}
+  .tabs a[aria-current=page]{background:var(--ink);color:#fff}
+  .card{background:#fff;border:2px solid var(--ink);border-radius:8px}
+  .pad{padding:18px 20px}
+  .row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+  .btn{border:2px solid var(--ink);border-radius:6px;background:#fff;color:var(--ink);padding:8px 14px;font-weight:700;font-size:14px}
+  .btn.ink{background:var(--ink);color:#fff}.btn.sm{padding:4px 10px;font-size:13px}.btn.bad{border-color:var(--danger);color:var(--danger)}
+  .chip{border:1px solid #CBD0D6;border-radius:999px;background:var(--ground);padding:5px 12px;font-size:13px;font-weight:700;color:var(--ink)}
+  .chip[aria-pressed=true]{background:var(--paper);border-color:var(--ink)}
+  input,select{border:2px solid var(--ink);border-radius:6px;padding:8px 10px;background:#fff;color:var(--ink);min-width:0}
+  input[type=search]{flex:1 1 240px}
+  .tablewrap{overflow-x:auto}
+  table{width:100%;border-collapse:collapse;font-size:14px}
+  th{text-align:left;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--mute);padding:10px 14px;border-bottom:1px solid var(--line);white-space:nowrap}
+  td{padding:10px 14px;border-bottom:1px dashed var(--line);vertical-align:top;white-space:nowrap}
+  tr.click{cursor:pointer}tr.click:hover td{background:var(--ground)}
+  tr.void td{text-decoration:line-through;color:var(--mute)}
+  .small{font-size:12px;color:var(--mute)}
+  .st{font-weight:800;white-space:nowrap}.st.active{color:var(--ok)}.st.grace{color:#B45309}.st.free{color:var(--mute)}
+  .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px}
+  .kpi .n{font-family:Anton,Impact,sans-serif;font-size:38px;line-height:1.1}.kpi .l{font-size:13px;color:var(--soft)}
+  .forms{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:16px}
+  form{display:flex;flex-direction:column;gap:10px}
+  label{font-size:13px;font-weight:700;display:flex;flex-direction:column;gap:4px}
+  .two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .err{color:var(--danger);font-size:14px;font-weight:600;min-height:1em}
+  .ok{color:var(--ok);font-size:14px;font-weight:600}
+  .bars{display:flex;flex-direction:column;gap:4px;font-size:13px}
+  .bars div{display:grid;grid-template-columns:90px 1fr 32px;gap:10px;align-items:center}
+  .bars i{display:block;height:12px;background:var(--accent);border-radius:3px;min-width:2px}
+  @media (max-width:600px){.topbar{padding:12px 16px}main{padding:18px 16px 40px}h1{font-size:34px}.two{grid-template-columns:1fr}.forms{grid-template-columns:1fr}}
+</style></head><body>
+<header class="topbar">
+  <a class="brand" href="/admin"><b>aqo</b>na</a><span class="tag">Admin</span>
+  <span class="grow"></span>
+  <a class="link" href="/app">Dashboard</a>
+</header>
+<main>
+  <nav class="tabs" aria-label="Admin">
+    <a href="#shops" data-tab="shops">Shops</a><a href="#payments" data-tab="payments">Payments</a><a href="#signups" data-tab="signups">Sign-ups</a>
+  </nav>
+
+  <!-- Shops -->
+  <section id="tab-shops" class="hide">
+    <div class="row" style="margin-bottom:12px">
+      <input type="search" id="q" placeholder="Search shop name or owner email" aria-label="Search shops">
+      <span class="row" id="filters">
+        <button class="chip" data-f="all" aria-pressed="true">All</button><button class="chip" data-f="paid" aria-pressed="false">Paid</button>
+        <button class="chip" data-f="grace" aria-pressed="false">Grace</button><button class="chip" data-f="ending" aria-pressed="false">Ending in 7 days</button>
+      </span>
+    </div>
+    <div class="card tablewrap"><table>
+      <thead><tr><th>Shop</th><th>Plan</th><th>Ends</th><th>Counters</th><th>People</th><th>Created</th></tr></thead>
+      <tbody id="shopList"><tr><td colspan="6" class="small">Loading…</td></tr></tbody>
+    </table></div>
+  </section>
+
+  <!-- One shop -->
+  <section id="tab-shop" class="hide">
+    <a href="#shops" class="link small" style="font-weight:700;color:var(--ink)">← All shops</a>
+    <div style="margin:10px 0 16px"><h1 id="dName"></h1><div class="small" id="dSub" style="font-size:14px;margin-top:6px"></div></div>
+    <div class="card tablewrap" style="margin-bottom:16px"><table>
+      <thead><tr><th>Plan</th><th>From</th><th>To</th><th>Amount</th><th>How</th><th>Reference / note</th><th>By</th><th></th></tr></thead>
+      <tbody id="periods"></tbody>
+    </table></div>
+    <div class="forms">
+      <form class="card pad" id="payForm">
+        <h2>Record outside payment</h2>
+        <div class="two">
+          <label>Plan<select name="plan"><option value="pro">Pro</option><option value="max">Max</option></select></label>
+          <label>Cycle<select name="cycle"><option value="month">Monthly</option><option value="year">Yearly</option><option value="custom">Custom</option></select></label>
+        </div>
+        <label>Amount (₱, whole pesos)<input name="amount" inputmode="numeric" required></label>
+        <div class="two">
+          <label>From (Manila time)<input type="datetime-local" name="from" required></label>
+          <label>To (Manila time)<input type="datetime-local" name="to" required></label>
+        </div>
+        <label>Reference (optional)<input name="reference" maxlength="100" placeholder="e.g. bank transfer no."></label>
+        <label>Note (optional)<input name="note" maxlength="500"></label>
+        <div class="err" role="alert"></div>
+        <button class="btn ink" type="submit">Record payment</button>
+      </form>
+      <form class="card pad" id="compForm">
+        <h2>Give free time</h2>
+        <div class="two">
+          <label>Plan<select name="plan"><option value="pro">Pro</option><option value="max">Max</option></select></label>
+          <label>Days<input name="days" inputmode="numeric" value="30" required></label>
+        </div>
+        <label>Note (optional)<input name="note" maxlength="500" placeholder="e.g. pilot shop"></label>
+        <div class="small">Starts after any paid time the shop already has.</div>
+        <div class="err" role="alert"></div>
+        <button class="btn ink" type="submit">Give free time</button>
+      </form>
+    </div>
+  </section>
+
+  <!-- Payments -->
+  <section id="tab-payments" class="hide">
+    <div class="kpis" style="margin-bottom:16px">
+      <div class="card pad kpi"><div class="n" id="kTotal">–</div><div class="l">Received this month</div></div>
+      <div class="card pad kpi"><div class="n" id="kCount">–</div><div class="l">Payments this month</div></div>
+      <div class="card pad kpi"><div class="n" id="kPaying">–</div><div class="l">Paying shops now</div></div>
+    </div>
+    <div class="card tablewrap"><table>
+      <thead><tr><th>Recorded</th><th>Shop</th><th>Plan</th><th>Amount</th><th>How</th><th>Covers</th><th>Reference</th></tr></thead>
+      <tbody id="payList"></tbody>
+    </table></div>
+  </section>
+
+  <!-- Sign-ups -->
+  <section id="tab-signups" class="hide">
+    <div class="card pad"><h2 style="margin-bottom:12px">New shops per day (last 30 days, Manila time)</h2><div class="bars" id="signupList"></div></div>
+  </section>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const LABEL = { free: 'Free', pro: 'Pro', max: 'Max' };
+const HOW = { manual: 'Outside payment', comp: 'Free time', paymongo: 'PayMongo', simulated: 'Test payment' };
+const DAY = 86400000, MANILA = 8 * 3600000; // Manila is UTC+8 all year (no daylight saving)
+const fmt = ms => ms == null ? '–' : new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'Asia/Manila' }).format(ms);
+const peso = n => '₱' + Number(n).toLocaleString('en-US');
+const toLocal = ms => new Date(ms + MANILA).toISOString().slice(0, 16);
+const fromLocal = s => Date.parse(s + ':00Z') - MANILA;
+const stateText = s => s.plan === 'free' ? 'Free' : LABEL[s.plan] + ' · ' + s.status + (s.comp ? ' (free time)' : '');
+
+async function api(path, body){
+  const r = await fetch('/api/admin' + path, body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : { cache: 'no-store' });
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(d.error || 'Something went wrong.');
+  return d;
+}
+
+// ---------- Shops ----------
+let SHOPS = [], FILTER = 'all';
+function shopRow(s){
+  const st = s.state;
+  return '<tr class="click" data-id="' + esc(s.id) + '"><td><b>' + esc(s.name) + '</b><div class="small">' + esc(s.ownerEmail || 'no owner') + '</div></td>' +
+    '<td><span class="st ' + st.status + '">' + esc(stateText(st)) + '</span></td><td>' + (st.endsAt ? fmt(st.endsAt) : '–') + '</td>' +
+    '<td>' + s.counters + (s.paused ? ' <span class="small">(' + s.paused + ' paused)</span>' : '') + '</td><td>' + s.people + '</td><td>' + fmt(Date.parse(s.createdAt)) + '</td></tr>';
+}
+function renderShops(){
+  const q = $('q').value.trim().toLowerCase(), now = Date.now();
+  const list = SHOPS.filter(s => (!q || (s.name + ' ' + (s.ownerEmail || '')).toLowerCase().includes(q)) &&
+    (FILTER === 'all' || (FILTER === 'paid' && s.state.status !== 'free') || (FILTER === 'grace' && s.state.status === 'grace') ||
+     (FILTER === 'ending' && s.state.status === 'active' && s.state.endsAt - now <= 7 * DAY)));
+  $('shopList').innerHTML = list.length ? list.map(shopRow).join('') : '<tr><td colspan="6" class="small">No shops match.</td></tr>';
+}
+$('shopList').onclick = e => { const tr = e.target.closest('tr[data-id]'); if (tr) location.hash = 'shop/' + tr.dataset.id; };
+$('q').oninput = renderShops;
+$('filters').onclick = e => { const b = e.target.closest('[data-f]'); if (!b) return; FILTER = b.dataset.f;
+  document.querySelectorAll('#filters [data-f]').forEach(x => x.setAttribute('aria-pressed', String(x === b))); renderShops(); };
+async function loadShops(){ SHOPS = (await api('/shops')).shops; renderShops(); }
+
+// ---------- One shop ----------
+let SHOP = null;
+async function loadShop(id){
+  const d = await api('/shops/' + encodeURIComponent(id));
+  SHOP = d;
+  const s = d.shop;
+  $('dName').textContent = s.name;
+  $('dSub').innerHTML = esc(s.ownerEmail || 'no owner') + ' · <span class="st ' + s.state.status + '">' + esc(stateText(s.state)) + '</span>' +
+    (s.state.endsAt ? ' · ends ' + fmt(s.state.endsAt) : '') + ' · ' + s.counters + ' counter' + (s.counters === 1 ? '' : 's') + (s.paused ? ' (' + s.paused + ' paused)' : '') + ' · ' + s.people + (s.people === 1 ? ' person' : ' people');
+  $('periods').innerHTML = d.periods.length ? d.periods.map(p => '<tr class="' + (p.voidedAt ? 'void' : '') + '"><td>' + LABEL[p.plan] + '</td><td>' + fmt(p.startsAt) + '</td><td>' + fmt(p.endsAt) +
+    '</td><td>' + peso(p.amountPhp) + '</td><td>' + esc(HOW[p.method] || p.method) + '</td><td>' + esc([p.reference, p.note].filter(Boolean).join(' · ')) +
+    '</td><td class="small">' + esc(p.recordedBy) + (p.voidedAt ? '<br>voided' + (p.voidedBy ? ' by ' + esc(p.voidedBy) : '') : '') + '</td><td>' +
+    (p.voidedAt ? '' : '<button class="btn sm bad" data-void="' + esc(p.id) + '">Void</button>') + '</td></tr>').join('') :
+    '<tr><td colspan="8" class="small">No payments or free time yet. This shop is on Free.</td></tr>';
+  fillPay();
+}
+function fillPay(){
+  const f = $('payForm'), cyc = f.cycle.value === 'year' ? 'year' : 'month';
+  f.amount.value = SHOP.prices[f.plan.value][cyc];
+  f.from.value = toLocal(SHOP.next[cyc].startsAt);
+  f.to.value = toLocal(SHOP.next[cyc].endsAt);
+}
+$('payForm').plan.onchange = fillPay;
+$('payForm').cycle.onchange = fillPay;
+$('periods').onclick = async e => {
+  const b = e.target.closest('[data-void]'); if (!b) return;
+  if (!confirm("Void this record? The shop's plan is worked out again right away.")) return;
+  try { await api('/periods/' + b.dataset.void + '/void', {}); await loadShop(SHOP.shop.id); } catch (err) { alert(err.message); }
+};
+async function submit(form, body){
+  const err = form.querySelector('.err'); err.textContent = '';
+  const btn = form.querySelector('[type=submit]'); btn.disabled = true;
+  try { await api('/periods', { workspaceId: SHOP.shop.id, ...body }); form.reset(); await loadShop(SHOP.shop.id); }
+  catch (e) { err.textContent = e.message; } finally { btn.disabled = false; }
+}
+$('payForm').onsubmit = e => { e.preventDefault(); const f = e.target;
+  submit(f, { kind: 'manual', plan: f.plan.value, cycle: f.cycle.value, amountPhp: Number(f.amount.value), startsAt: fromLocal(f.from.value), endsAt: fromLocal(f.to.value), reference: f.reference.value, note: f.note.value }); };
+$('compForm').onsubmit = e => { e.preventDefault(); const f = e.target;
+  submit(f, { kind: 'comp', plan: f.plan.value, days: Number(f.days.value), note: f.note.value }); };
+
+// ---------- Payments and sign-ups ----------
+async function loadOverview(){
+  const d = await api('/overview');
+  $('kTotal').textContent = peso(d.monthTotal); $('kCount').textContent = d.monthCount; $('kPaying').textContent = d.payingShops;
+  $('payList').innerHTML = d.payments.length ? d.payments.map(p => '<tr class="' + (p.voidedAt ? 'void' : '') + '"><td>' + fmt(p.createdAt) + '</td><td>' + esc(p.shop) + '</td><td>' + LABEL[p.plan] +
+    '</td><td>' + peso(p.amountPhp) + '</td><td>' + esc(HOW[p.method] || p.method) + '</td><td>' + fmt(p.startsAt) + ' – ' + fmt(p.endsAt) + '</td><td>' + esc(p.reference || '') + '</td></tr>').join('') :
+    '<tr><td colspan="7" class="small">No payments yet.</td></tr>';
+  const max = Math.max(1, ...d.signups.map(x => x.count));
+  $('signupList').innerHTML = d.signups.slice().reverse().map(x => '<div><span>' + esc(x.date) + '</span><i style="width:' + (x.count / max * 100) + '%"></i><b>' + x.count + '</b></div>').join('');
+}
+
+// ---------- tabs (kept in the address) ----------
+async function go(){
+  const h = location.hash.slice(1) || 'shops';
+  const tab = h.startsWith('shop/') ? 'shop' : ['shops', 'payments', 'signups'].includes(h) ? h : 'shops';
+  document.querySelectorAll('main > section').forEach(s => s.classList.toggle('hide', s.id !== 'tab-' + tab));
+  document.querySelectorAll('.tabs a').forEach(a => a.toggleAttribute('aria-current', a.dataset.tab === (tab === 'shop' ? 'shops' : tab)));
+  document.querySelectorAll('.tabs a[aria-current]').forEach(a => a.setAttribute('aria-current', 'page'));
+  try {
+    if (tab === 'shops') await loadShops();
+    if (tab === 'shop') await loadShop(decodeURIComponent(h.slice(5)));
+    if (tab === 'payments' || tab === 'signups') await loadOverview();
+  } catch (e) { alert(e.message); }
+}
+window.addEventListener('hashchange', go);
+go();
+</script></body></html>
