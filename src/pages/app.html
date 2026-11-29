@@ -152,6 +152,11 @@
   .onbcard .field{max-width:none;height:54px;font-size:17px}
   .onbcard h1{font-size:52px}
   .onbcard label{margin-top:6px}
+  .check{display:flex;align-items:center;gap:10px;font-size:15px;min-height:44px}.check input{width:22px;height:22px;margin:0;flex:none;accent-color:var(--accent)}
+  .onbcard label.check{margin-top:2px}
+  .obwifi{display:flex;flex-direction:column;gap:10px;padding:16px;background:#fff;border:2px solid var(--ink);border-radius:6px}
+  .obwifi .warn{padding:10px 12px;background:var(--hi);border:2px solid var(--ink);border-radius:6px;font-size:13px;font-weight:600;line-height:1.45}
+  .obwifi .note{font-size:13px;line-height:1.5;color:var(--soft)}
   .counterbox{margin-top:8px;padding:14px 16px;background:#fff;border:2px dashed #9AA6B2;border-radius:6px;font-size:14px;line-height:1.5;overflow-wrap:anywhere}
   .linkbox{margin-top:6px;padding:14px 16px;background:var(--ground);border-radius:6px;display:flex;align-items:center;justify-content:space-between;gap:12px}
   .linkbox>span{font-size:14px;line-height:1.45}
@@ -248,6 +253,19 @@
         <label for="you">Owner name</label>
         <input id="you" class="field" maxlength="60" placeholder="Ana Reyes" autocomplete="name">
         <div class="counterbox">We'll make your first counter for you: <b>Counter 1</b>.<br>Its QR opens <b id="slugPreview"></b></div>
+        <label class="check"><input type="checkbox" id="obWifiOn" data-change="obWifi">We have free Wi-Fi for customers</label>
+        <div id="obWifiBox" class="obwifi hide">
+          <div class="note">Customers without mobile data scan a small Wi-Fi code first, then join the queue. You can change this later in Settings.</div>
+          <div class="warn">Use a guest network, never your main one. Anyone who scans the code can see the password.</div>
+          <label for="obSsid">Wi-Fi name</label>
+          <input id="obSsid" class="field" maxlength="32" autocomplete="off" placeholder="AnasMilkTea-Guest">
+          <label for="obPass">Password</label>
+          <div class="row" style="flex-wrap:nowrap"><input id="obPass" class="field" type="password" maxlength="63" autocomplete="off" placeholder="At least 8 characters" style="flex:1;min-width:0">
+            <button type="button" class="btn" id="obPassShow" data-click="toggleObPass">Show</button></div>
+          <label class="check"><input type="checkbox" id="obOpen" data-change="obWifi">No password (open network)</label>
+          <label class="check"><input type="checkbox" id="obStable" checked data-change="obWifi">The password stays the same</label>
+          <div class="note" id="obWifiWhere"></div>
+        </div>
         <div class="row" style="justify-content:space-between;margin-top:6px"><button type="button" class="linkbtn" data-click="onbStep" data-step="1">Back</button>
           <span class="row"><span class="msg bad" id="onboardMsg" role="alert"></span><button class="btn acc" id="onboardBtn">Continue</button></span></div>
       </form>
@@ -277,6 +295,8 @@
 const ACTIONS = {
   signOut,
   onbStep: el => onbStep(Number(el.dataset.step)),
+  obWifi,
+  toggleObPass: el => { const p = $('obPass'); p.type = p.type === 'password' ? 'text' : 'password'; el.textContent = p.type === 'password' ? 'Show' : 'Hide'; },
   onboard: (el, e) => onboard(e),
   onbInvite: (el, e) => onbInvite(e),
   openShop: () => { location.href = '/app#home'; location.reload(); },
@@ -543,11 +563,22 @@ function onbStep(n){
   if (n === 2) $('biz').focus();
   if (n === 3) $('invEmail').focus();
 }
+// Free Wi-Fi on the "Your shop" step: off by default; the fields show only when ticked.
+function obWifi(){
+  const on = $('obWifiOn').checked, open = $('obOpen').checked;
+  $('obWifiBox').classList.toggle('hide', !on);
+  $('obPass').disabled = open; $('obPassShow').disabled = open; $('obStable').disabled = open;
+  if (open) $('obStable').checked = true;
+  $('obWifiWhere').textContent = open || $('obStable').checked
+    ? 'The Wi-Fi code goes on your printed poster and the display screen.'
+    : 'Display screen only. A printed code would stop working when the password changes.';
+}
 async function onboard(e){
   if (e) e.preventDefault();
   $('onboardBtn').disabled = true; $('onboardMsg').textContent = '';
+  const wifi = $('obWifiOn').checked ? { ssid: $('obSsid').value, pass: $('obPass').value, open: $('obOpen').checked, stable: $('obStable').checked } : null;
   try {
-    newShop = await api('/onboard', { method: 'POST', body: JSON.stringify({ businessName: $('biz').value, yourName: $('you').value }) });
+    newShop = await api('/onboard', { method: 'POST', body: JSON.stringify({ businessName: $('biz').value, yourName: $('you').value, wifi }) });
     $('onboardBtn').disabled = false;
     onbStep(3);
   } catch(err) { $('onboardMsg').textContent = err.message; $('onboardBtn').disabled = false; }

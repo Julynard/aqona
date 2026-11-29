@@ -25,6 +25,7 @@ const checkout = (await (await site("/api/app/billing/checkout", owner, { method
 const Q = "/q/" + shop.slug;
 const ticket = (await (await fetch(B + Q + "/api/join", { method: "POST", headers: { "Content-Type": "application/json", "CF-Connecting-IP": "10.7.7.7", "x-captcha-response": "XXXX.DUMMY.TOKEN.XXXX" }, body: "{}" })).json()) as { id: string };
 const admin = await devLogin("smoke-admin@aqona.test", B);
+const newcomer = await devLogin(`browser-new-${run}@example.com`, B); // signed up, no shop yet: sees onboarding
 
 // ---------- Chrome ----------
 const profile = mkdtempSync(join(tmpdir(), "aqona-chrome-"));
@@ -132,6 +133,11 @@ try {
     await page("test checkout", checkout.url, owner, [["Card declined (test) answers", `${q("#decline")}.click()`, `new Promise(r => setTimeout(() => r(/declined/i.test(${q("#err")}.textContent)), 1500))`]]);
     await page("checking your payment", "/app/billing/done?sub=" + checkout.url.split("/").pop(), owner);
   } else check("test checkout made (PAYMENT_PROVIDER=simulated, PAYMENT_TEST_EVERYONE=1)", false, JSON.stringify(checkout));
+  await page("onboarding", "/app", newcomer, [
+    ["Continue with Free goes to the shop step", `${q("[data-click=onbStep][data-step='2']")}.click()`, `!${q("#onboard")}.classList.contains('hide')`],
+    ["the Wi-Fi box opens when ticked (change event)", `${q("#obWifiOn")}.click()`, `!${q("#obWifiBox")}.classList.contains('hide')`],
+    ["Wi-Fi password Show/Hide works", `${q("#obPassShow")}.click()`, `${q("#obPass")}.type === 'text'`],
+  ]);
   await page("dashboard", "/app", owner, [["Billing tab opens", "location.hash = '#billing'", `!${q("#tab-billing")}.classList.contains('hide')`]]);
   await page("admin", "/admin", admin, [["Reports tab opens", "location.hash = '#reports'", `!${q("#tab-reports")}.classList.contains('hide')`]]);
   // A shop Aqona turned off: the unavailable page (it checks back once a minute).
