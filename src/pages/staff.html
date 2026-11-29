@@ -310,6 +310,7 @@
       <div class="titlerow">
         <div><h1>Counter</h1><div class="sub" id="queueSub"></div><div class="sub hide" id="joinCodeLine">Today's code for customers without location: <b id="joinCodeVal"></b></div></div>
         <div class="row"><span class="conn off" id="conn"><span class="dot"></span><span id="connText">Connecting…</span></span>
+          <button type="button" class="btn kioskbtn" id="clearWaitingBtn" onclick="clearWaiting()" disabled title="Remove everyone not called yet, e.g. after fake tickets">Clear waiting</button>
           <button type="button" class="btn kioskbtn" onclick="go('kiosk')" title="Only the list, full screen, for a tablet at the counter">Kiosk mode</button></div>
       </div>
       <div class="kioskbar" aria-label="Kiosk mode">
@@ -1082,7 +1083,11 @@ async function poll(){
   try {
     const r = await fetch(BASE+'/api/state', {cache:'no-store'});
     if (r.status === 401) { location.href = '/login?next=' + encodeURIComponent(location.pathname); return; }
-    if (r.status === 403) return stopWith("You're no longer on this queue's team.");
+    if (r.status === 403) {
+      // Aqona turned the shop off: the page itself now says it's unavailable.
+      if ((await r.clone().json().catch(() => ({}))).error === 'unavailable') { location.reload(); return; }
+      return stopWith("You're no longer on this queue's team.");
+    }
     if (r.status === 404 || r.status === 410) return stopWith('This queue was deleted.');
     render(await r.json());
   } catch(e){}
@@ -1177,6 +1182,7 @@ function render(d){
   const rows = d.tickets || [];
   const s = d.settings || {};
   const open = rows.filter(t => t.status !== 'done' && t.status !== 'noshow').length;
+  $('clearWaitingBtn').disabled = !rows.some(t => t.status === 'waiting');
   $('queueSub').innerHTML = '<b>' + open + '</b> waiting or called · ' + (s.autoReset ? 'daily reset at ' + time12(s.resetTime) : 'automatic reset off');
   renderUsage();
   const [shop, ...counter] = (s.queueName || '').split(' · ');
@@ -1284,6 +1290,17 @@ async function saveSettings(e){
     showSettings(d.settings);
     if (state) { state.settings = d.settings; state.nextResetAt = d.nextResetAt; render(state); }
   } catch(e) { $('settingsMsg').textContent = 'Could not save. Check the connection.'; }
+}
+// Clear waiting (staff and owner): remove every ticket not called yet, e.g. after someone flooded the queue.
+async function clearWaiting(){
+  const n = state ? (state.tickets || []).filter(t => t.status === 'waiting').length : 0;
+  if (!n || !confirm('Remove all ' + n + ' waiting customer' + (n === 1 ? '' : 's') + '? Their tickets end. Numbers keep counting.')) return;
+  $('clearWaitingBtn').disabled = true;
+  try {
+    const r = await fetch(BASE + '/api/clear-waiting', { method: 'POST' });
+    if (!r.ok) alert((await r.json().catch(() => ({}))).error || 'Something went wrong. Please try again.');
+  } catch (e) { alert('No connection. Check your internet and try again.'); }
+  poll();
 }
 async function startNewDay(){
   const rows = (state && state.tickets) || [];

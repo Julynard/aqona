@@ -675,6 +675,83 @@ const meBill = async (): Promise<MeBill> => ((await (await site("/api/app/me", c
     check("after voiding every record the shop is on Free", (await planOfA()) === "free");
     check("voiding twice is refused (409)", (await adminPost(`/api/admin/periods/${periods[0]!.id}/void`, {})).status === 409);
     check("voiding from another site is refused", (await fetch(B + `/api/admin/periods/${periods[0]!.id}/void`, { method: "POST", headers: { Cookie: cookieAdmin, Origin: "https://evil.example" } })).status === 403);
+
+    // ---------- Abuse protection (D1): report a shop, clear waiting, turn a shop off and back on ----------
+    const pub = (path: string, init: RequestInit = {}) => site(Q + path, "", init);
+    const join = () => pub("/api/join", { method: "POST", headers: asPhone(), body: "{}" });
+    const report = (body: unknown, ip: string) => pub("/api/report", { method: "POST", headers: { "CF-Connecting-IP": ip, "x-captcha-response": TOKEN }, body: JSON.stringify(body) });
+    const reportPage = await (await pub("/report")).text();
+    check("report page: the four reasons and the privacy line", ["It's fake or a scam", "The name or content is offensive", "It's spam", "Something else"].every((x) => reportPage.includes(x)) &&
+      reportPage.includes("Don't type your name, phone number or other personal details.") && parses(scripts(reportPage)));
+    check("the join page links to the report form", (await (await pub("")).text()).includes("Report this shop"));
+    const repIp = `10.8.${run.length}.${Date.now() % 250}`;
+    check("a report is saved", (await report({ reason: "fake", details: `smoke ${run}` }, repIp)).ok);
+    check("a report needs a known reason (400)", (await report({ reason: "nope" }, repIp)).status === 400);
+    check("a 4th report from one device in a minute is refused (429)",
+      (await report({ reason: "spam" }, repIp)).ok && (await report({ reason: "spam" }, repIp)).ok && (await report({ reason: "spam" }, repIp)).status === 429);
+    // The limit is per shop: another counter of the same shop doesn't give a device 3 more.
+    const otherQ = ((await (await site("/api/app/me", cookieA)).json()) as { workspaces: { id: string; queues: { slug: string }[] }[] })
+      .workspaces.find((w) => w.id === WS)!.queues.map((q) => "/q/" + q.slug).find((x) => x !== Q);
+    const reportAt = (q: string, ip: string) => site(q + "/api/report", "", { method: "POST", headers: { "CF-Connecting-IP": ip, "x-captcha-response": TOKEN }, body: JSON.stringify({ reason: "spam" }) });
+    const ip2 = repIp + "7";
+    check("the report limit is per shop, not per counter", !!otherQ && (await reportAt(Q, ip2)).ok && (await reportAt(otherQ, ip2)).ok && (await reportAt(Q, ip2)).ok &&
+      (await reportAt(otherQ, ip2)).status === 429, String(otherQ));
+    type Rep = { id: string; workspaceId: string; details: string; off: number } & Record<string, unknown>;
+    const openReps = async () => ((await (await site("/api/admin/reports?state=open", cookieAdmin)).json()) as { reports: Rep[] }).reports;
+    const mine = (await openReps()).find((r) => r.details === `smoke ${run}`);
+    check("admin sees the report; nothing about the reporter is kept", !!mine && mine.workspaceId === WS && !Object.keys(mine).some((k) => /ip|email|phone|address|agent/i.test(k)), JSON.stringify(mine));
+    check("owners can't see reports (404)", (await site("/api/admin/reports", cookieA)).status === 404);
+
+    const w1 = (await (await join()).json()) as TicketJson, w2 = (await (await join()).json()) as TicketJson;
+    await site(Q + "/api/buzz/" + w2.id, cookieA, { method: "POST" });
+    check("a customer can't clear waiting (401)", (await pub("/api/clear-waiting", { method: "POST" })).status === 401);
+    const cleared = await site(Q + "/api/clear-waiting", cookieA, { method: "POST" });
+    const statusOfTicket = async (id: string) => ((await (await pub("/api/status/" + id)).json()) as { status: string }).status;
+    check("clear waiting removes waiting tickets only", cleared.ok && ((await cleared.json()) as { removed: number }).removed >= 1 &&
+      (await statusOfTicket(w1.id)) === "gone" && (await statusOfTicket(w2.id)) === "buzzing");
+
+    const block = (reason: string, cookie = cookieAdmin) => adminPost(`/api/admin/shops/${WS}/block`, { reason }, cookie);
+    check("an owner can't turn shops off (404)", (await block("x", cookieA)).status === 404);
+    check("turning off needs a reason (400)", (await block("  ")).status === 400);
+    const tv = new Socket("/ws/display", "");
+    await tv.opened;
+    check("admin turns the shop off", (await block(`smoke fake shop ${run}`)).ok);
+    // (A server-side close takes ~10 s to arrive under wrangler dev.)
+    check("off: a TV that was live is disconnected", await Promise.race([tv.closed.then(() => true), new Promise<boolean>((r) => setTimeout(() => r(false), 15_000))]));
+    check("turning off twice is refused (409)", (await block("again")).status === 409);
+    const meA = (await (await site("/api/app/me", cookieA)).json()) as { workspaces: { id: string; blocked: boolean }[] };
+    check("the owner's dashboard knows the shop is off", meA.workspaces.find((w) => w.id === WS)?.blocked === true);
+    const joinPageOff = await pub("");
+    check("off: the join page says unavailable (403) with the report link", joinPageOff.status === 403 && (await joinPageOff.text()).includes("This shop is unavailable.") );
+    const offJoin = await join();
+    check("off: taking a number is refused", offJoin.status === 403 && ((await offJoin.json()) as { error: string }).error === "unavailable");
+    for (const [what, r] of [
+      ["the ticket page", await pub("/t/" + w2.id)], ["a ticket's status", await pub("/api/status/" + w2.id)], ["the display screen", await pub("/display")],
+      ["the display's live connection", await pub("/ws/display")], ["the counter page (owner)", await site(Q + "/staff", cookieA)], ["the queue list (owner)", await site(Q + "/api/state", cookieA)],
+      ["the poster (owner)", await site(Q + "/qr", cookieA)],
+    ] as const) check(`off: ${what} is refused (403)`, r.status === 403, String(r.status));
+    check("off: Aqona's admins can still open the counter page", (await site(Q + "/staff", cookieAdmin)).status === 200);
+    const offPage = await (await pub("")).text();
+    check("off: the unavailable page checks back by itself (so it recovers when the shop is on again)", offPage.includes("location.reload") && parses(scripts(offPage)));
+    // Another server whose cached address lookup still says "on" (up to 30 s): the queue itself knows it's off.
+    localSql(`delete from shop_block where workspace_id = '${WS_SQL}'`);
+    await new Promise((r) => setTimeout(r, 31_000)); // the cached lookup (30 s) now says "on", as on another server
+    check("off, stale lookup: the queue itself refuses calls", (await pub("/api/status/" + w2.id)).status === 403 && (await join()).status === 403);
+    check("off, stale lookup: the join page says unavailable", (await pub("")).status === 403);
+    const late = new Socket("/ws/display", "");
+    check("off, stale lookup: a new live connection is refused", await late.opened.then(() => false, () => true));
+    check("off, stale lookup: Aqona's admins still get in", (await site(Q + "/api/state", cookieAdmin)).ok);
+    localSql(`insert into shop_block (workspace_id, reason, blocked_by, blocked_at) values ('${WS_SQL}', 'smoke', 'smoke', ${Date.now()})`);
+    check("off: the report form still works", (await pub("/report")).ok && (await report({ reason: "other", details: "still there" }, repIp + "9")).ok);
+    check("reports show the shop is off", (await openReps()).find((r) => r.details === `smoke ${run}`)?.off === 1);
+    check("admin turns the shop back on", (await adminPost(`/api/admin/shops/${WS}/unblock`, {})).ok);
+    check("on again: taking a number works", (await join()).ok);
+    const hist = ((await (await site("/api/admin/shops/" + WS, cookieAdmin)).json()) as { blockHistory: { action: string; reason: string }[]; shop: { off: boolean } });
+    check("the switch history shows off then on, with the reason", hist.shop.off === false && hist.blockHistory[0]?.action === "on" && hist.blockHistory[1]?.action === "off" && hist.blockHistory[1]?.reason === `smoke fake shop ${run}`);
+    check("mark handled moves a report to handled", (await adminPost(`/api/admin/reports/${mine!.id}/handled`, {})).ok &&
+      ((await (await site("/api/admin/reports?state=handled", cookieAdmin)).json()) as { reports: Rep[] }).reports.some((r) => r.id === mine!.id) &&
+      (await adminPost(`/api/admin/reports/${mine!.id}/handled`, {})).status === 404);
+
     await site("/api/app/account", cookieAdmin, { method: "DELETE", body: JSON.stringify({ confirm: "DELETE" }) });
   }
 }

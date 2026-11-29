@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { QueueCore, MAX_TICKETS_PER_DAY, isPushEndpoint, pushPayload, queueGate, wifiQr, wifiInfo, onboardingWifi } from "../src/queue-core.ts";
+import { QueueCore, MAX_TICKETS_PER_DAY, isPushEndpoint, pushPayload, queueGate, wifiQr, wifiInfo, offRefuses, onboardingWifi } from "../src/queue-core.ts";
 import type { Settings, Ticket } from "../src/queue-core.ts";
 
 let counter = 0;
@@ -592,6 +592,43 @@ test("Wi-Fi settings: checked, shown on the display, and on the poster only if t
   assert.equal(core.displayView().wifi!.pass, null);
   assert.ok(core.setSettings({ wifiOn: false }, 1).ok);
   assert.equal(core.displayView().wifi, undefined);
+});
+
+test("Clear waiting removes only waiting tickets and keeps the numbering", () => {
+  const q = new QueueCore();
+  const [t1, t2, t3, t4, t5] = Array.from({ length: 5 }, () => join(q).ticket);
+  q.act("buzz", t2!.id, NOW);
+  q.act("buzz", t3!.id, NOW); q.act("ack", t3!.id, NOW);
+  q.act("done", t4!.id, NOW);
+  const removed = q.clearWaiting();
+  assert.deepEqual(removed.map((t) => t.num), [t1!.num, t5!.num]);
+  assert.deepEqual([...q.tickets.values()].map((t) => t.status).sort(), ["buzzing", "coming", "done"]);
+  assert.equal(q.waitingCount(), 0);
+  assert.equal(q.status(t1!.id), "gone");
+  assert.equal(join(q).ticket.num, t5!.num + 1);
+  assert.deepEqual(q.clearWaiting().map((t) => t.status), ["waiting"]); // only the one just joined
+  assert.deepEqual(q.clearWaiting(), []);
+  const changes = q.takeChanges();
+  assert.ok(changes.del.includes(t1!.id) && changes.del.includes(t5!.id));
+});
+
+test("a queue whose shop is off refuses everyone but Aqona's admins; the Worker's own calls still work", () => {
+  for (const p of ["/api/info", "/api/status/abc", "/api/join", "/ws/t/abc", "/ws/display", "/ws/staff", "/api/state", "/api/clear-waiting"]) {
+    assert.equal(offRefuses(true, p, false), true, p);
+    assert.equal(offRefuses(true, p, true), false, p);
+    assert.equal(offRefuses(false, p, false), false, p);
+  }
+  for (const p of ["/internal/kick", "/internal/unkick", "/internal/wipe", "/internal/log"]) assert.equal(offRefuses(true, p, false), false, p);
+});
+
+test("Clear waiting keeps no-show tickets", () => {
+  const q = new QueueCore();
+  const a = join(q).ticket, b = join(q).ticket;
+  q.act("buzz", a.id, NOW);
+  q.expireClaims(NOW + 60 * MIN);
+  assert.equal(q.tickets.get(a.id)!.status, "noshow");
+  assert.deepEqual(q.clearWaiting().map((t) => t.id), [b.id]);
+  assert.equal(q.tickets.get(a.id)!.status, "noshow");
 });
 
 test("Wi-Fi typed during onboarding: optional, checked like Settings", () => {

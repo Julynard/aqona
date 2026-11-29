@@ -3,19 +3,23 @@ import type { Role } from "./access.ts";
 
 // The list of queues (D1). A queue's live data is in its Durable Object, addressed by idFromName(queue.id).
 
-export interface QueueRow { id: string; workspace_id: string; slug: string; name: string; created_at: number }
+export interface QueueRow { id: string; workspace_id: string; slug: string; name: string; created_at: number; /** Aqona turned the shop off (slug lookups only). */ blocked?: boolean }
 
 // Slug lookups are cached briefly per isolate: every customer request needs one.
 // A deleted queue may still be found here for up to CACHE_MS in other isolates; its Durable Object then answers 410.
+// The same goes for turning a shop off or on: other isolates see it within CACHE_MS.
 const CACHE_MS = 30_000;
 const cache = new Map<string, { row: QueueRow | null; at: number }>();
 
 export async function findQueueBySlug(db: D1Database, slug: string, now = Date.now()): Promise<QueueRow | null> {
   const hit = cache.get(slug);
   if (hit && now - hit.at < CACHE_MS) return hit.row;
-  const row = await db.prepare("select id, workspace_id, slug, name, created_at from queue where slug = ?").bind(slug).first<QueueRow>();
-  cache.set(slug, { row: row ?? null, at: now });
-  return row ?? null;
+  // Whether Aqona turned the shop off rides along, so no request needs another read for it.
+  const found = await db.prepare(`select id, workspace_id, slug, name, created_at,
+    exists(select 1 from "shop_block" b where b.workspace_id = queue.workspace_id) as blocked from queue where slug = ?`).bind(slug).first<Omit<QueueRow, "blocked"> & { blocked: number }>();
+  const row: QueueRow | null = found ? { ...found, blocked: !!found.blocked } : null;
+  cache.set(slug, { row, at: now });
+  return row;
 }
 
 export function forgetSlug(slug: string): void { cache.delete(slug); }

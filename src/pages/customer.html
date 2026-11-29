@@ -41,6 +41,7 @@
   .tear i{position:absolute;left:22px;right:22px;top:14px;border-top:4px dotted var(--ink);opacity:.55}
   .stub{flex:none;background:var(--paper);border:3px solid var(--ink);border-top:0;border-radius:0 0 6px 6px;display:flex;gap:16px;align-items:stretch}
   .stubno{font-family:Anton,Impact,sans-serif;line-height:1;writing-mode:vertical-rl;transform:rotate(180deg);text-align:center}
+  .reportLink{color:inherit;opacity:.75}
   .stubtext{display:flex;flex-direction:column;justify-content:center;gap:8px;min-width:0}
   .chip{padding:6px 10px;background:var(--hi);font-weight:800;font-size:15px}
 
@@ -150,7 +151,7 @@
       <div class="stubtext">
         <div style="font-size:15px;font-weight:800;line-height:1.35">No app. No sign-up. No phone number.</div>
         <div style="font-size:13px;line-height:1.4">We'll notify this phone when it's your turn.</div>
-        <div style="font-size:12px">Powered by <span class="brand"><b>aqo</b>na</span></div>
+        <div style="font-size:12px">Powered by <span class="brand"><b>aqo</b>na</span> · <a class="reportLink" href="#">Report this shop</a></div>
       </div>
     </div>
   </div>
@@ -204,7 +205,7 @@
     <div class="tear"><i></i></div>
     <div class="stub" style="height:96px;padding:8px 19px 12px">
       <div class="stubno ticketNo" style="font-size:44px;opacity:.35"></div>
-      <div class="stubtext"><div style="font-size:12px">Powered by <span class="brand"><b>aqo</b>na</span></div></div>
+      <div class="stubtext"><div style="font-size:12px">Powered by <span class="brand"><b>aqo</b>na</span> · <a class="reportLink" href="#">Report this shop</a></div></div>
     </div>
   </div>
 
@@ -323,6 +324,8 @@ function renderAlerts(){
 // ---------- bot check (Cloudflare Turnstile) ----------
 // Runs in the background while the customer types; shows a box only if Cloudflare wants a tap.
 // Each token works for one "Take a number", so the check restarts after every try.
+// "Report this shop" (abuse protection): opens the report form for this shop.
+document.querySelectorAll('.reportLink').forEach((a) => { a.href = BASE + '/report'; });
 const TS_SITE = '__TURNSTILE_SITE__';
 let tsWidget = null, tsToken = '', tsWaiters = [];
 function tsRender(){
@@ -383,6 +386,7 @@ async function join(){
     const r = await fetch(BASE+'/api/join',{method:'POST',headers:{'Content-Type':'application/json','x-captcha-response':token},body:JSON.stringify(body)});
     if (!r.ok) {
       const err = (await r.json().catch(() => ({}))).error;
+      if (err === 'unavailable') { location.reload(); return; }
       throw new Error(err === 'nearby' ? nearbyError(code, where) : JOIN_ERRORS[err] || 'Could not join. Please try again.');
     }
     ticket = await r.json();
@@ -520,6 +524,8 @@ async function poll(){
     const r = await fetch(BASE+'/api/status/'+ticket.id, {cache:'no-store'});
     // The queue itself is gone (deleted by the shop): stop retrying.
     if (r.status === 404 || r.status === 410) return applyView({ status: 'closed' });
+    // Aqona turned the shop off: the page itself now says it's unavailable.
+    if (r.status === 403) { location.reload(); return; }
     applyView(await r.json());
   }
   catch(e){ setLive(false); }

@@ -34,3 +34,8 @@ test("the actor header is decoded safely", () => {
   assert.equal(decodeActor(null), "");
   assert.equal(decodeActor("x".repeat(200)).length, 80);
 });
+
+test("Clear waiting is logged per ticket", () => {
+  assert.equal(EVENT_TEXT.clearwaiting.what, "Removed (Clear waiting)");
+  assert.equal(toRows([{ at: AT, kind: "clearwaiting", num: 12, actor: "Marco", counter: "Counter 1" }])[0]!.who, "Marco");
+});

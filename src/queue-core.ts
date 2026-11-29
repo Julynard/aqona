@@ -229,6 +229,18 @@ export function pushPayload(t: Ticket, base: string, queueName: string): { title
   };
 }
 
+/** Header the Worker sets (and drops when sent from outside) when one of Aqona's own people makes the request. */
+export const ADMIN_HEADER = "X-Aqona-Admin";
+
+/**
+ * Whether a queue whose shop Aqona turned off refuses this request. The queue keeps its own "off" flag, so a
+ * Worker instance whose cached lookup still says "on" (up to 30 s) is refused here too. The Worker's own
+ * /internal/* calls and Aqona's own people go through.
+ */
+export function offRefuses(off: boolean, path: string, admin: boolean): boolean {
+  return off && !admin && !path.startsWith("/internal/");
+}
+
 /**
  * What a queue's Durable Object may do with a request. An object with no saved state was never set up
  * (or was wiped and then restarted): it serves nothing, so it can't schedule a daily-reset alarm for a
@@ -350,6 +362,17 @@ export class QueueCore {
     if (action === "done" && t.claimBy != null) { t.claimBy = null; changed = true; }
     if (changed) this.#touch(t);
     return { ok: true, changed, ticket: t };
+  }
+
+  /** Clear waiting: removes every ticket not called yet (oldest first). Called, done and no-show tickets stay. */
+  clearWaiting(): Ticket[] {
+    const removed = [...this.tickets.values()].filter((t) => t.status === "waiting");
+    for (const t of removed) {
+      this.tickets.delete(t.id);
+      this.changes.put.delete(t.id);
+      this.changes.del.add(t.id);
+    }
+    return removed;
   }
 
   /** Save a phone's push address for a ticket. Replaces an older copy of the same address. */

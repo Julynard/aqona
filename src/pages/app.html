@@ -145,6 +145,7 @@
   .btable th{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--mute)}
   .berr{color:var(--danger);font-weight:700;font-size:14px;min-height:1em}
   .planbar{background:var(--hi);padding:16px 20px;display:flex;flex-wrap:wrap;align-items:center;gap:14px}
+  .planbar.offbar{background:#FEE4E2;border-color:#D92D20;color:#7A271A}
   .notice{max-width:900px;width:100%;padding:12px 16px;background:var(--hi);border:2px solid var(--ink);border-radius:6px;font-size:15px;font-weight:600}
   .onbcard{width:100%;max-width:620px;background:#fff;border:3px solid var(--ink);border-radius:6px;padding:28px;display:flex;flex-direction:column;gap:12px}
   .onbcard.paper{background:var(--paper)}
@@ -610,6 +611,8 @@ function renderInvited(box, extra){
 
 // The owner's plan warning on Home (ending soon, grace, or counters paused on Free).
 function planBarHtml(){
+  // Aqona turned this shop off: that comes first, and is the same for owner and staff.
+  if (shop.blocked) return '<div class="card planbar offbar" role="alert"><b style="flex:1;font-size:15px">Aqona turned this shop off. Message Aqona if you think this is a mistake.</b></div>';
   if (!shop.banner) return '';
   const q = shop.queues[0], href = shop.canPay ? '#billing' : q ? '/q/' + q.slug + '/staff#plan' : '/#pricing';
   return '<div class="card planbar" role="status"><b style="flex:1;font-size:15px">' + esc(shop.banner) + '</b>' +

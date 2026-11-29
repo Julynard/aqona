@@ -4,6 +4,9 @@
 import STAFF_HTML from "./pages/staff.html";
 import POSTER_HTML from "./pages/poster.html";
 import CUSTOMER_HTML from "./pages/customer.html";
+import REPORT_HTML from "./pages/report.html";
+import UNAVAILABLE_HTML from "./pages/unavailable.html";
+import { REPORT_REASONS, insertReport, parseReport } from "./moderation.ts";
 import SW_JS from "./pages/sw.txt";
 import ICON_SVG from "./pages/icon.svg";
 import OG_PNG from "./pages/og.png";
@@ -27,7 +30,7 @@ import type { Role } from "./access.ts";
 import { findQueueBySlug, renameQueue, roleIn } from "./queues.ts";
 import type { QueueRow } from "./queues.ts";
 import type { CustomerView, PublicTicket, Settings } from "./queue-core.ts";
-import { wifiInfo } from "./queue-core.ts";
+import { ADMIN_HEADER, wifiInfo } from "./queue-core.ts";
 import { safeJson, fill, escHtml, safeNext } from "./html.ts";
 import { guardJoin } from "./join-guard.ts";
 import { inviteById, isLive } from "./team.ts";
@@ -160,6 +163,12 @@ async function handle(request: Request, env: Env): Promise<Response> {
     if (!row) return notFound(); // no Durable Object is created for an unknown address
     const route = classifyQueuePath(m[2] ?? "", request.method);
     if (!route) return notFound();
+    // "Report this shop" works for every shop, also one Aqona turned off.
+    if (route.forward === "/report" || route.forward === "/api/report") return reportRoute(request, env, row, route.forward);
+    // A shop Aqona turned off: unavailable to everyone (customers, staff, owner) except Aqona's own people.
+    // (The queue keeps its own "off" flag too, for when this instance's cached lookup is out of date.)
+    let admin = row.blocked ? await isAdminViewer(env, request) : false;
+    if (row.blocked && !admin) return unavailable(row, route.forward);
     let role: Role | null = null;
     let actor = "";
     // The shop's plan and what's over its limits, read once and only where it matters.
@@ -173,6 +182,7 @@ async function handle(request: Request, env: Env): Promise<Response> {
       if (!session) return isPage(route.forward) ? redirect("/login?next=" + encodeURIComponent(p)) : json({ error: "log in first" }, 401);
       role = await roleIn(env, session.user, row.workspace_id);
       actor = (session.user.name || session.user.email || "").slice(0, 80);
+      admin = isSuperadmin(session.user.email, env.SUPERADMIN_EMAILS);
       if (!allows(route.need, role)) {
         const why = role ? "Only the owner can do this." : "You are not on this queue's team.";
         return isPage(route.forward) ? html(`<!doctype html><meta charset=utf-8><p>${why}</p>`, 403) : json({ error: why }, 403);
@@ -183,10 +193,32 @@ async function handle(request: Request, env: Env): Promise<Response> {
         return isPage(route.forward) ? html(`<!doctype html><meta charset=utf-8><p>${why}</p>`, 402) : json({ error: why }, 402);
       }
     }
-    return queueRoute(request, env, row, route.forward, origin, role, actor, access);
+    try {
+      return await queueRoute(request, env, row, route.forward, origin, role, actor, access, admin);
+    } catch (e) {
+      // The queue says the shop is off (this instance's cached lookup was out of date).
+      if (e instanceof ShopOff) return unavailable(row, route.forward);
+      throw e;
+    }
   }
 
   return new Response("Not found", { status: 404 });
+}
+
+/** "This shop is unavailable": the page, or the API answer every page knows. */
+function unavailable(row: QueueRow, forward: string): Response {
+  return isPage(forward)
+    ? html(fill(UNAVAILABLE_HTML, { REPORT: `/q/${row.slug}/report` }), 403)
+    : json({ error: "unavailable", message: "This shop is unavailable." }, 403);
+}
+/** Thrown when the queue itself refuses because the shop is off. */
+class ShopOff extends Error {}
+
+/** Whether the visitor is one of Aqona's own people (only checked for a shop that's turned off). */
+async function isAdminViewer(env: Env, request: Request): Promise<boolean> {
+  if (!hasSessionCookie(request)) return false;
+  const session = await getSession(createAuth(env, request), request);
+  return !!session && isSuperadmin(session.user.email, env.SUPERADMIN_EMAILS);
 }
 
 // Better Auth's session cookie ("__Secure-" in front on https). No cookie: skip the database lookup.
@@ -212,13 +244,35 @@ function manifest(startUrl: string, scope: string): string {
   });
 }
 
+/** The report form for a shop (GET /q/<slug>/report) and sending it (POST /q/<slug>/api/report). */
+async function reportRoute(request: Request, env: Env, row: QueueRow, forward: string): Promise<Response> {
+  if (forward === "/report") {
+    const shop = await env.DB.prepare('select name from "organization" where id = ?').bind(row.workspace_id).first<{ name: string }>();
+    return html(fill(REPORT_HTML, { SHOP: safeJson(shop?.name ?? ""), BASE: safeJson(`/q/${row.slug}`), REASONS: safeJson(REPORT_REASONS), TURNSTILE_SITE: env.TURNSTILE_SITE_KEY }));
+  }
+  let body: unknown;
+  try { body = JSON.parse((await request.text()).slice(0, 4000)); } catch { return json({ error: "bad request" }, 400); }
+  const r = parseReport(body);
+  if (!r.ok) return json({ error: r.error }, 400);
+  // The device address is only the rate-limit key; it is never stored.
+  const g = await guardJoin({
+    limiter: env.REPORT_LIMIT, secret: env.TURNSTILE_SECRET_KEY, token: request.headers.get("x-captcha-response"),
+    // Limited per device and shop (not per counter): a shop's counters share one allowance.
+    ip: request.headers.get("cf-connecting-ip"), hostname: new URL(request.url).hostname, queueId: row.workspace_id, action: "report",
+  });
+  if (!g.ok) return json({ error: g.error }, g.status);
+  await insertReport(env.DB, { workspaceId: row.workspace_id, queueId: row.id, reason: r.reason, details: r.details });
+  return json({ ok: true });
+}
+
 /** A request under /q/<slug>, already allowed. `forward` is the path inside the queue (e.g. /api/buzz/<id>). */
-async function queueRoute(request: Request, env: Env, row: QueueRow, forward: string, origin: string, role: Role | null, actor = "", access: ShopAccess | null = null): Promise<Response> {
+async function queueRoute(request: Request, env: Env, row: QueueRow, forward: string, origin: string, role: Role | null, actor = "", access: ShopAccess | null = null, admin = false): Promise<Response> {
   const stub = env.QUEUE.get(env.QUEUE.idFromName(row.id));
   const base = `/q/${row.slug}`;
   // Reads the queue's own data; null when the queue is gone (deleted moments ago, still in the slug cache).
   const internal = async <T>(path: string): Promise<T | null> => {
-    const r = await stub.fetch(new Request("https://queue" + path));
+    const r = await stub.fetch(new Request("https://queue" + path, { headers: admin ? { [ADMIN_HEADER]: "1" } : {} }));
+    if (r.status === 403) throw new ShopOff();
     return r.ok ? ((await r.json()) as T) : null;
   };
   let m: RegExpMatchArray | null;
@@ -299,6 +353,9 @@ async function queueRoute(request: Request, env: Env, row: QueueRow, forward: st
   const fwd = new Request(target.toString(), request);
   fwd.headers.delete(ACTOR_HEADER);
   if (actor) fwd.headers.set(ACTOR_HEADER, encodeURIComponent(actor));
+  // Aqona's own people may look at a shop that's turned off; set here only, never taken from outside.
+  fwd.headers.delete(ADMIN_HEADER);
+  if (admin) fwd.headers.set(ADMIN_HEADER, "1");
   const res = await stub.fetch(fwd);
   if (res.status === 410) return isPage(forward) ? notFound() : json({ error: "This queue doesn't exist" }, 404);
   // Keep the dashboard's queue name in step with the name customers see.

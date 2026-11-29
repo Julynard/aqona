@@ -10,6 +10,7 @@ import { shopAccess } from "./periods.ts";
 import { planBanner, planChip, staffPaused } from "./over-limit.ts";
 import { currentSubscription, renewalOf } from "./billing/rules.ts";
 import { setSubscription, subscriptionsOf } from "./billing/store.ts";
+import { shopsOff } from "./moderation.ts";
 import { providerApi } from "./billing/providers.ts";
 import { providerFor } from "./billing-api.ts";
 import type { Role } from "./access.ts";
@@ -87,7 +88,9 @@ export async function handleAppApi(request: Request, env: Env, auth: Auth, sessi
   let m: RegExpMatchArray | null;
 
   if (p === "/api/app/me" && request.method === "GET") {
-    const workspaces = await Promise.all((await workspacesOf(env.DB, userId)).map(async (w) => {
+    const mine = await workspacesOf(env.DB, userId);
+    const off = await shopsOff(env.DB, mine.map((w) => w.id));
+    const workspaces = await Promise.all(mine.map(async (w) => {
       // The plan comes from the shop's paid periods; counters and staff over its limits are paused.
       const a = await shopAccess(env.DB, w.id);
       const queues = (await queuesOf(env.DB, w.id)).map((q) => ({ id: q.id, slug: q.slug, name: q.name, paused: a.paused.has(q.id) }));
@@ -103,6 +106,8 @@ export async function handleAppApi(request: Request, env: Env, auth: Auth, sessi
         banner: owner ? planBanner(a.state, a.paused.size, renew) : null,
         canPay: owner && !!providerFor(env, request, session.user.email),
         accessPaused: staffPaused(w.role as Role, userId, a.overLimit),
+        // Aqona turned this shop off (abuse protection): its queue pages are unavailable to everyone.
+        blocked: off.has(w.id),
       };
     }));
     // Invites waiting for this email, so invited staff join a shop instead of making their own.

@@ -170,6 +170,8 @@ async function poll(){
   try {
     const r = await fetch(BASE + '/api/display', { cache: 'no-store' });
     if (r.status === 404 || r.status === 410) { $('status').textContent = 'This queue was closed.'; return; }
+    // Aqona turned the shop off: the page itself now says it's unavailable.
+    if (r.status === 403) { location.reload(); return; }
     render(await r.json());
   } catch(e){}
 }
