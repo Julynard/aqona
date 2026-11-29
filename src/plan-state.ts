@@ -30,6 +30,11 @@ export const GRACE_MS = 7 * DAY_MS;
 export const REMIND_MS = 7 * DAY_MS;
 /** Month lengths and the dates shown to people use one zone for billing. */
 export const BILLING_TZ = "Asia/Manila";
+/** The Manila date of `ms`, as YYYY-MM-DD. */
+export function manilaDay(ms: number): string {
+  const p = zonedParts(ms, BILLING_TZ);
+  return `${p.year}-${String(p.month).padStart(2, "0")}-${String(p.day).padStart(2, "0")}`;
+}
 
 const RANK: Record<PaidPlan, number> = { pro: 1, max: 2 };
 const higher = (a: PaidPlan, b: PaidPlan): PaidPlan => (RANK[b] > RANK[a] ? b : a);

@@ -57,6 +57,7 @@
   .navfoot{margin-top:auto;display:flex;flex-direction:column;gap:10px}
   .usage{padding:12px;border-radius:8px;background:var(--ground);font-size:12px;color:var(--soft);line-height:1.5}
   .usage b{color:var(--ink)}
+  .usagenote{margin-top:6px;color:#92400E;font-weight:700}.usagenote a{color:inherit}
   .shopsw{position:relative}
   .shopsw summary{list-style:none;cursor:pointer;min-height:52px;padding:0 12px;border:2px solid var(--ink);border-radius:6px;background:var(--paper);display:flex;align-items:center;justify-content:space-between;gap:10px}
   .shopsw summary::-webkit-details-marker{display:none}
@@ -423,6 +424,9 @@ async function loadToday(){
     // The plan's daily allowance (Free: 300); paid plans have none, so just the count.
     const limit = shop.limits ? shop.limits.softTicketsPerDay : null;
     $('usage').innerHTML = 'Today: <b>' + (d.ticketsToday ?? 0) + '</b>' + (limit ? ' of ' + limit : '') + ' tickets';
+    // Past the Free plan's 300 a day (customers still get numbers): a nudge to Pro (same wording as the counter page).
+    if (limit && (d.ticketsToday ?? 0) > limit) $('usage').insertAdjacentHTML('beforeend', '<div class="usagenote">You passed ' + limit + ' tickets today. Pro has no daily limit. ' +
+      '<a href="' + (shop.canPay ? '#billing' : '/#pricing') + '">Upgrade</a></div>');
     if ($('navCount')) $('navCount').textContent = waiting;
     if ($('nowNum')) $('nowNum').textContent = waiting;
   } catch(e) { $('usage').textContent = 'Today: open the counter to see tickets'; }

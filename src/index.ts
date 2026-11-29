@@ -41,6 +41,8 @@ import { staffPaused } from "./over-limit.ts";
 import { ACTOR_HEADER } from "./activity.ts";
 import { newNonce, sameOrigin, withSecurityHeaders } from "./security.ts";
 import { checkHealth, healthResponse } from "./health.ts";
+import { passedAllowance, recordPassed } from "./ticket-allowance.ts";
+import { manilaDay } from "./plan-state.ts";
 import { homeJsonLd, llmsTxt, robotsTxt, siteVerificationFile, sitemapXml, withRobotsHeader } from "./seo.ts";
 
 interface QueueInfo { queueName: string; waiting: number; waitMin: number | null; nextNum: number; nearbyOnly: boolean; paused?: boolean }
@@ -360,6 +362,12 @@ async function queueRoute(request: Request, env: Env, row: QueueRow, forward: st
   if (admin) fwd.headers.set(ADMIN_HEADER, "1");
   const res = await stub.fetch(fwd);
   if (res.status === 410) return isPage(forward) ? notFound() : json({ error: "This queue doesn't exist" }, 404);
+  // A Free counter passing its 300 tickets a day: customers keep getting numbers; the day is recorded for admins.
+  const allowance = access?.limits.softTicketsPerDay ?? null;
+  if (forward === "/api/join" && res.ok && allowance !== null) {
+    const d = (await res.clone().json()) as { num?: number };
+    if (passedAllowance(d.num ?? 0, allowance)) await recordPassed(env.DB, row.workspace_id, row.id, manilaDay(Date.now()));
+  }
   // Keep the dashboard's queue name in step with the name customers see.
   if (forward === "/api/settings" && res.ok) {
     const d = (await res.clone().json()) as { settings?: { queueName?: string } };

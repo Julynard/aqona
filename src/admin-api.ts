@@ -5,7 +5,8 @@
 import type { SessionInfo } from "./auth.ts";
 import { isSuperadmin } from "./access.ts";
 import { PRICES, limitsFor } from "./plans.ts";
-import { BILLING_TZ, GRACE_MS, compPeriod, nextPeriod, planState } from "./plan-state.ts";
+import { BILLING_TZ, GRACE_MS, compPeriod, manilaDay, nextPeriod, planState } from "./plan-state.ts";
+import { passedDays } from "./ticket-allowance.ts";
 import type { Cycle, PaidPlan } from "./plan-state.ts";
 import { allPeriods, cleanText, insertPeriod, periodProblem, periodsOf, voidPeriod } from "./periods.ts";
 import type { NewPeriod, PeriodRow } from "./periods.ts";
@@ -33,10 +34,7 @@ export function monthStart(now: number): number {
   return zonedTimeToUtc(p.year, p.month, 1, 0, 0, BILLING_TZ);
 }
 
-const manilaDate = (ms: number): string => {
-  const p = zonedParts(ms, BILLING_TZ);
-  return `${p.year}-${String(p.month).padStart(2, "0")}-${String(p.day).padStart(2, "0")}`;
-};
+const manilaDate = manilaDay;
 
 /** New shops per Asia/Manila day for the last `days` days (oldest first, days with none included). */
 export function signupsByDay(createdAtIso: readonly string[], now: number, days = 30): { date: string; count: number }[] {
@@ -83,17 +81,18 @@ export async function handleAdmin(request: Request, env: Env, session: SessionIn
   let m: RegExpMatchArray | null;
 
   if (p === "/api/admin/shops" && request.method === "GET") {
-    const [shops, periods, off] = await Promise.all([shopRows(env.DB), allPeriods(env.DB), shopsOff(env.DB)]);
+    const [shops, periods, off, busy] = await Promise.all([shopRows(env.DB), allPeriods(env.DB), shopsOff(env.DB), passedDays(env.DB, manilaDay(now - 30 * DAY_MS))]);
     const per = byShop(periods);
-    return json({ shops: shops.map((s) => ({ ...shopView(s, per.get(s.id) ?? [], now), off: off.has(s.id) })) });
+    // busy: days in the last 30 a Free counter passed 300 tickets (shops outgrowing Free).
+    return json({ shops: shops.map((s) => ({ ...shopView(s, per.get(s.id) ?? [], now), off: off.has(s.id), busy: busy.get(s.id) ?? null })) });
   }
 
   if ((m = p.match(/^\/api\/admin\/shops\/([^/]{1,80})$/)) && request.method === "GET") {
     const [shop] = await shopRows(env.DB, m[1]!);
     if (!shop) return json({ error: "No such shop." }, 404);
-    const [periods, subscriptions, off, history] = await Promise.all([periodsOf(env.DB, shop.id), subscriptionsOf(env.DB, shop.id), shopsOff(env.DB), blockHistory(env.DB, shop.id)]);
+    const [periods, subscriptions, off, history, busy] = await Promise.all([periodsOf(env.DB, shop.id), subscriptionsOf(env.DB, shop.id), shopsOff(env.DB, [shop.id]), blockHistory(env.DB, shop.id), passedDays(env.DB, manilaDay(now - 30 * DAY_MS))]);
     return json({
-      shop: { ...shopView(shop, periods, now), off: off.has(shop.id) }, periods, subscriptions, blockHistory: history,
+      shop: { ...shopView(shop, periods, now), off: off.has(shop.id), busy: busy.get(shop.id) ?? null }, periods, subscriptions, blockHistory: history,
       // Turning a shop off doesn't touch billing: the admin sees when it still renews by itself.
       autoRenew: renewalOf(currentSubscription(subscriptions, now)).autoRenew,
       next: { month: nextPeriod(periods, "month", now), year: nextPeriod(periods, "year", now) }, prices: PRICES,

@@ -677,6 +677,22 @@ const meBill = async (): Promise<MeBill> => ((await (await site("/api/app/me", c
     check("voiding twice is refused (409)", (await adminPost(`/api/admin/periods/${periods[0]!.id}/void`, {})).status === 409);
     check("voiding from another site is refused", (await fetch(B + `/api/admin/periods/${periods[0]!.id}/void`, { method: "POST", headers: { Cookie: cookieAdmin, Origin: "https://evil.example" } })).status === 403);
 
+    // ---------- Free plan's 300 tickets a day: an allowance, not a wall ----------
+    const cookieD = await devLogin(`smoke-d-${run}@example.com`, B);
+    const shopD = (await (await site("/api/app/onboard", cookieD, { method: "POST", body: JSON.stringify({ businessName: `Busy Shop ${run}` }) })).json()) as { slug: string; workspaceId: string };
+    const joinD = () => site(`/q/${shopD.slug}/api/join`, "", { method: "POST", headers: asPhone(), body: "{}" });
+    let last = 0;
+    for (let i = 0; i < 300; i++) last = ((await (await joinD()).json()) as TicketJson).num;
+    const busyOf = async () => ((await (await site("/api/admin/shops", cookieAdmin)).json()) as { shops: { id: string; busy: { days: number } | null }[] }).shops.find((x) => x.id === shopD.workspaceId)?.busy ?? null;
+    check("300 tickets on a Free counter: all given, nothing recorded yet", last === 300 && (await busyOf()) === null, String(last));
+    const t301 = await joinD();
+    check("ticket 301 on Free is still given (the queue keeps going)", t301.ok && ((await t301.json()) as TicketJson).num === 301);
+    check("admin sees the shop passed 300 today", (await busyOf())?.days === 1);
+    await joinD();
+    check("passing it again the same day counts once", (await busyOf())?.days === 1);
+    check("the counter page has the allowance note", (await (await site(`/q/${shopD.slug}/staff`, cookieD)).text()).includes("Pro has no daily limit."));
+    await site("/api/app/account", cookieD, { method: "DELETE", body: JSON.stringify({ confirm: "DELETE" }) });
+
     // ---------- Abuse protection (D1): report a shop, clear waiting, turn a shop off and back on ----------
     const pub = (path: string, init: RequestInit = {}) => site(Q + path, "", init);
     const join = () => pub("/api/join", { method: "POST", headers: asPhone(), body: "{}" });

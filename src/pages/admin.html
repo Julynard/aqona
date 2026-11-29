@@ -40,6 +40,7 @@
   tr.click{cursor:pointer}tr.click:hover td{background:var(--ground)}
   tr.void td{text-decoration:line-through;color:var(--mute)}
   .small{font-size:12px;color:var(--mute)}
+  .busytag{display:inline-block;margin-left:6px;padding:1px 6px;border-radius:4px;background:#FEF3C7;color:#92400E;font-size:12px;font-weight:800}
   .offtag{display:inline-block;margin-left:6px;padding:1px 6px;border-radius:4px;background:#FEE4E2;color:#B42318;font-size:12px;font-weight:800}
   .st{font-weight:800;white-space:nowrap}.st.active{color:var(--ok)}.st.grace{color:#B45309}.st.free{color:var(--mute)}
   .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px}
@@ -73,6 +74,7 @@
         <button class="chip" data-f="all" aria-pressed="true">All</button><button class="chip" data-f="paid" aria-pressed="false">Paid</button>
         <button class="chip" data-f="grace" aria-pressed="false">Grace</button><button class="chip" data-f="ending" aria-pressed="false">Ending in 7 days</button>
         <button class="chip" data-f="off" aria-pressed="false">Turned off</button>
+        <button class="chip" data-f="busy" aria-pressed="false">Over 300 a day</button>
       </span>
     </div>
     <div class="card tablewrap"><table>
@@ -182,7 +184,7 @@ async function api(path, body){
 let SHOPS = [], FILTER = 'all';
 function shopRow(s){
   const st = s.state;
-  return '<tr class="click" data-id="' + esc(s.id) + '"><td><b>' + esc(s.name) + '</b>' + (s.off ? '<span class="offtag">Off</span>' : '') + '<div class="small">' + esc(s.ownerEmail || 'no owner') + '</div></td>' +
+  return '<tr class="click" data-id="' + esc(s.id) + '"><td><b>' + esc(s.name) + '</b>' + (s.off ? '<span class="offtag">Off</span>' : '') + (s.busy ? '<span class="busytag" title="Days in the last 30 a Free counter passed 300 tickets">Over 300: ' + s.busy.days + (s.busy.days === 1 ? ' day' : ' days') + '</span>' : '') + '<div class="small">' + esc(s.ownerEmail || 'no owner') + '</div></td>' +
     '<td><span class="st ' + st.status + '">' + esc(stateText(st)) + '</span></td><td>' + (st.endsAt ? fmt(st.endsAt) : '–') + '</td>' +
     '<td>' + s.counters + (s.paused ? ' <span class="small">(' + s.paused + ' paused)</span>' : '') + '</td><td>' + s.people + '</td><td>' + fmt(Date.parse(s.createdAt)) + '</td></tr>';
 }
@@ -190,7 +192,7 @@ function renderShops(){
   const q = $('q').value.trim().toLowerCase(), now = Date.now();
   const list = SHOPS.filter(s => (!q || (s.name + ' ' + (s.ownerEmail || '')).toLowerCase().includes(q)) &&
     (FILTER === 'all' || (FILTER === 'paid' && s.state.status !== 'free') || (FILTER === 'grace' && s.state.status === 'grace') ||
-     (FILTER === 'ending' && s.state.status === 'active' && s.state.endsAt - now <= 7 * DAY) || (FILTER === 'off' && s.off)));
+     (FILTER === 'ending' && s.state.status === 'active' && s.state.endsAt - now <= 7 * DAY) || (FILTER === 'off' && s.off) || (FILTER === 'busy' && !!s.busy)));
   $('shopList').innerHTML = list.length ? list.map(shopRow).join('') : '<tr><td colspan="6" class="small">No shops match.</td></tr>';
 }
 $('shopList').onclick = e => { const tr = e.target.closest('tr[data-id]'); if (tr) location.hash = 'shop/' + tr.dataset.id; };
@@ -207,7 +209,8 @@ async function loadShop(id){
   const s = d.shop;
   $('dName').textContent = s.name;
   $('dSub').innerHTML = esc(s.ownerEmail || 'no owner') + ' · <span class="st ' + s.state.status + '">' + esc(stateText(s.state)) + '</span>' +
-    (s.state.endsAt ? ' · ends ' + fmt(s.state.endsAt) : '') + ' · ' + s.counters + ' counter' + (s.counters === 1 ? '' : 's') + (s.paused ? ' (' + s.paused + ' paused)' : '') + ' · ' + s.people + (s.people === 1 ? ' person' : ' people');
+    (s.state.endsAt ? ' · ends ' + fmt(s.state.endsAt) : '') + ' · ' + s.counters + ' counter' + (s.counters === 1 ? '' : 's') + (s.paused ? ' (' + s.paused + ' paused)' : '') + ' · ' + s.people + (s.people === 1 ? ' person' : ' people') +
+    (s.busy ? ' · passed 300 tickets on ' + s.busy.days + (s.busy.days === 1 ? ' day' : ' days') + ' in the last 30 (last ' + esc(s.busy.last) + ')' : '');
   $('periods').innerHTML = d.periods.length ? d.periods.map(p => '<tr class="' + (p.voidedAt ? 'void' : '') + '"><td>' + LABEL[p.plan] + '</td><td>' + fmt(p.startsAt) + '</td><td>' + fmt(p.endsAt) +
     '</td><td>' + peso(p.amountPhp) + '</td><td>' + esc(HOW[p.method] || p.method) + '</td><td>' + esc([p.reference, p.note].filter(Boolean).join(' · ')) +
     '</td><td class="small">' + esc(p.recordedBy) + (p.voidedAt ? '<br>voided' + (p.voidedBy ? ' by ' + esc(p.voidedBy) : '') : '') + '</td><td>' +
