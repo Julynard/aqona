@@ -1,5 +1,6 @@
-// Plan limits, in one place. This version only checks "counters per workspace" when one is created;
-// the rest are switched on in a later slice. null = no limit.
+// Plan limits, in one place. null = no limit. Counters and people are enforced (src/app-api.ts, src/team.ts, and
+// src/over-limit.ts after a paid plan ends); paid features are checked per page. softTicketsPerDay is an allowance,
+// not a wall: customers keep getting numbers (up to MAX_TICKETS_PER_DAY); staff and the owner get a nudge past it (src/ticket-allowance.ts).
 
 export type Plan = "free" | "pro" | "max";
 export const PLANS: readonly Plan[] = ["free", "pro", "max"];

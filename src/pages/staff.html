@@ -321,6 +321,9 @@
       <div class="card fullbar hide" id="pausedBar" role="status"><div style="flex:1"><b style="font-size:16px" id="pausedHead"></b>
         <div style="font-size:14px;margin-top:4px" id="pausedSub"></div></div>
         <button class="btn ink hide" id="pausedBtn" data-click="toBilling">Renew</button></div>
+      <!-- Free plan's 300 a day: never stops customers; near it the count, past it a nudge (owner: Upgrade) -->
+      <div class="card fullbar hide" id="ticketBar" role="status"><b style="flex:1;font-size:16px" id="ticketBarText"></b>
+        <button class="btn ink hide" id="ticketBarBtn" data-click="toBilling">Upgrade</button></div>
       <div class="card fullbar hide" id="planBar" role="status"><b style="flex:1;font-size:16px" id="planBarText"></b>
         <button class="btn ink" id="planBarBtn" data-click="toBilling">Renew</button></div>
       <div class="card" style="overflow:hidden;margin-top:20px">
@@ -1005,6 +1008,18 @@ function renderUsage(){
   if (!state) return;
   const n = state.ticketsToday ?? (state.tickets || []).length;
   $('usage').innerHTML = 'Today: <b>' + n + '</b>' + (TICKET_LIMIT ? ' of ' + TICKET_LIMIT : '') + ' tickets';
+  const note = allowanceNote(n, TICKET_LIMIT), owner = !!ME_HERE && ME_HERE.role === 'owner';
+  $('ticketBar').classList.toggle('hide', !note);
+  if (note) {
+    $('ticketBarText').textContent = note.text + (note.over ? (owner ? ' Customers can still take numbers.' : ' Customers can still take numbers. Tell the owner.') : '');
+    $('ticketBarBtn').classList.toggle('hide', !(note.over && owner));
+  }
+}
+// Free plan's 300 tickets a day is an allowance, not a wall: customers keep getting numbers (up to the 999 a day
+// every counter has). Same wording as src/ticket-allowance.ts. From 50 below it staff see the count; past it, a nudge to Pro.
+function allowanceNote(count, limit){
+  if (!limit || count < limit - 50) return null;
+  return count > limit ? { over: true, text: 'You passed ' + limit + ' tickets today. Pro has no daily limit.' } : { over: false, text: count + ' of ' + limit + ' tickets today.' };
 }
 // The plan chip shows the real state ("Pro · ends Dec 5"); Free links to the upgrade. Aqona's own people get an Admin link.
 function applyPlan(w, superadmin){
