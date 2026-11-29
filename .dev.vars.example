@@ -20,3 +20,10 @@ SUPERADMIN_EMAILS=smoke-admin@aqona.test
 PAYMENT_PROVIDER=simulated
 # Local only: test payments for every account (without it only SUPERADMIN_EMAILS can use them). Never set this on the live site.
 PAYMENT_TEST_EVERYONE=1
+# PayMongo (set PAYMENT_PROVIDER=paymongo to use it). Test keys from https://dashboard.paymongo.com/developers
+# (sk_test_: test mode, super-admins only unless PAYMENT_TEST_EVERYONE=1; sk_live_ = real money for everyone).
+# Never commit real keys. Deployed: wrangler secret put PAYMONGO_SECRET_KEY / PAYMONGO_WEBHOOK_SECRET.
+# PAYMONGO_SECRET_KEY=sk_test_...
+# PAYMONGO_PUBLIC_KEY=pk_test_...
+# Webhook signing secret, printed by: node scripts/paymongo-webhook.ts <public url>
+# PAYMONGO_WEBHOOK_SECRET=whsk_...

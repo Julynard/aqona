@@ -20,7 +20,8 @@ export { QueueDO } from "./queue-do.ts";
 import { createAuth, getSession, signInMethods } from "./auth.ts";
 import { handleAppApi } from "./app-api.ts";
 import { handleAdmin } from "./admin-api.ts";
-import { billingPage, handleBillingApi } from "./billing-api.ts";
+import { billingPage, handleBillingApi, paymongoWebhook } from "./billing-api.ts";
+import { recheckCheckouts, recheckRenewals, stopCancelledRenewals } from "./billing/events.ts";
 import { allows, canManage, classifyQueuePath, isSuperadmin } from "./access.ts";
 import type { Role } from "./access.ts";
 import { findQueueBySlug, renameQueue, roleIn } from "./queues.ts";
@@ -58,6 +59,16 @@ export default {
     const path = new URL(request.url).pathname;
     return withRobotsHeader(withSecurityHeaders(await handle(request, env), path), path);
   },
+  // Hourly billing check: stop cancelled PayMongo auto-renews whose charge is near, settle unpaid checkouts
+  // (closed if PayMongo dropped them, applied if paid), and catch renewals whose notice was lost. See src/billing/events.ts.
+  // Each part runs even if another fails.
+  async scheduled(_controller: ScheduledController, env: Env): Promise<void> {
+    const jobs = { stopped: stopCancelledRenewals, checkouts: recheckCheckouts, renewals: recheckRenewals };
+    for (const [name, job] of Object.entries(jobs)) {
+      try { const n = await job(env); if (n) console.log(`billing hourly: ${name} ${n}`); }
+      catch (e) { console.error(`billing hourly: ${name} failed`, e instanceof Error ? e.message : e); }
+    }
+  },
 } satisfies ExportedHandler<Env>;
 
 async function handle(request: Request, env: Env): Promise<Response> {
@@ -76,6 +87,8 @@ async function handle(request: Request, env: Env): Promise<Response> {
     const home = fill(HOME_HTML, { ORIGIN: origin, JSONLD: homeJsonLd(origin) });
     return (await signedIn(env, request)) ? forSignedIn(home) : html(home);
   }
+  // PayMongo's notices about payments. Public, but nothing is read unless PayMongo's signature checks out.
+  if (p === "/api/billing/webhook/paymongo" && request.method === "POST") return paymongoWebhook(request, env);
   if (p === "/privacy") return html(PRIVACY_HTML);
   if (p === "/about") return html(ABOUT_HTML);
   // "Start free" and "Log in" are one page now; old /start links keep working.

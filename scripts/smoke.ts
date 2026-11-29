@@ -4,6 +4,8 @@
 // It signs up throwaway accounts with email codes read from the LOCAL database, so it only works
 // against `wrangler dev` (EMAIL_MODE=console). Never point it at the live site.
 import { execFileSync } from "node:child_process";
+import { createHmac } from "node:crypto";
+import { createServer } from "node:http";
 import { devLogin } from "./dev-login.ts";
 
 interface TicketJson { id: string; num: number; name: string; status: string }
@@ -114,6 +116,34 @@ check("old queue API is gone", (await site("/api/state")).status === 404);
 
 // ---------- sign up two shops ----------
 const run = Date.now().toString(36);
+
+// A fake PayMongo for the dev server (PAYMONGO_API_URL=http://127.0.0.1:8799 with any sk_test_ key): records every
+// call; any subscription whose id contains "down" answers 500, as if PayMongo were down.
+const pmCalls: string[] = [];
+const fakePayMongo = createServer((req, res) => {
+  req.resume();
+  req.on("end", () => {
+    const path = req.url ?? "", id = path.split("/")[3] ?? "";
+    pmCalls.push(`${req.method} ${path}`);
+    const reply = (status: number, data?: unknown) => {
+      res.writeHead(status, { "Content-Type": "application/json" });
+      res.end(JSON.stringify(status < 300 ? { data } : { errors: [{ code: status === 404 ? "resource_not_found" : "server_error", detail: "smoke" }] }));
+    };
+    if (path.includes("down")) return reply(500);
+    if (path.includes("gone")) { req.socket.destroy(); return; } // no reply at all
+    // A renewal PayMongo charged whose notice never reached us.
+    if (req.method === "GET" && path.includes("late")) return reply(200, { id, attributes: { status: "active", latest_invoice: { id: "inv_" + id, status: "paid", amount: 29900, updated_at: Math.floor(Date.now() / 1000) } } });
+    if (req.method === "POST" && path === "/v1/subscriptions/plans") return reply(200, { id: "plan_smoke_" + pmCalls.length });
+    if (req.method === "POST" && path.endsWith("/cancel")) return reply(200, { id, attributes: { status: "cancelled" } });
+    if (req.method === "PUT" && path.endsWith("/plan")) return reply(200, { id, attributes: { status: "active" } });
+    // Checkouts: "dropped" ones PayMongo gave up on (24 hours unpaid), "waiting" ones still payable.
+    if (req.method === "GET" && path.includes("dropped")) return reply(200, { id, attributes: { status: "incomplete_cancelled" } });
+    if (req.method === "GET" && path.includes("waiting")) return reply(200, { id, attributes: { status: "incomplete" } });
+    if (req.method === "GET" && path.startsWith("/v1/subscriptions/")) return reply(200, { id, attributes: { status: "active" } });
+    reply(404);
+  });
+});
+await new Promise<void>((ok) => fakePayMongo.listen(8799, "127.0.0.1", ok));
 const cookieA = await devLogin(`smoke-a-${run}@example.com`, B);
 const cookieB = await devLogin(`smoke-b-${run}@example.com`, B);
 check("email-code sign-in gives a session", !!cookieA && !!cookieB);
@@ -577,8 +607,10 @@ const meBill = async (): Promise<MeBill> => ((await (await site("/api/app/me", c
   await billPost("/resume", { workspaceId: WS }); // keep Max for the admin checks
   // A subscription with a provider this build can't reach is never changed only in our database.
   const wsB = ((await (await site("/api/app/me", cookieB)).json()) as { workspaces: { id: string; role: string }[] }).workspaces.find((w) => w.role === "owner")!.id;
-  localSql(`insert into billing_subscription (id, workspace_id, provider, provider_ref, plan, cycle, status, cancel_at_period_end, starts_at, created_by, created_at, updated_at) values (lower(hex(randomblob(16))), '${wsB.replace(/'/g, "")}', 'paymongo', 'sub_smoke_${run}', 'pro', 'month', 'active', 0, ${Date.now() - 60_000}, 'smoke', ${Date.now()}, ${Date.now()})`);
-  check("cancelling a subscription we can't reach is refused (409)", (await billPost("/cancel", { workspaceId: wsB }, cookieB)).status === 409);
+  localSql(`insert into billing_subscription (id, workspace_id, provider, provider_ref, plan, cycle, status, cancel_at_period_end, starts_at, created_by, created_at, updated_at) values (lower(hex(randomblob(16))), '${wsB.replace(/'/g, "")}', 'paymongo', 'subs_down_${run}', 'pro', 'month', 'active', 0, ${Date.now() - 60_000}, 'smoke', ${Date.now()}, ${Date.now()})`);
+  const downCancel = await billPost("/cancel", { workspaceId: wsB }, cookieB);
+  check("cancelling while PayMongo can't be reached is refused with a message (502)", downCancel.status === 502 && ((await downCancel.json()) as { error?: string }).error?.includes("couldn't reach PayMongo") === true);
+  check("...and auto-renew stays on here", (await (await site("/api/app/billing?workspaceId=" + wsB, cookieB)).json() as BillingJson).current?.cancelAtPeriodEnd === false);
   check("dashboard has a Billing tab", (await (await site("/app", cookieA)).text()).includes('id="tab-billing"'));
 }
 
@@ -647,6 +679,137 @@ const meBill = async (): Promise<MeBill> => ((await (await site("/api/app/me", c
   }
 }
 
+// ---------- PayMongo webhook (needs PAYMONGO_WEBHOOK_SECRET in the environment and the same in the dev server's) ----------
+// The dev server runs without PAYMONGO_SECRET_KEY, so nothing here reaches PayMongo itself.
+const HOOK_SECRET = process.env.PAYMONGO_WEBHOOK_SECRET ?? "";
+if (!HOOK_SECRET) console.log("SKIP PayMongo webhook checks: set PAYMONGO_WEBHOOK_SECRET for both npm run dev and the smoke test");
+else {
+  const hookRef = `subs_smoke_${run}`;
+  localSql(`insert into billing_subscription (id, workspace_id, provider, provider_ref, plan, cycle, status, cancel_at_period_end, starts_at, created_by, created_at, updated_at) values (lower(hex(randomblob(16))), '${WS_SQL}', 'paymongo', '${hookRef}', 'pro', 'month', 'pending', 0, ${Date.now()}, 'smoke', ${Date.now()}, ${Date.now()})`);
+  const hook = (body: string, sig?: string) => fetch(B + "/api/billing/webhook/paymongo", { method: "POST", headers: { "Content-Type": "application/json", ...(sig === undefined ? {} : { "Paymongo-Signature": sig }) }, body });
+  const signed = (body: string, secret = HOOK_SECRET) => { const t = String(Math.floor(Date.now() / 1000)); return `t=${t},te=${createHmac("sha256", secret).update(t + "." + body).digest("hex")},li=`; };
+  const event = (id: string, type: string, data: unknown) => JSON.stringify({ data: { id, type: "event", attributes: { type, livemode: false, created_at: Math.floor(Date.now() / 1000), data } } });
+  const invoice = (id: string, ref = hookRef, status = "paid") => ({ id, type: "invoice", attributes: { amount: 29900, currency: "PHP", resource_id: ref, status } });
+  const send = async (body: string) => { const r = await hook(body, signed(body)); return { status: r.status, body: (await r.json().catch(() => ({}))) as { result?: string; used?: boolean } }; };
+  const paid1 = event(`evt_a_${run}`, "subscription.invoice.paid", invoice(`inv_1_${run}`));
+  check("webhook without a signature is refused (401)", (await hook(paid1)).status === 401);
+  check("webhook with a wrong signature is refused (401)", (await hook(paid1, signed(paid1, "whsk_wrong"))).status === 401);
+  check("webhook signed for another body is refused (401)", (await hook(paid1, signed(paid1 + " "))).status === 401);
+  check("bad signature changed nothing", (await billing()).state.status === "free");
+  check("signed but not JSON (400)", (await send("not json")).status === 400);
+  const old = (body: string) => { const t = String(Math.floor(Date.now() / 1000) - 3600); return `t=${t},te=${createHmac("sha256", HOOK_SECRET).update(t + "." + body).digest("hex")},li=`; };
+  check("a correctly signed but hour-old notice is refused (401)", (await hook(paid1, old(paid1))).status === 401);
+  const liveBody = JSON.stringify({ data: { id: `evt_l_${run}`, type: "event", attributes: { type: "subscription.invoice.paid", livemode: true, created_at: Math.floor(Date.now() / 1000), data: invoice(`inv_l_${run}`) } } });
+  check("a live-mode notice to a test-mode site is ignored", (await send(liveBody)).body.used === false && (await billing()).state.status === "free");
+  check("an event we don't use is accepted and ignored", (await send(event(`evt_x_${run}`, "payment.paid", { id: "pay_1", type: "payment", attributes: {} }))).body.used === false);
+  check("a paid invoice for a subscription we don't know is ignored", (await send(event(`evt_u_${run}`, "subscription.invoice.paid", invoice("inv_u", "subs_unknown")))).body.result === "unknown");
+  check("first paid invoice: applied", (await send(paid1)).body.result === "applied");
+  const h1 = await billing();
+  check("first paid invoice: the shop is on Pro with auto-renew", h1.state.plan === "pro" && h1.state.status === "active" && h1.current?.status === "active" && !h1.current.cancelAtPeriodEnd);
+  check("the same event again counts once", (await send(paid1)).body.result === "duplicate");
+  check("the same invoice in another event counts once", (await send(event(`evt_b_${run}`, "subscription.invoice.paid", invoice(`inv_1_${run}`)))).body.result === "duplicate");
+  const mine = (b: BillingJson) => b.payments.filter((x) => x.method === "paymongo");
+  check("one PayMongo payment recorded", mine(await billing()).length === 1);
+  const testNote = ((await (await site("/api/app/billing?workspaceId=" + WS, cookieA)).json()) as { payments: { method: string; note: string | null }[] }).payments.find((x) => x.method === "paymongo")?.note ?? "";
+  check("a payment with a test key is marked as test mode", testNote.includes("test mode"), testNote);
+  check("a renewal notice leaves auto-renew alone when it's on", (await send(event(`evt_c_${run}`, "subscription.invoice.created", invoice(`inv_2_${run}`, hookRef, "draft")))).body.result === "applied" && (await billing()).current?.status === "active");
+  const noticeAt = (JSON.parse(execFileSync("npx", ["wrangler", "d1", "execute", "aqona", "--local", "--json", "--command",
+    `select renewal_notice_at as n from billing_subscription where provider_ref = '${hookRef}'`], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] })) as { results: { n: number | null }[] }[])[0]!.results[0]!.n;
+  check("the renewal notice is remembered (a cancel after it stops PayMongo at once)", typeof noticeAt === "number" && noticeAt > 0, String(noticeAt));
+  check("renewal failed: past due", (await send(event(`evt_d_${run}`, "subscription.invoice.payment_failed", invoice(`inv_2_${run}`, hookRef, "open")))).body.result === "applied" && (await billing()).current?.status === "past_due");
+  check("renewal paid: active, next month added after the first", (await send(event(`evt_e_${run}`, "subscription.invoice.paid", invoice(`inv_2_${run}`)))).body.result === "applied" && await (async () => {
+    const b = await billing(), ps = mine(b).sort((x, y) => x.startsAt - y.startsAt);
+    return b.current?.status === "active" && ps.length === 2 && ps[1]!.startsAt === (b.payments as unknown as { endsAt: number; method: string; startsAt: number }[]).filter((x) => x.method === "paymongo").sort((x, y) => x.startsAt - y.startsAt)[0]!.endsAt;
+  })());
+  // A plan change, then Cancel auto-renew, then Turn auto-renew back on: the owner gets their current plan back.
+  localSql(`update billing_subscription set next_plan = 'max', next_cycle = 'year' where provider_ref = '${hookRef}'`);
+  check("a coming plan change shows in Billing", (await billing()).scheduled?.plan === "max");
+  let mark = pmCalls.length;
+  check("cancel auto-renew with a change coming: accepted", (await billPost("/cancel", { workspaceId: WS })).ok);
+  check("...PayMongo goes back to the current plan and the change is dropped", pmCalls.slice(mark).includes(`PUT /v1/subscriptions/${hookRef}/plan`) &&
+    !pmCalls.slice(mark).includes(`POST /v1/subscriptions/${hookRef}/cancel`) && (await billing()).current?.cancelAtPeriodEnd === true, JSON.stringify(pmCalls.slice(mark)));
+  check("turning auto-renew back on keeps the current plan (the change doesn't come back)", (await billPost("/resume", { workspaceId: WS })).ok && await (async () => {
+    const b = await billing();
+    return b.scheduled === null && b.current?.plan === "pro" && b.current.cancelAtPeriodEnd === false;
+  })());
+  // After PayMongo announced the next charge, a cancel can't wait for another notice: it stops PayMongo at once.
+  await send(event(`evt_n_${run}`, "subscription.invoice.created", invoice(`inv_3_${run}`, hookRef, "draft")));
+  mark = pmCalls.length;
+  check("cancel after PayMongo's renewal notice stops it at PayMongo at once", (await billPost("/cancel", { workspaceId: WS })).ok &&
+    pmCalls.slice(mark).includes(`POST /v1/subscriptions/${hookRef}/cancel`) && (await billing()).current === null, JSON.stringify(pmCalls.slice(mark)));
+  check("...the paid time stays", (await billing()).state.plan === "pro");
+  check("cancelled at PayMongo: cancelled here", (await send(event(`evt_f_${run}`, "subscription.updated", { id: hookRef, type: "subscription", attributes: { status: "cancelled" } }))).body.result === "applied" && (await billing()).current === null);
+  // The hourly check: a cancelled auto-renew whose charge is under 36 hours away is stopped at PayMongo even
+  // without PayMongo's notice; one further away is left for later.
+  const seedMarked = (ref: string, endsIn: number) => {
+    localSql(`insert into billing_subscription (id, workspace_id, provider, provider_ref, plan, cycle, status, cancel_at_period_end, starts_at, created_by, created_at, updated_at) values ('${ref}', '${WS_SQL}', 'paymongo', '${ref}', 'pro', 'month', 'active', 1, ${Date.now() - 864e5}, 'smoke', ${Date.now() - 864e5}, ${Date.now() - 864e5})`);
+    localSql(`insert into plan_period (id, workspace_id, plan, cycle, starts_at, ends_at, amount_php, method, subscription_id, reference, recorded_by, created_at) values ('p-${ref}', '${WS_SQL}', 'pro', 'month', ${Date.now() - 864e5}, ${Date.now() + endsIn}, 299, 'paymongo', '${ref}', 'inv-${ref}', 'paymongo', ${Date.now()})`);
+  };
+  const soonRef = `subs_soon_${run}`, laterRef = `subs_later_${run}`;
+  seedMarked(soonRef, 10 * 3_600_000); seedMarked(laterRef, 10 * 86_400_000);
+  // Unpaid checkouts: the hourly check asks PayMongo about those older than an hour.
+  const seedPending = (ref: string, age: number) => localSql(`insert into billing_subscription (id, workspace_id, provider, provider_ref, plan, cycle, status, cancel_at_period_end, starts_at, created_by, created_at, updated_at) values ('${ref}', '${WS_SQL}', 'paymongo', '${ref}', 'pro', 'month', 'pending', 0, ${Date.now() - age}, 'smoke', ${Date.now() - age}, ${Date.now() - age})`);
+  const droppedRef = `subs_dropped_${run}`, waitingRef = `subs_waiting_${run}`, freshRef = `subs_dropped_fresh_${run}`;
+  seedPending(droppedRef, 25 * 3_600_000); seedPending(waitingRef, 2 * 3_600_000); seedPending(freshRef, 10 * 60_000);
+  // A renewal due two hours ago with nothing recorded: the hourly check reads it from PayMongo.
+  const lateRef = `subs_late_${run}`;
+  seedMarked(lateRef, -2 * 3_600_000);
+  localSql(`update billing_subscription set cancel_at_period_end = 0, next_charge_at = ${Date.now() - 2 * 3_600_000} where id = '${lateRef}'`);
+  mark = pmCalls.length;
+  const cron = await fetch(B + "/__scheduled?cron=17+*+*+*+*");
+  if (cron.status === 404) { console.log("FAIL hourly check: run the dev server with --test-scheduled (npm run dev does)"); fails++; }
+  else {
+    const statusOf = async (ref: string) => (await billing()).subscriptions.find((x) => x.id === ref)?.status;
+    check("hourly check: a cancelled auto-renew charged within 36 hours is stopped at PayMongo", pmCalls.slice(mark).includes(`POST /v1/subscriptions/${soonRef}/cancel`) && (await statusOf(soonRef)) === "canceled", JSON.stringify(pmCalls.slice(mark)));
+    check("hourly check: one charged in 10 days is left alone", !pmCalls.slice(mark).some((c) => c.includes(laterRef)) && (await statusOf(laterRef)) === "active");
+    check("hourly check: a checkout PayMongo dropped is closed here", (await statusOf(droppedRef)) === "canceled");
+    check("hourly check: a checkout PayMongo still waits on stays open", pmCalls.slice(mark).includes(`GET /v1/subscriptions/${waitingRef}`) && (await statusOf(waitingRef)) === "pending");
+    const lateRecorded = ((await billing()).payments as unknown as { reference: string | null }[]).some((x) => x.reference === "inv_" + lateRef);
+    check("hourly check: a renewal whose notice was lost is read from PayMongo and recorded", lateRecorded && (await statusOf(lateRef)) === "active");
+    check("hourly check: a checkout under an hour old isn't asked about yet", !pmCalls.slice(mark).some((c) => c.includes(freshRef)) && (await statusOf(freshRef)) === "pending");
+  }
+  localSql(`update billing_subscription set status = 'canceled' where id in ('${laterRef}', '${waitingRef}', '${freshRef}', '${lateRef}')`);
+  // A first payment recorded once but cut short before its status was saved: PayMongo's retry finishes it.
+  const retryRef = `subs_retry_${run}`, retryId = `retry-${run}`;
+  localSql(`insert into billing_subscription (id, workspace_id, provider, provider_ref, plan, cycle, status, cancel_at_period_end, starts_at, created_by, created_at, updated_at) values ('${retryId}', '${WS_SQL}', 'paymongo', '${retryRef}', 'pro', 'month', 'pending', 0, ${Date.now()}, 'smoke', ${Date.now()}, ${Date.now()})`);
+  localSql(`insert into plan_period (id, workspace_id, plan, cycle, starts_at, ends_at, amount_php, method, subscription_id, reference, recorded_by, created_at) values ('p-retry-${run}', '${WS_SQL}', 'pro', 'month', ${Date.now()}, ${Date.now() + 30 * 86_400_000}, 299, 'paymongo', '${retryId}', 'inv_r_${run}', 'paymongo', ${Date.now()})`);
+  check("a retried first payment counts once and still turns auto-renew on", (await send(event(`evt_r_${run}`, "subscription.invoice.paid", invoice(`inv_r_${run}`, retryRef)))).body.result === "duplicate" &&
+    (await billing()).subscriptions.find((x) => x.id === retryId)?.status === "active");
+  await send(event(`evt_r2_${run}`, "subscription.updated", { id: retryRef, type: "subscription", attributes: { status: "cancelled" } }));
+
+  // A paid subscription, its next charge 20 days away.
+  const ordRef = `subs_order_${run}`;
+  localSql(`insert into billing_subscription (id, workspace_id, provider, provider_ref, plan, cycle, status, cancel_at_period_end, starts_at, created_by, created_at, updated_at, next_charge_at) values ('${ordRef}', '${WS_SQL}', 'paymongo', '${ordRef}', 'pro', 'month', 'active', 0, ${Date.now()}, 'smoke', ${Date.now()}, ${Date.now()}, ${Date.now() + 20 * 86_400_000})`);
+  localSql(`insert into plan_period (id, workspace_id, plan, cycle, starts_at, ends_at, amount_php, method, subscription_id, reference, recorded_by, created_at) values ('p-o1-${run}', '${WS_SQL}', 'pro', 'month', ${Date.now()}, ${Date.now() + 20 * 86_400_000}, 299, 'paymongo', '${ordRef}', 'inv_o1_${run}', 'paymongo', ${Date.now()})`);
+  // A notice about an invoice that's already paid (late, or sent again) announces nothing: auto-renew can still be turned back on.
+  await send(event(`evt_o1_${run}`, "subscription.invoice.finalized", invoice(`inv_o1_${run}`, ordRef, "open")));
+  mark = pmCalls.length;
+  check("a late notice for a paid invoice: cancel still waits, and auto-renew can be turned back on",
+    (await billPost("/cancel", { workspaceId: WS })).ok && (await billing()).current?.cancelAtPeriodEnd === true && !pmCalls.slice(mark).some((c) => c.includes(ordRef)) &&
+    (await billPost("/resume", { workspaceId: WS })).ok && (await billing()).current?.cancelAtPeriodEnd === false, JSON.stringify(pmCalls.slice(mark)));
+  // A renewal at the new plan's price recorded once but cut short before the plan switched: the retry switches it.
+  localSql(`update billing_subscription set next_plan = 'max', next_cycle = 'month' where id = '${ordRef}'`);
+  localSql(`insert into plan_period (id, workspace_id, plan, cycle, starts_at, ends_at, amount_php, method, subscription_id, reference, recorded_by, created_at) values ('p-o2-${run}', '${WS_SQL}', 'max', 'month', ${Date.now() + 20 * 86_400_000}, ${Date.now() + 50 * 86_400_000}, 999, 'paymongo', '${ordRef}', 'inv_o2_${run}', 'paymongo', ${Date.now()})`);
+  const maxInvoice = { id: `inv_o2_${run}`, type: "invoice", attributes: { amount: 99900, currency: "PHP", resource_id: ordRef, status: "paid" } };
+  check("a retried renewal still switches to the new plan", (await send(event(`evt_o2_${run}`, "subscription.invoice.paid", maxInvoice))).body.result === "duplicate" && await (async () => {
+    const b = await billing();
+    return b.current?.id === ordRef && b.current.plan === "max" && b.scheduled === null;
+  })());
+  // A failed renewal still being retried can be stopped.
+  await send(event(`evt_o3_${run}`, "subscription.invoice.payment_failed", invoice(`inv_o3_${run}`, ordRef, "open")));
+  mark = pmCalls.length;
+  check("a past-due auto-renew can be stopped: cancelled at PayMongo at once", (await billing()).current?.status === "past_due" &&
+    (await billPost("/cancel", { workspaceId: WS })).ok && pmCalls.slice(mark).includes(`POST /v1/subscriptions/${ordRef}/cancel`) &&
+    (await billing()).subscriptions.find((x) => x.id === ordRef)?.status === "canceled", JSON.stringify(pmCalls.slice(mark)));
+  // PayMongo not answering at all (no reply) gives the same clear message as an error reply. (Its renewal notice
+  // came, so Cancel calls PayMongo at once.)
+  const goneRef = `subs_gone_${run}`;
+  localSql(`insert into billing_subscription (id, workspace_id, provider, provider_ref, plan, cycle, status, cancel_at_period_end, starts_at, created_by, created_at, updated_at, renewal_notice_at) values ('${goneRef}', '${WS_SQL}', 'paymongo', '${goneRef}', 'pro', 'month', 'active', 0, ${Date.now()}, 'smoke', ${Date.now()}, ${Date.now()}, ${Date.now()})`);
+  const goneCancel = await billPost("/cancel", { workspaceId: WS });
+  check("PayMongo not answering at all: 502 with a clear message", goneCancel.status === 502 && ((await goneCancel.json()) as { error?: string }).error?.includes("couldn't reach PayMongo") === true, String(goneCancel.status));
+  localSql(`update billing_subscription set status = 'canceled' where id = '${goneRef}'`);
+}
+
 // ---------- deleting ----------
 const meA = await(await site("/api/app/me", cookieA)).json() as { workspaces: { queues: { id: string }[] }[] };
 const queueId = meA.workspaces[0]!.queues[0]!.id;
@@ -669,8 +832,10 @@ check("Wi-Fi typed at onboarding is on the new shop's poster", (await (await sit
 await site("/api/app/account", cookieC, { method: "DELETE", body: JSON.stringify({ confirm: "DELETE" }) });
 check("account delete needs DELETE typed", (await site("/api/app/account", cookieA, { method: "DELETE", body: JSON.stringify({ confirm: "yes" }) })).status === 400);
 // B's shop has a subscription this build can't reach (added in the billing checks): deleting must not leave it renewing.
-check("account delete is refused while auto-renew can't be stopped (409)", (await site("/api/app/account", cookieB, { method: "DELETE", body: JSON.stringify({ confirm: "DELETE" }) })).status === 409);
-localSql(`update billing_subscription set status = 'canceled' where provider = 'paymongo' and provider_ref = 'sub_smoke_${run}'`);
+const delDown = await site("/api/app/account", cookieB, { method: "DELETE", body: JSON.stringify({ confirm: "DELETE" }) });
+check("account delete is refused with a message while PayMongo can't stop auto-renew (409)", delDown.status === 409 && ((await delDown.json()) as { error?: string }).error?.startsWith("We couldn't stop your plan's auto-renew") === true, String(delDown.status));
+check("...and the account still works", (await site("/api/app/me", cookieB)).ok);
+localSql(`update billing_subscription set status = 'canceled' where provider = 'paymongo' and provider_ref = 'subs_down_${run}'`);
 for (const [who, c] of [["A", cookieA], ["B", cookieB]] as const) {
   check(`account ${who} deleted`, (await site("/api/app/account", c, { method: "DELETE", body: JSON.stringify({ confirm: "DELETE" }) })).ok);
   check(`account ${who}'s session no longer works`, (await site("/api/app/me", c)).status === 401);
@@ -684,4 +849,5 @@ const leftRenewing = (JSON.parse(execFileSync("npx", ["wrangler", "d1", "execute
 check("deleting the account removes its subscriptions", leftRenewing === 0, String(leftRenewing));
 
 console.log(fails ? `\n${fails} FAILED, ${passes} passed` : `\n${passes} checks, ALL PASSED`);
+fakePayMongo.close();
 process.exit(fails ? 1 : 0);
