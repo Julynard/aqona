@@ -589,6 +589,16 @@ const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>'
 const pad = n => String(n).padStart(3, '0');
 const LOCK = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#6B7280" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-label="Locked, Pro plan"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>';
 const BELL = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>';
+// Lock-screen alert after Notify. "Alert sent" = the push service took it; it can't prove the phone showed it.
+const ALERT_LINES = { sending: 'Sending alert…', sent: 'Alert sent', failed: 'Alert failed' };
+function alertLine(t){
+  if (t.alert && (t.status === 'buzzing' || t.status === 'noshow')) return ALERT_LINES[t.alert];
+  return t.push ? 'Lock-screen alerts on' : 'No lock-screen alerts';
+}
+// Notified, but nothing can reach the phone: page closed and the alert failed (or alerts are off).
+function unreached(t){
+  return t.status === 'buzzing' && !t.online && (t.alert === 'failed' || !t.push);
+}
 const PILLS = {
   waiting: { bg:'#FEF3C7', fg:'#92400E', label:'Waiting' },
   buzzing: { bg:'#FEE4E2', fg:'#B42318', label:'Notified' },
@@ -1184,9 +1194,10 @@ function render(d){
     const p = (t.status === 'buzzing' && t.online ? PILLS.ringing : PILLS[t.status]) || PILLS.waiting, isOpen = t.status !== 'done', q = "'" + t.id + "'";
     return '<tr class="' + (isOpen ? '' : 'closed') + '">' +
       '<td class="num">' + pad(t.num) + '</td>' +
-      '<td><div style="font-weight:700"><span class="live" title="' + (t.online ? 'Page open' : 'Page closed') + '" style="background:' + (t.online ? '#16A34A' : '#CBD0D6') + '"></span>' + (t.name ? esc(t.name) : 'No name') + '</div><div class="small">Joined ' + clock(t.createdAt) + '</div></td>' +
+      '<td><div style="font-weight:700"><span class="live" title="' + (t.online ? 'Page open' : 'Page closed') + '" style="background:' + (t.online ? '#16A34A' : '#CBD0D6') + '"></span>' + (t.name ? esc(t.name) : 'No name') + '</div>' +
+        (unreached(t) ? '<div class="small bad">Can\'t reach phone. Call #' + pad(t.num) + '.</div>' : '<div class="small">Joined ' + clock(t.createdAt) + '</div>') + '</td>' +
       '<td class="colphone"><div class="phone"><span class="dot" style="background:' + (t.online ? '#16A34A' : '#CBD0D6') + '"></span>' + (t.online ? 'Page open' : 'Page closed') + '</div>' +
-        '<div class="small">' + (t.push ? 'Lock-screen alerts on' : 'No lock-screen alerts') + '</div></td>' +
+        '<div class="small' + (t.alert === 'failed' ? ' bad' : '') + '">' + alertLine(t) + '</div></td>' +
       '<td><span class="pill' + (p.cls || '') + '" style="background:' + p.bg + ';color:' + p.fg + '">' + p.label + '</span></td>' +
       '<td style="white-space:nowrap">' +
         (isOpen ? notifyBtn(t.id, q) + '<button class="act" onclick="act(\'done\',' + q + ')">Done</button>' : '') +

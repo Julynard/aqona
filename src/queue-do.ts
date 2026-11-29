@@ -169,24 +169,32 @@ export class QueueDO extends DurableObject<Env> {
   // ---------- push ----------
   async #pushTicket(t: Ticket): Promise<void> {
     const { VAPID_PUBLIC_KEY: publicKey, VAPID_PRIVATE_KEY: privateKey, VAPID_SUBJECT: subject } = this.env;
-    if (!publicKey || !privateKey || !subject) { console.log("push skipped: VAPID keys not set"); return; }
-    const vapid: VapidKeys = { publicKey, privateKey, subject };
-    const payload = JSON.stringify(pushPayload(t, this.core.meta.base ?? "", this.core.meta.settings.queueName));
-    let changed = false;
-    for (const sub of [...t.subs]) {
-      try {
-        const r = await sendPush(sub, payload, vapid);
-        if (!r.ok) console.log(`push failed for #${t.num}: ${r.status}`);
-        if (r.gone) { this.core.dropSub(t.id, sub.endpoint); changed = true; }
-      } catch (e) { console.log(`push error for #${t.num}: ${e instanceof Error ? e.message : String(e)}`); }
+    let sent = false;
+    if (!publicKey || !privateKey || !subject) console.log("push skipped: VAPID keys not set");
+    else {
+      const vapid: VapidKeys = { publicKey, privateKey, subject };
+      const payload = JSON.stringify(pushPayload(t, this.core.meta.base ?? "", this.core.meta.settings.queueName));
+      for (const sub of [...t.subs]) {
+        try {
+          const r = await sendPush(sub, payload, vapid);
+          if (r.ok) sent = true;
+          else console.log(`push failed for #${t.num}: ${r.status}`);
+          if (r.gone) this.core.dropSub(t.id, sub.endpoint);
+        } catch (e) { console.log(`push error for #${t.num}: ${e instanceof Error ? e.message : String(e)}`); }
+      }
     }
-    if (changed) { this.#save(); this.#broadcastStaff(); }
+    // Staff see "Alert sent" or "Alert failed" on this ticket.
+    this.core.alertResult(t.id, sent);
+    this.#save();
+    this.#broadcastStaff();
   }
 
   // ---------- requests ----------
   async fetch(request: Request): Promise<Response> {
     // /internal/* is called only by the Worker (it never forwards /internal/* from the outside).
     const gate = queueGate({ initialized: this.initialized, deleted: this.deleted }, new URL(request.url).pathname);
+    // /healthz: proves a queue object starts and can read its storage. Uses its own object, never a shop's queue.
+    if (gate === "health") return new Response(String(this.sql.exec<{ ok: number }>("SELECT 1 AS ok").one().ok));
     if (gate === "gone") return new Response("This queue doesn't exist", { status: 410 });
     if (gate === "init") return request.method === "POST" ? this.#init(request) : new Response("Not found", { status: 404 });
     if (gate === "wipe") return request.method === "POST" ? this.#wipe() : new Response("Not found", { status: 404 });
@@ -337,13 +345,18 @@ export class QueueDO extends DurableObject<Env> {
     await this.#syncAlarm();
   }
 
-  /** A new queue: remember its address (for push links) and the name customers see. */
+  /** A new queue: remember its address (for push links), the name customers see and any free Wi-Fi from onboarding. */
   async #init(request: Request): Promise<Response> {
     const body = await readJson(request);
     if (!body) return json({ error: "bad request" }, 400);
     if (typeof body.base === "string" && body.base !== this.core.meta.base) { this.core.meta.base = body.base; this.core.touchMeta(); }
     if (typeof body.queueName === "string") {
       const r = this.core.setSettings({ queueName: body.queueName }, Date.now());
+      if (!r.ok) return json(r, 400);
+    }
+    if (body.wifi && typeof body.wifi === "object") {
+      const w = body.wifi as Record<string, unknown>;
+      const r = this.core.setSettings({ wifiOn: w.wifiOn, wifiSsid: w.wifiSsid, wifiPass: w.wifiPass, wifiOpen: w.wifiOpen, wifiStable: w.wifiStable }, Date.now());
       if (!r.ok) return json(r, 400);
     }
     this.core.touchMeta(); // always save state, so this object counts as set up from now on
