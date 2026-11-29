@@ -201,8 +201,6 @@ export class QueueDO extends DurableObject<Env> {
 
     const now = Date.now();
     const cleared = this.core.autoResetIfDue(now);
-    // /healthz: proves a queue object starts and can read its storage. Uses its own object, never a shop's queue.
-    if (gate === "health") return new Response(String(this.sql.exec<{ ok: number }>("SELECT 1 AS ok").one().ok));
     const expired = this.core.expireClaims(now);
     if (cleared) this.#applyReset(cleared);
     this.#applyExpiry(expired);
