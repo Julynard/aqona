@@ -20,7 +20,7 @@ const RULES: { re: RegExp; method: "GET" | "POST"; need: Need }[] = [
   { re: /^\/report$/, method: "GET", need: "public" },
   { re: /^\/api\/report$/, method: "POST", need: "public" },
   { re: new RegExp(`^/api/status/${ID}$`), method: "GET", need: "public" },
-  { re: new RegExp(`^/api/(subscribe|ack)/${ID}$`), method: "POST", need: "public" },
+  { re: new RegExp(`^/api/(subscribe|ack|lang)/${ID}$`), method: "POST", need: "public" },
   { re: new RegExp(`^/ws/t/${ID}$`), method: "GET", need: "public" },
   // The display screen for a TV at the counter (ticket numbers only, no names)
   { re: /^\/display$/, method: "GET", need: "public" },

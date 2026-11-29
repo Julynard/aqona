@@ -99,3 +99,8 @@ test("reporting a shop is public: the page by GET, the report by POST", () => {
   assert.deepEqual(classifyQueuePath("/api/report", "POST"), { need: "public", forward: "/api/report" });
   assert.equal(classifyQueuePath("/api/report", "GET"), null);
 });
+
+test("a customer can change their ticket's language", () => {
+  assert.deepEqual(classifyQueuePath("/api/lang/abcdef012345", "POST"), { need: "public", forward: "/api/lang/abcdef012345" });
+  assert.equal(classifyQueuePath("/api/lang/abcdef012345", "GET"), null);
+});
