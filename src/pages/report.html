@@ -28,31 +28,106 @@
   button:disabled{opacity:.6;cursor:default}
   .err{color:var(--danger);font-weight:700;font-size:14px;min-height:1em}
   .hide{display:none}
+  .langbar{display:flex;justify-content:flex-end;margin-bottom:-6px}
+  .langbar button{font:inherit;width:auto;font-size:12px;font-weight:800;padding:6px 10px;border:1.5px solid var(--ink);background:#fff;color:var(--ink);border-radius:0}
+  .langbar button:first-child{border-radius:6px 0 0 6px}.langbar button:last-child{border-radius:0 6px 6px 0;border-left:0}
+  .langbar button[aria-pressed=true]{background:var(--ink);color:#fff}
 </style></head><body>
 <a class="brand" href="/"><b>aqo</b>na</a>
 <main class="card">
+  <div class="langbar" role="group" aria-label="Language">
+    <button type="button" data-click="setLang" data-lang="en" aria-pressed="true">EN</button><button type="button" data-click="setLang" data-lang="fil" aria-pressed="false">FIL</button>
+  </div>
   <h1 id="head"></h1>
   <form id="form" novalidate>
     <div style="display:flex;flex-direction:column;gap:14px">
-      <fieldset id="reasons"><legend>What's wrong?</legend></fieldset>
-      <label class="details">Details (optional)<textarea id="details" maxlength="500"></textarea></label>
-      <div class="note">Don't type your name, phone number or other personal details.</div>
+      <fieldset id="reasons"><legend data-t="whatsWrong">What's wrong?</legend></fieldset>
+      <label class="details"><span data-t="details">Details (optional)</span><textarea id="details" maxlength="500"></textarea></label>
+      <div class="note" data-t="privacy">Don't type your name, phone number or other personal details.</div>
       <div id="ts"></div>
       <div class="err" id="err" role="alert"></div>
-      <button type="submit" id="send">Send report</button>
+      <button type="submit" id="send" data-t="send">Send report</button>
     </div>
   </form>
-  <p class="hide" id="thanks" role="status">Thanks. Aqona will look into it.</p>
+  <p class="hide" id="thanks" role="status" data-t="thanks">Thanks. Aqona will look into it.</p>
 </main>
 <script nonce="__NONCE__">
+const ACTIONS = {
+  setLang: el => setLang(el.dataset.lang),
+};
+// Buttons, fields and forms name the action they run (data-click, data-change, data-input, data-submit);
+// the page's security policy refuses inline event handlers. Only actions listed in ACTIONS can run,
+// each called with the element and the event.
+for (const type of ['click', 'change', 'input', 'submit']) document.addEventListener(type, e => {
+  const el = e.target.closest && e.target.closest('[data-' + type + ']');
+  const fn = el && Object.hasOwn(ACTIONS, el.dataset[type]) ? ACTIONS[el.dataset[type]] : null;
+  if (fn) fn(el, e);
+});
+// Words in English or Taglish (spec docs/superpowers/specs/2026-11-30-taglish-design.md).
+const WORDS = {
+  en: {
+    titleShop: 'Report {shop}',
+    titleNoShop: 'Report this shop',
+    whatsWrong: "What's wrong?",
+    fake: "It's fake or a scam",
+    offensive: 'The name or content is offensive',
+    spam: "It's spam",
+    other: 'Something else',
+    details: 'Details (optional)',
+    privacy: "Don't type your name, phone number or other personal details.",
+    send: 'Send report',
+    thanks: 'Thanks. Aqona will look into it.',
+    pick: "Pick what's wrong.",
+    tooMany: 'Too many reports from this device. Try again in a minute.',
+    notPerson: "We couldn't check you're a person. Please try again.",
+    wrong: 'Something went wrong. Please try again.',
+    offline: 'No connection. Check your internet and try again.',
+  },
+  fil: {
+    titleShop: 'I-report ang {shop}',
+    titleNoShop: 'I-report ang shop',
+    whatsWrong: 'Ano ang problema?',
+    fake: 'Peke o scam',
+    offensive: 'Bastos o nakakasakit ang pangalan o laman',
+    spam: 'Spam',
+    other: 'Iba pa',
+    details: 'Detalye (optional)',
+    privacy: 'Huwag ilagay ang pangalan, phone number o iba pang personal na detalye mo.',
+    send: 'I-send ang report',
+    thanks: 'Salamat. Titingnan ito ng Aqona.',
+    pick: 'Pumili kung ano ang problema.',
+    tooMany: 'Sobrang daming report mula sa device na ito. Subukan ulit pagkalipas ng isang minuto.',
+    notPerson: 'Hindi namin ma-check na tao ka. Subukan ulit.',
+    wrong: 'May nagkamali. Subukan ulit.',
+    offline: 'Walang connection. I-check ang internet mo at subukan ulit.',
+  },
+};
+// The phone's own choice (EN | FIL), else the counter's language, else English.
+let LANG = (() => { try { const v = localStorage.getItem('aqonaLang'); if (v === 'en' || v === 'fil') return v; } catch (e) {} return null; })() || (__LANG__ === 'fil' ? 'fil' : 'en');
+const t = (key, vars) => String((WORDS[LANG] && WORDS[LANG][key]) || WORDS.en[key] || '').replace(/\{(\w+)\}/g, (_, k) => (vars && k in vars ? vars[k] : ''));
 // Sends a report about this shop to Aqona. Nothing about the person reporting is kept.
 const SHOP = __SHOP__, BASE = __BASE__, REASONS = __REASONS__;
 const TS_SITE = '__TURNSTILE_SITE__';
 const $ = id => document.getElementById(id);
-$('head').textContent = 'Report ' + (SHOP || 'this shop');
 $('reasons').insertAdjacentHTML('beforeend', Object.keys(REASONS).map(k =>
   '<label class="opt"><input type="radio" name="reason" value="' + k + '"><span></span></label>').join(''));
-document.querySelectorAll('#reasons label.opt span').forEach((el, i) => { el.textContent = REASONS[Object.keys(REASONS)[i]]; });
+function relabel(){
+  document.documentElement.lang = LANG;
+  $('head').textContent = SHOP ? t('titleShop', { shop: SHOP }) : t('titleNoShop');
+  document.querySelectorAll('[data-t]').forEach(el => { el.textContent = t(el.dataset.t); });
+  // The reasons (fake, offensive, spam, other) are words too.
+  // (A reason with no words yet shows the server's English label.)
+  document.querySelectorAll('#reasons label.opt').forEach(el => { const k = el.querySelector('input').value; el.querySelector('span').textContent = t(k) || REASONS[k]; });
+  document.title = t('titleNoShop') + ' · Aqona';
+  document.querySelectorAll('.langbar [data-lang]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.lang === LANG)));
+}
+function setLang(lang){
+  if (lang !== 'en' && lang !== 'fil') return;
+  LANG = lang;
+  try { localStorage.setItem('aqonaLang', lang); } catch (e) {}
+  relabel();
+}
+relabel();
 let tsToken = '', tsWidget = null;
 function tsRender(){
   if (!TS_SITE || tsWidget !== null) return;
@@ -64,17 +139,15 @@ tsRender();
 $('form').onsubmit = async e => {
   e.preventDefault();
   const picked = document.querySelector('input[name=reason]:checked');
-  if (!picked) { $('err').textContent = "Pick what's wrong."; return; }
+  if (!picked) { $('err').textContent = t('pick'); return; }
   $('err').textContent = ''; $('send').disabled = true;
   try {
     const r = await fetch(BASE + '/api/report', { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-captcha-response': tsToken },
       body: JSON.stringify({ reason: picked.value, details: $('details').value }) });
     const d = await r.json().catch(() => ({}));
     if (r.ok) { $('form').classList.add('hide'); $('thanks').classList.remove('hide'); return; }
-    $('err').textContent = r.status === 429 ? 'Too many reports from this device. Try again in a minute.'
-      : r.status === 403 && d.error === 'check' ? "We couldn't check you're a person. Please try again."
-      : d.error || 'Something went wrong. Please try again.';
-  } catch (err) { $('err').textContent = 'No connection. Check your internet and try again.'; }
+    $('err').textContent = r.status === 429 ? t('tooMany') : r.status === 403 && d.error === 'check' ? t('notPerson') : t('wrong');
+  } catch (err) { $('err').textContent = t('offline'); }
   tsToken = ''; if (window.turnstile && tsWidget !== null) turnstile.reset(tsWidget);
   $('send').disabled = false;
 };

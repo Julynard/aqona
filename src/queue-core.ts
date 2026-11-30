@@ -4,6 +4,9 @@
 // Concurrency: a Durable Object handles one event at a time, and every method here is synchronous.
 // Two customers joining "at the same time" are processed one after the other and get different numbers.
 
+import { isLang, serverText } from "./i18n.ts";
+import type { Lang } from "./i18n.ts";
+
 import { nextResetAfter, isValidResetTime, isValidTimeZone } from "./reset-time.ts";
 import { summarizeDay } from "./reports.ts";
 import type { DaySummary } from "./reports.ts";
@@ -30,6 +33,8 @@ export interface Ticket {
   subs: PushSubscriptionJSON[];
   /** Result of the last Notify's lock-screen alert, for the staff screen. null = no alert was sent. */
   alert: AlertResult;
+  /** The customer's chosen language (EN | FIL on their phone); null = the counter's language. */
+  lang?: Lang | null;
 }
 
 /** "sent" = the push service accepted it (it doesn't prove the phone showed it). */
@@ -58,6 +63,8 @@ export interface Settings {
   wifiSsid: string;
   wifiPass: string;
   wifiOpen: boolean;
+  /** The language customers see first (they can switch on their phone). The TV display follows it. */
+  language: Lang;
   /** The password stays the same, so it can go on the printed poster. Off: the display screen only. */
   wifiStable: boolean;
 }
@@ -97,6 +104,8 @@ export interface ListedTicket {
 /** What a "Now calling" TV shows: ticket numbers only, never names. */
 export interface DisplayView {
   type: "display";
+  /** The counter's language for customers (the TV follows it). */
+  language: Lang;
   queueName: string;
   calling: number[];   // notified or on the way, most recently notified first
   preparing: number[]; // waiting, next in line first
@@ -137,6 +146,8 @@ export interface CustomerView {
 }
 
 export interface PublicTicket {
+  /** The customer's chosen language, so the page opens in the same language as the alert. */
+  lang: Lang | null;
   id: string;
   num: number;
   name: string;
@@ -174,7 +185,7 @@ export const DEFAULT_SETTINGS: Readonly<Settings> = Object.freeze({
   autoReset: true, resetTime: "00:00", timeZone: "Asia/Manila", queueName: "", claimMinutes: 5,
   nearbyOnly: false, shopLat: null, shopLng: null,
   displayOn: true, displayNames: false, displayQr: true,
-  wifiOn: false, wifiSsid: "", wifiPass: "", wifiOpen: false, wifiStable: true,
+  wifiOn: false, wifiSsid: "", wifiPass: "", wifiOpen: false, wifiStable: true, language: "en",
 });
 /** "Near the shop": within this many metres of the shop's saved location... */
 export const NEARBY_M = 300;
@@ -219,11 +230,13 @@ export function distanceM(lat1: number, lng1: number, lat2: number, lng2: number
 interface PendingChanges { put: Set<string>; del: Set<string>; clearAll: boolean; meta: boolean; days: DaySummary[] }
 
 /** Lock-screen notification for a notified ticket. `base` is the queue's address prefix. */
-export function pushPayload(t: Ticket, base: string, queueName: string): { title: string; body: string; url: string; tag: string } {
+export function pushPayload(t: Ticket, base: string, queueName: string, counterLang: Lang = "en"): { title: string; body: string; url: string; tag: string } {
   const no = String(t.num).padStart(3, "0");
+  // The customer's own choice, else the counter's language.
+  const words = serverText(t.lang ?? counterLang);
   return {
-    title: `Your order is ready · No. ${no}`,
-    body: (t.name ? t.name + ", c" : "C") + "ome to the counter" + (queueName ? " at " + queueName : "") + ".",
+    title: words.alertTitle(no),
+    body: words.alertBody(t.name, queueName),
     url: `${base}/t/${t.id}`,
     tag: `ticket-${t.id}`,
   };
@@ -301,12 +314,13 @@ export class QueueCore {
    * key (double tap, retry after a network error) returns the same ticket instead of a second one.
    */
   join(
-    { name, key, lat, lng, acc, code }: { name?: unknown; key?: unknown; lat?: unknown; lng?: unknown; acc?: unknown; code?: unknown } = {},
+    { name, key, lat, lng, acc, code, lang }: { name?: unknown; key?: unknown; lat?: unknown; lng?: unknown; acc?: unknown; code?: unknown; lang?: unknown } = {},
     { now, newId }: { now: number; newId: () => string },
   ): JoinResult {
     const cleanKey = typeof key === "string" && KEY_RE.test(key) ? key : null;
     if (cleanKey) {
-      for (const t of this.tickets.values()) if (t.key === cleanKey) return { ticket: t, created: false };
+      // The same tap again (e.g. the reply was lost): the same ticket, in the language chosen since.
+      for (const t of this.tickets.values()) if (t.key === cleanKey) { this.setLang(t.id, lang); return { ticket: t, created: false }; }
     }
     if (!this.#mayJoin(lat, lng, acc, code)) return { error: "nearby" };
     if (this.meta.nextNum > MAX_TICKETS_PER_DAY) return { error: "full" };
@@ -316,7 +330,7 @@ export class QueueCore {
 
     const t: Ticket = {
       id, num: this.meta.nextNum++, name: String(name ?? "").trim().slice(0, NAME_MAX),
-      status: "waiting", key: cleanKey, createdAt: now, calledAt: null, claimBy: null, subs: [], alert: null,
+      status: "waiting", key: cleanKey, createdAt: now, calledAt: null, claimBy: null, subs: [], alert: null, lang: isLang(lang) ? lang : null,
     };
     this.tickets.set(id, t);
     if (this.meta.dayStartedAt == null) this.meta.dayStartedAt = now;
@@ -373,6 +387,14 @@ export class QueueCore {
       this.changes.del.add(t.id);
     }
     return removed;
+  }
+
+  /** The customer switched language on their ticket page; their alert follows it. */
+  setLang(id: string, lang: unknown): boolean {
+    const t = this.tickets.get(id);
+    if (!t || !isLang(lang)) return false;
+    if (t.lang !== lang) { t.lang = lang; this.#touch(t); }
+    return true;
   }
 
   /** Save a phone's push address for a ticket. Replaces an older copy of the same address. */
@@ -509,7 +531,7 @@ export class QueueCore {
 
   /** Validate and apply settings, then work out the next reset time. A refused change applies nothing. */
   setSettings(
-    input: { autoReset?: unknown; resetTime?: unknown; timeZone?: unknown; queueName?: unknown; claimMinutes?: unknown; nearbyOnly?: unknown; shopLat?: unknown; shopLng?: unknown; displayOn?: unknown; displayNames?: unknown; displayQr?: unknown; wifiOn?: unknown; wifiSsid?: unknown; wifiPass?: unknown; wifiOpen?: unknown; wifiStable?: unknown },
+    input: { autoReset?: unknown; resetTime?: unknown; timeZone?: unknown; queueName?: unknown; claimMinutes?: unknown; nearbyOnly?: unknown; shopLat?: unknown; shopLng?: unknown; displayOn?: unknown; displayNames?: unknown; displayQr?: unknown; wifiOn?: unknown; wifiSsid?: unknown; wifiPass?: unknown; wifiOpen?: unknown; wifiStable?: unknown; language?: unknown },
     now: number,
   ): SettingsResult {
     const s: Settings = { ...this.meta.settings };
@@ -564,6 +586,10 @@ export class QueueCore {
       if (typeof input.wifiPass !== "string" || input.wifiPass.length > 63) return { ok: false, error: "The Wi-Fi password can be up to 63 characters" };
       s.wifiPass = input.wifiPass;
     }
+    if (input.language !== undefined) {
+      if (!isLang(input.language)) return { ok: false, error: "Pick English or Taglish" };
+      s.language = input.language;
+    }
     if (s.wifiOn && !s.wifiSsid) return { ok: false, error: "Enter the Wi-Fi name" };
     if (s.wifiOn && !s.wifiOpen && s.wifiPass.length < 8) return { ok: false, error: "Wi-Fi passwords have at least 8 characters (or tick \"No password\")" };
     if (s.nearbyOnly && (s.shopLat == null || s.shopLng == null)) return { ok: false, error: "Set the shop's location first" };
@@ -608,8 +634,8 @@ export class QueueCore {
     const calling = all.filter((t) => t.status === "buzzing" || t.status === "coming").sort((a, b) => calledAt(b) - calledAt(a)).map((t) => t.num);
     const preparing = all.filter((t) => t.status === "waiting").sort((a, b) => a.num - b.num).map((t) => t.num);
     const set = this.meta.settings;
-    if (!set.displayOn) return { type: "display", queueName: set.queueName, calling: [], preparing: [], waitMin: null, off: true, qr: false };
-    const view: DisplayView = { type: "display", queueName: set.queueName, calling, preparing, waitMin: this.waitMinutes(preparing.length + 1), off: false, qr: set.displayQr };
+    if (!set.displayOn) return { type: "display", queueName: set.queueName, calling: [], preparing: [], waitMin: null, off: true, qr: false, language: set.language };
+    const view: DisplayView = { type: "display", queueName: set.queueName, calling, preparing, waitMin: this.waitMinutes(preparing.length + 1), off: false, qr: set.displayQr, language: set.language };
     const wifi = wifiInfo(set);
     if (wifi) view.wifi = wifi;
     if (set.displayNames) {
@@ -619,7 +645,7 @@ export class QueueCore {
     return view;
   }
 
-  publicTicket(t: Ticket): PublicTicket { return { id: t.id, num: t.num, name: t.name, status: t.status, createdAt: t.createdAt }; }
+  publicTicket(t: Ticket): PublicTicket { return { id: t.id, num: t.num, name: t.name, status: t.status, createdAt: t.createdAt, lang: t.lang ?? null }; }
 }
 
 export type WifiSettings = Pick<Settings, "wifiOn" | "wifiSsid" | "wifiPass" | "wifiOpen" | "wifiStable">;

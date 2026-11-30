@@ -45,7 +45,7 @@ import { passedAllowance, recordPassed } from "./ticket-allowance.ts";
 import { manilaDay } from "./plan-state.ts";
 import { homeJsonLd, llmsTxt, robotsTxt, siteVerificationFile, sitemapXml, withRobotsHeader } from "./seo.ts";
 
-interface QueueInfo { queueName: string; waiting: number; waitMin: number | null; nextNum: number; nearbyOnly: boolean; paused?: boolean }
+interface QueueInfo { queueName: string; waiting: number; waitMin: number | null; nextNum: number; nearbyOnly: boolean; paused?: boolean; language?: "en" | "fil" }
 
 const send = (body: BodyInit | null, type: string, extra: Record<string, string> = {}, status = 200): Response =>
   new Response(body, { status, headers: { "Content-Type": type, ...extra } });
@@ -252,7 +252,13 @@ function manifest(startUrl: string, scope: string): string {
 async function reportRoute(request: Request, env: Env, row: QueueRow, forward: string): Promise<Response> {
   if (forward === "/report") {
     const shop = await env.DB.prepare('select name from "organization" where id = ?').bind(row.workspace_id).first<{ name: string }>();
-    return html(fill(REPORT_HTML, { SHOP: safeJson(shop?.name ?? ""), BASE: safeJson(`/q/${row.slug}`), REASONS: safeJson(REPORT_REASONS), TURNSTILE_SITE: env.TURNSTILE_SITE_KEY }));
+    // The counter's language for customers (English if the counter can't be asked, e.g. the shop is turned off).
+    let lang = "en";
+    if (!row.blocked) try {
+      const r = await env.QUEUE.get(env.QUEUE.idFromName(row.id)).fetch(new Request("https://queue/api/info"));
+      if (r.ok && ((await r.json()) as { language?: string }).language === "fil") lang = "fil";
+    } catch { /* English */ }
+    return html(fill(REPORT_HTML, { SHOP: safeJson(shop?.name ?? ""), BASE: safeJson(`/q/${row.slug}`), REASONS: safeJson(REPORT_REASONS), TURNSTILE_SITE: env.TURNSTILE_SITE_KEY, LANG: safeJson(lang) }));
   }
   let body: unknown;
   try { body = JSON.parse((await request.text()).slice(0, 4000)); } catch { return json({ error: "bad request" }, 400); }
@@ -291,7 +297,7 @@ async function queueRoute(request: Request, env: Env, row: QueueRow, forward: st
     const info = await internal<QueueInfo>("/api/info");
     if (!info) return notFound();
     const b = await brand();
-    return html(fill(DISPLAY_HTML, { JOIN: origin + base, BASE: base, QUEUE_NAME: escHtml(info.queueName || "Now calling"), BRAND_CSS: brandCss(b), LOGO: escHtml(b.logo), PAUSED: String(paused) }));
+    return html(fill(DISPLAY_HTML, { JOIN: origin + base, BASE: base, QUEUE_NAME: escHtml(info.queueName || "Now calling"), BRAND_CSS: brandCss(b), LOGO: escHtml(b.logo), PAUSED: String(paused), LANG: safeJson(info.language === "fil" ? "fil" : "en") }));
   }
   if (forward === "/qr") {
     const info = await internal<QueueInfo>("/api/info");
@@ -316,8 +322,9 @@ async function queueRoute(request: Request, env: Env, row: QueueRow, forward: st
       ticket = d.ticket;
       view = d.ticket ? d.view : null;
       info = d.info;
-      if (d.status === "reset") notice = "The queue was reset for a new day. Please join again.";
-      else if (d.status === "gone") notice = "That ticket is no longer in the queue. You can join again.";
+      // Only which notice: the page words it in the customer's language.
+      if (d.status === "reset") notice = "reset";
+      else if (d.status === "gone") notice = "gone";
     } else {
       info = await internal<QueueInfo>("/api/info");
       if (!info) return notFound();

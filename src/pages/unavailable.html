@@ -12,14 +12,62 @@
   h1{font-size:24px;margin:0}
   p{margin:0;font-size:15px;color:var(--soft);line-height:1.5}
   a.report{color:var(--soft);font-size:14px}
+  .langbar{display:flex;justify-content:flex-end}
+  .langbar button{font:inherit;font-size:12px;font-weight:800;padding:6px 10px;border:1.5px solid var(--ink);background:#fff;color:var(--ink);cursor:pointer}
+  .langbar button:first-child{border-radius:6px 0 0 6px}.langbar button:last-child{border-radius:0 6px 6px 0;border-left:0}
+  .langbar button[aria-pressed=true]{background:var(--ink);color:#fff}
 </style></head><body>
 <a class="brand" href="/"><b>aqo</b>na</a>
 <main class="card">
-  <h1>This shop is unavailable.</h1>
-  <p>You can't take a number here right now.</p>
-  <a class="report" href="__REPORT__">Report this shop</a>
+  <div class="langbar" role="group" aria-label="Language">
+    <button type="button" data-click="setLang" data-lang="en" aria-pressed="true">EN</button><button type="button" data-click="setLang" data-lang="fil" aria-pressed="false">FIL</button>
+  </div>
+  <h1 data-t="title">This shop is unavailable.</h1>
+  <p data-t="sub">You can't take a number here right now.</p>
+  <a class="report" href="__REPORT__" data-t="report">Report this shop</a>
 </main>
 <script nonce="__NONCE__">
+const ACTIONS = {
+  setLang: el => setLang(el.dataset.lang),
+};
+// Buttons, fields and forms name the action they run (data-click, data-change, data-input, data-submit);
+// the page's security policy refuses inline event handlers. Only actions listed in ACTIONS can run,
+// each called with the element and the event.
+for (const type of ['click', 'change', 'input', 'submit']) document.addEventListener(type, e => {
+  const el = e.target.closest && e.target.closest('[data-' + type + ']');
+  const fn = el && Object.hasOwn(ACTIONS, el.dataset[type]) ? ACTIONS[el.dataset[type]] : null;
+  if (fn) fn(el, e);
+});
+// Words in English or Taglish. The shop is off, so its counter can't be asked: the phone's own choice, else English.
+const WORDS = {
+  en: {
+    title: 'This shop is unavailable.',
+    sub: "You can't take a number here right now.",
+    report: 'Report this shop',
+    pageTitle: 'Unavailable',
+  },
+  fil: {
+    title: 'Hindi available ang shop na ito.',
+    sub: 'Hindi ka makakakuha ng number dito ngayon.',
+    report: 'I-report ang shop',
+    pageTitle: 'Hindi available',
+  },
+};
+let LANG = (() => { try { const v = localStorage.getItem('aqonaLang'); if (v === 'en' || v === 'fil') return v; } catch (e) {} return 'en'; })();
+const t = key => (WORDS[LANG] && WORDS[LANG][key]) || WORDS.en[key];
+function relabel(){
+  document.documentElement.lang = LANG;
+  document.title = t('pageTitle') + ' · Aqona';
+  document.querySelectorAll('[data-t]').forEach(el => { el.textContent = t(el.dataset.t); });
+  document.querySelectorAll('.langbar [data-lang]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.lang === LANG)));
+}
+function setLang(lang){
+  if (lang !== 'en' && lang !== 'fil') return;
+  LANG = lang;
+  try { localStorage.setItem('aqonaLang', lang); } catch (e) {}
+  relabel();
+}
+relabel();
 // Checks once a minute whether the shop is back (e.g. turned off by mistake), so a TV or a phone left on this
 // page recovers by itself.
 setInterval(async () => {

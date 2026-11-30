@@ -143,6 +143,31 @@ try {
   ]);
   await page("dashboard", "/app", owner, [["Billing tab opens", "location.hash = '#billing'", `!${q("#tab-billing")}.classList.contains('hide')`]]);
   await page("admin", "/admin", admin, [["Reports tab opens", "location.hash = '#reports'", `!${q("#tab-reports")}.classList.contains('hide')`]]);
+  // Taglish (D2): the owner sets the counter to Taglish; customers see it first and can switch to English.
+  const setCounterLang = (language: string) => site(Q + "/api/settings", owner, { method: "POST", body: JSON.stringify({ language }) });
+  await setCounterLang("fil");
+  await page("TV in Taglish", Q + "/display", "", [["shows Tinatawag na", "0", `${q("[data-t=nowCalling]")}.textContent === 'Tinatawag na' && document.documentElement.lang === 'fil'`]]);
+  await page("ticket in Taglish", Q + "/t/" + ticket.id, "", [["shows ka sa pila", "0", `${q("[data-t=placeBottom]")}.textContent === 'ka sa pila' && ${q("#placeO")}.textContent === ''`]]);
+  await page("report form in Taglish", Q + "/report", "", [["asks Ano ang problema?", "0", `${q("[data-t=whatsWrong]")}.textContent === 'Ano ang problema?'`]]);
+  await page("join page in Taglish", Q, "", [
+    ["shows Kumuha ng number", "0", `${q("#joinBtn")}.textContent === 'Kumuha ng number' && document.documentElement.lang === 'fil'`],
+    ["EN switches to English and is remembered", `${q(".langbar [data-lang=en]")}.click()`,
+      `${q("#joinBtn")}.textContent === 'Take a number' && ${q("[data-t=noApp]")}.textContent === 'No app. No sign-up. No phone number.' && localStorage.getItem('aqonaLang') === 'en'`],
+    ["FIL switches back", `${q(".langbar [data-lang=fil]")}.click()`, `${q("#joinBtn")}.textContent === 'Kumuha ng number'`],
+  ]);
+  // A ticket kept in English on a Taglish counter (e.g. an iPhone Home Screen app, whose storage starts empty):
+  // the page opens in the ticket's language, the same as its lock-screen alert.
+  await site(Q + "/api/lang/" + ticket.id, "", { method: "POST", body: JSON.stringify({ lang: "en" }) });
+  await page("ticket kept in English", Q + "/t/" + ticket.id, "", [["opens in English (its alert's language)",
+    "localStorage.removeItem('aqonaLang'); location.reload(); 0", `new Promise(r => setTimeout(() => r(document.documentElement.lang === 'en' && /Take a new number|in line|Your order/.test(document.body.innerText)), 2500))`]]);
+  await site(Q + "/api/lang/" + ticket.id, "", { method: "POST", body: JSON.stringify({ lang: "fil" }) });
+  // No English left on the Taglish screens (brand and names aside; "Powered by aqona" is the brand line).
+  const english = /\b(Take a|ahead of you|in line|Your order|Report this shop|Now calling|Preparing|Scan to join|What's wrong|Connecting|Keep this page|Please)\b/;
+  for (const [what, path] of [["join page", Q], ["ticket", Q + "/t/" + ticket.id], ["TV", Q + "/display"], ["report form", Q + "/report"]] as const) {
+    await page(`no English left: ${what}`, path, "", [["only Taglish on screen",
+      "localStorage.setItem('aqonaLang', 'fil'); location.reload(); 0", `new Promise(r => setTimeout(() => { const m = (document.body.innerText + ' ' + document.title).match(${english}); window.__left = m && m[0]; r(!m); }, 2500))`]]);
+  }
+  await setCounterLang("en");
   // A shop Aqona turned off: the unavailable page (it checks back once a minute).
   await site(`/api/admin/shops/${shop.workspaceId}/block`, admin, { method: "POST", body: JSON.stringify({ reason: "browser check" }) });
   await page("unavailable", Q);

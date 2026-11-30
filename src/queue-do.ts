@@ -175,7 +175,7 @@ export class QueueDO extends DurableObject<Env> {
     if (!publicKey || !privateKey || !subject) console.log("push skipped: VAPID keys not set");
     else {
       const vapid: VapidKeys = { publicKey, privateKey, subject };
-      const payload = JSON.stringify(pushPayload(t, this.core.meta.base ?? "", this.core.meta.settings.queueName));
+      const payload = JSON.stringify(pushPayload(t, this.core.meta.base ?? "", this.core.meta.settings.queueName, this.core.meta.settings.language));
       for (const sub of [...t.subs]) {
         try {
           const r = await sendPush(sub, payload, vapid);
@@ -290,6 +290,14 @@ export class QueueDO extends DurableObject<Env> {
         if (!wasOnline) this.#broadcastStaff();
       }
       return json(this.core.customerView(id, now));
+    }
+
+    // A customer switched language on their ticket page (their lock-screen alert follows it).
+    if ((m = p.match(/^\/api\/lang\/([a-f0-9]{12})$/)) && post) {
+      const body = await readJson(request);
+      const ok = this.core.setLang(m[1]!, body?.lang);
+      if (ok) this.#save();
+      return json({ ok }, ok ? 200 : 400);
     }
 
     if ((m = p.match(/^\/api\/subscribe\/([a-f0-9]{12})$/)) && post) {
@@ -414,6 +422,8 @@ export class QueueDO extends DurableObject<Env> {
       queueName: this.core.meta.settings.queueName, waiting, waitMin: this.core.waitMinutes(waiting + 1), nextNum: this.core.meta.nextNum,
       // Customers only learn that the check is on, never where the shop's saved location is.
       nearbyOnly: this.core.meta.settings.nearbyOnly,
+      // The language customers see first; their phone's own choice wins.
+      language: this.core.meta.settings.language,
     };
   }
 

@@ -68,32 +68,89 @@
 </style>__BRAND_CSS__</head><body>
 <div class="screen">
   <section class="calling" aria-live="polite">
-    <div class="head"><h1 class="anton">Now calling</h1><span>Please come to the counter</span></div>
+    <div class="head"><h1 class="anton" data-t="nowCalling">Now calling</h1><span data-t="comeCounter">Please come to the counter</span></div>
     <div class="grid2" id="calling"></div>
-    <div class="empty hide" id="noCalls">No one is being called right now.</div>
-    <div class="foot">Not called yet? Your phone will buzz.</div>
+    <div class="empty hide" id="noCalls" data-t="noCalls">No one is being called right now.</div>
+    <div class="foot" data-t="notYet">Not called yet? Your phone will buzz.</div>
   </section>
   <div class="side">
     <section class="prep">
-      <div class="head"><h2 class="anton">Preparing</h2><span id="count"></span></div>
+      <div class="head"><h2 class="anton" data-t="preparing">Preparing</h2><span id="count"></span></div>
       <div class="grid3" id="preparing"></div>
       <div class="wait hide" id="wait"></div>
     </section>
     <section class="wifibox hide" id="wifiBox" aria-label="Free Wi-Fi">
       <div id="wqr" role="img" aria-label="Wi-Fi QR code"></div>
-      <div><b>Free Wi-Fi</b><br>No mobile data? Scan this first.<br>Network <span id="wSsid"></span><br><span id="wPassRow">Password <span id="wPass"></span></span></div>
+      <div><b data-t="freeWifi">Free Wi-Fi</b><br><span data-t="noData">No mobile data? Scan this first.</span><br><span data-t="network">Network</span> <span id="wSsid"></span><br><span id="wPassRow"><span data-t="password">Password</span> <span id="wPass"></span></span></div>
     </section>
     <section class="join">
       <div class="qr" id="qr" role="img" aria-label="QR code to take a number"></div>
-      <div><div class="t">Scan to join</div><div class="s">No app. No sign-up. Get buzzed.</div>
+      <div><div class="t" data-t="scanJoin">Scan to join</div><div class="s" data-t="noApp">No app. No sign-up. Get buzzed.</div>
         <div class="shop"><img class="logo hide" id="logo" src="" alt=""><span id="shop">__QUEUE_NAME__</span><small>by <span class="wm"><b>aqo</b>na</span></small></div></div>
     </section>
   </div>
 </div>
-<div class="offnote hide" id="offNote" role="status"><b>Screen turned off</b><span>The shop turned this screen off. Your phone will still buzz.</span></div>
-<div class="status hide" id="status">Reconnecting…</div>
-<button class="sound" id="soundBtn" type="button">Tap to turn on sound</button>
+<div class="offnote hide" id="offNote" role="status"><b data-t="offTitle">Screen turned off</b><span data-t="offBody">The shop turned this screen off. Your phone will still buzz.</span></div>
+<div class="status hide" id="status" data-t="reconnecting">Reconnecting…</div>
+<button class="sound" id="soundBtn" type="button" data-t="sound">Tap to turn on sound</button>
 <script nonce="__NONCE__">
+// Words in English or Taglish; the TV follows the counter's language (owner's Settings), live.
+const WORDS = {
+  en: {
+    nowCalling: 'Now calling',
+    comeCounter: 'Please come to the counter',
+    noCalls: 'No one is being called right now.',
+    notYet: 'Not called yet? Your phone will buzz.',
+    preparing: 'Preparing',
+    inLine: '{n} in line',
+    waitNow: 'About {n} min wait right now',
+    freeWifi: 'Free Wi-Fi',
+    noData: 'No mobile data? Scan this first.',
+    network: 'Network',
+    password: 'Password',
+    openNetwork: 'Open network',
+    scanJoin: 'Scan to join',
+    noApp: 'No app. No sign-up. Get buzzed.',
+    paused: 'This counter is paused.',
+    askStaff: 'Please ask the staff.',
+    offTitle: 'Screen turned off',
+    offBody: 'The shop turned this screen off. Your phone will still buzz.',
+    reconnecting: 'Reconnecting…',
+    closed: 'This queue was closed.',
+    sound: 'Tap to turn on sound',
+  },
+  fil: {
+    nowCalling: 'Tinatawag na',
+    comeCounter: 'Pumunta na sa counter',
+    noCalls: 'Wala pang tinatawag.',
+    notYet: 'Hindi ka pa tinatawag? Magbu-buzz ang phone mo.',
+    preparing: 'Inihahanda',
+    inLine: '{n} sa pila',
+    waitNow: 'Mga {n} min ang hintay ngayon',
+    freeWifi: 'Libreng Wi-Fi',
+    noData: 'Walang mobile data? I-scan muna ito.',
+    network: 'Network',
+    password: 'Password',
+    openNetwork: 'Walang password',
+    scanJoin: 'I-scan para pumila',
+    noApp: 'Walang app. Walang sign-up. Ibu-buzz ka namin.',
+    paused: 'Naka-pause ang counter na ito.',
+    askStaff: 'Magtanong sa staff.',
+    offTitle: 'Naka-off ang screen',
+    offBody: 'Pinatay ng shop ang screen na ito. Magbu-buzz pa rin ang phone mo.',
+    reconnecting: 'Kumokonekta ulit…',
+    closed: 'Sarado na ang pila na ito.',
+    sound: 'I-tap para may tunog',
+  },
+};
+let LANG = __LANG__ === 'fil' ? 'fil' : 'en';
+const t = (key, vars) => String((WORDS[LANG] && WORDS[LANG][key]) || WORDS.en[key] || '').replace(/\{(\w+)\}/g, (_, k) => (vars && k in vars ? vars[k] : ''));
+function relabel(){
+  document.documentElement.lang = LANG;
+  document.title = t('nowCalling') + ' · ' + document.getElementById('shop').textContent;
+  document.querySelectorAll('[data-t]').forEach(el => { el.textContent = t(el.dataset.t); });
+}
+relabel();
 const JOIN = '__JOIN__';
 const LOGO = '__LOGO__';
 if (LOGO) { document.getElementById('logo').src = LOGO; document.getElementById('logo').classList.remove('hide'); }
@@ -106,8 +163,7 @@ const BELL = '<svg viewBox="0 0 24 24" fill="none" stroke="#0A2A4A" stroke-width
 const PAUSED = __PAUSED__;
 if (PAUSED) {
   $('qr').remove();
-  document.querySelector('.join .t').textContent = 'This counter is paused.';
-  document.querySelector('.join .s').textContent = 'Please ask the staff.';
+  for (const [sel, key] of [['.join .t', 'paused'], ['.join .s', 'askStaff']]) { const el = document.querySelector(sel); el.dataset.t = key; el.textContent = t(key); }
 } else window.QRCode && new QRCode($('qr'), { text: JOIN, width: 400, height: 400, colorDark: '#0A2A4A', colorLight: '#FFFFFF' });
 
 // Optional chime when a new number is called (browsers need one tap before playing sound).
@@ -132,6 +188,8 @@ keepAwake();
 let shown = [], wifiShown = '';
 function render(v){
   if (!v || v.type !== 'display') return;
+  // The owner switched the counter's language: the TV follows.
+  if ((v.language === 'fil' ? 'fil' : 'en') !== LANG) { LANG = v.language === 'fil' ? 'fil' : 'en'; relabel(); }
   if (v.queueName) $('shop').textContent = v.queueName;
   // Owner's display settings: screen off, QR hidden, first names (numbers only unless switched on).
   $('offNote').classList.toggle('hide', !v.off);
@@ -141,7 +199,7 @@ function render(v){
   if (v.wifi && v.wifi.qr !== wifiShown) {
     wifiShown = v.wifi.qr;
     $('wSsid').textContent = v.wifi.ssid;
-    $('wPassRow').innerHTML = v.wifi.pass ? 'Password <span>' + esc(v.wifi.pass) + '</span>' : 'Open network';
+    $('wPassRow').innerHTML = v.wifi.pass ? '<span data-t="password">' + esc(t('password')) + '</span> <span>' + esc(v.wifi.pass) + '</span>' : '<span data-t="openNetwork">' + esc(t('openNetwork')) + '</span>';
     $('wqr').innerHTML = ''; window.QRCode && new QRCode($('wqr'), { text: v.wifi.qr, width: 240, height: 240, colorDark: '#0A2A4A', colorLight: '#FFFFFF' });
   }
   const nm = n => v.names && v.names[n] ? '<small>' + esc(v.names[n]) + '</small>' : '';
@@ -152,8 +210,8 @@ function render(v){
   if (fresh.length && shown.length) chime();
   shown = v.calling.slice();
   $('preparing').innerHTML = v.preparing.slice(0, 9).map(n => '<div>' + pad(n) + nm(n) + '</div>').join('');
-  $('count').textContent = v.preparing.length === 1 ? '1 in line' : v.preparing.length + ' in line';
-  $('wait').textContent = v.waitMin ? 'About ' + v.waitMin + ' min wait right now' : '';
+  $('count').textContent = t('inLine', { n: v.preparing.length });
+  $('wait').textContent = v.waitMin ? t('waitNow', { n: v.waitMin }) : '';
   $('wait').classList.toggle('hide', !v.waitMin);
 }
 
@@ -169,7 +227,7 @@ function connect(){
 async function poll(){
   try {
     const r = await fetch(BASE + '/api/display', { cache: 'no-store' });
-    if (r.status === 404 || r.status === 410) { $('status').textContent = 'This queue was closed.'; return; }
+    if (r.status === 404 || r.status === 410) { $('status').dataset.t = 'closed'; $('status').textContent = t('closed'); return; }
     // Aqona turned the shop off: the page itself now says it's unavailable.
     if (r.status === 403) { location.reload(); return; }
     render(await r.json());

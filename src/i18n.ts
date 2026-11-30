@@ -1,0 +1,25 @@
+// Customer-facing languages (backlog D2): English or Taglish. The counter's owner picks which one customers see first
+// (Settings.language); a customer can switch on their phone, and their ticket keeps it (Ticket.lang) so the
+// lock-screen alert comes in the same language. Pages keep their own word lists (const WORDS); this file has the one
+// thing the server writes in words itself, the alert. Wording: docs/superpowers/specs/2026-11-30-taglish-design.md.
+
+export type Lang = "en" | "fil";
+export const LANGS: readonly Lang[] = ["en", "fil"];
+export const isLang = (v: unknown): v is Lang => v === "en" || v === "fil";
+
+interface ServerText {
+  alertTitle(no: string): string;
+  alertBody(name: string, queueName: string): string;
+}
+
+const EN: ServerText = {
+  alertTitle: (no) => `Your order is ready · No. ${no}`,
+  alertBody: (name, queueName) => (name ? name + ", c" : "C") + "ome to the counter" + (queueName ? " at " + queueName : "") + ".",
+};
+
+const FIL: ServerText = {
+  alertTitle: (no) => `Ready na ang order mo · No. ${no}`,
+  alertBody: (name, queueName) => (name ? name + ", p" : "P") + "umunta na sa counter" + (queueName ? " ng " + queueName : "") + ".",
+};
+
+export const serverText = (lang: Lang): ServerText => (lang === "fil" ? FIL : EN);

@@ -650,3 +650,41 @@ test("Wi-Fi typed during onboarding: optional, checked like Settings", () => {
   assert.ok(ok.ok && ok.wifi && core.setSettings(ok.wifi, 1).ok); // what the new queue saves
   assert.deepEqual(wifiInfo(core.meta.settings, true), { ssid: "Guest", pass: "milktea123", qr: "WIFI:T:WPA;S:Guest;P:milktea123;;" });
 });
+
+test("each counter has a language for its customers: English unless the owner picks Taglish", () => {
+  const q = new QueueCore();
+  assert.equal(q.meta.settings.language, "en");
+  assert.equal(q.setSettings({ language: "fil" }, NOW).ok, true);
+  assert.equal(q.meta.settings.language, "fil");
+  const bad = q.setSettings({ language: "xx" }, NOW);
+  assert.equal(bad.ok, false);
+  assert.equal(q.meta.settings.language, "fil");
+  assert.equal(q.displayView().language, "fil");
+});
+
+test("a ticket keeps its customer's language, and the alert uses it over the counter's", () => {
+  const q = new QueueCore();
+  const fil = join(q, { lang: "fil" } as never).ticket;
+  const none = join(q, { lang: "de" } as never).ticket;
+  assert.equal(fil.lang, "fil");
+  assert.equal(none.lang, null);
+  assert.equal(pushPayload(fil, "", "Ana's", "en").title, "Ready na ang order mo · No. 001");
+  assert.equal(pushPayload(none, "", "Ana's", "fil").title, "Ready na ang order mo · No. 002"); // no choice: the counter's
+  assert.equal(pushPayload(none, "", "Ana's", "en").title, "Your order is ready · No. 002");
+  assert.equal(q.setLang(fil.id, "en"), true);
+  assert.equal(pushPayload(fil, "", "Ana's", "fil").title, "Your order is ready · No. 001");
+  assert.equal(q.setLang(fil.id, "xx"), false);
+  assert.equal(q.setLang("000000000000", "fil"), false);
+});
+
+test("the ticket's language goes to its page, and a repeated join can change it", () => {
+  const q = new QueueCore();
+  const key = "b".repeat(32);
+  const first = join(q, { key, lang: "en" } as never);
+  assert.equal(q.publicTicket(first.ticket).lang, "en");
+  const again = join(q, { key, lang: "fil" } as never); // the reply was lost, the customer switched and tapped again
+  assert.equal(again.created, false);
+  assert.equal(again.ticket.lang, "fil");
+  const none = join(q).ticket;
+  assert.equal(q.publicTicket(none).lang, null);
+});
