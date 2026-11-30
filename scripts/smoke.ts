@@ -516,7 +516,7 @@ check("back on Free, the shop's colours stop showing", !(await pageText("")).inc
   const refused = await joinAt(Q2);
   const refusedBody = (await refused.json()) as { error: string; message: string };
   check("paused counter refuses new customers (409)", refused.status === 409 && refusedBody.error === "paused" && refusedBody.message === "This counter is paused. Please ask the staff.", JSON.stringify(refusedBody));
-  check("customer page knows the paused message", (await (await site(Q)).text()).includes("paused: 'This counter is paused. Please ask the staff.'"));
+  check("customer page knows the paused message", (await (await site(Q)).text()).includes("errPaused: 'This counter is paused. Please ask the staff.'"));
   check("the first counter still takes customers", (await joinAt(Q)).ok);
   check("paused counter's join page says so", (await (await site(Q2)).text()).includes('"paused":true'));
   check("first counter's join page isn't paused", (await (await site(Q)).text()).includes('"paused":false'));
@@ -914,6 +914,23 @@ else {
   const goneCancel = await billPost("/cancel", { workspaceId: WS });
   check("PayMongo not answering at all: 502 with a clear message", goneCancel.status === 502 && ((await goneCancel.json()) as { error?: string }).error?.includes("couldn't reach PayMongo") === true, String(goneCancel.status));
   localSql(`update billing_subscription set status = 'canceled' where id = '${goneRef}'`);
+}
+
+// ---------- Taglish for customers (D2): the counter's language, and each ticket's own ----------
+{
+  const setLang = (language: unknown) => site(Q + "/api/settings", cookieA, { method: "POST", body: JSON.stringify({ language }) });
+  check("a bad counter language is refused (400)", (await setLang("xx")).status === 400);
+  check("the owner sets the counter to Taglish", (await setLang("fil")).ok);
+  check("customers' pages learn the counter's language", (await (await site(Q)).text()).includes('"language":"fil"'));
+  check("the TV learns it too", ((await (await site(Q + "/api/display")).json()) as { language: string }).language === "fil");
+  check("the TV page starts in Taglish", (await (await site(Q + "/display")).text()).includes(`let LANG = "fil" === 'fil'`));
+  check("the report page starts in Taglish", (await (await site(Q + "/report")).text()).includes(`|| ("fil" === 'fil'`));
+  const tk = (await (await post("/api/join", { lang: "en" })).json()) as TicketJson;
+  const langOf = (lang: unknown) => site(Q + "/api/lang/" + tk.id, "", { method: "POST", body: JSON.stringify({ lang }) });
+  check("a customer switches their ticket to Taglish", (await langOf("fil")).ok);
+  check("a bad ticket language is refused (400)", (await langOf("de")).status === 400);
+  check("an unknown ticket's language can't be set (400)", (await site(Q + "/api/lang/000000000000", "", { method: "POST", body: JSON.stringify({ lang: "fil" }) })).status === 400);
+  check("back to English", (await setLang("en")).ok && (await (await site(Q)).text()).includes('"language":"en"'));
 }
 
 // ---------- strict script policy: every page's scripts carry this response's nonce ----------
