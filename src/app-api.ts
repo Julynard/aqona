@@ -21,6 +21,7 @@ import type { LogEvent } from "./activity.ts";
 import { onboardingWifi } from "./queue-core.ts";
 import type { WifiSettings } from "./queue-core.ts";
 import type { DaySummary } from "./reports.ts";
+import { MENU_MAX_BYTES, MENU_MAX_PHOTOS, MENU_TYPES, addMenuPhoto, listMenu, menuUrl, newMenuKey, newMenuPhotoId, orderProblem, removeMenuPhoto, setMenuOrder, sizeProblem } from "./menu.ts";
 import { ACCENTS, PAPERS, LOGO_MAX_BYTES, LOGO_TYPES, accentProblem, brandingFor, isPaid, logoUrl, newLogoKey, normHex, paperProblem, saveBranding } from "./branding.ts";
 
 const NAME_MAX = 60;
@@ -80,12 +81,61 @@ export async function handleAppApi(request: Request, env: Env, auth: Auth, sessi
     await saveBranding(env.DB, workspaceId, { ...branding, logoKey: key });
     return json({ ok: true, logo: logoUrl(key) });
   }
+  // Menu photo upload (every plan): the body is the image, already shrunk by the owner's browser.
+  if (p === "/api/app/menu/photo" && request.method === "PUT") {
+    const q = new URL(request.url).searchParams;
+    const workspaceId = q.get("workspaceId") ?? "";
+    if (!workspaceId || !allows("owner", await roleIn(env, session.user, workspaceId))) return json({ error: "Only the owner can change the menu." }, 403);
+    const type = (request.headers.get("Content-Type") ?? "").split(";")[0]!.trim().toLowerCase();
+    const ext = MENU_TYPES[type];
+    if (!ext) return json({ error: "Use a PNG, JPG or WebP photo." }, 415);
+    const width = Number(q.get("w")), height = Number(q.get("h"));
+    if (sizeProblem(width, height)) return json({ error: sizeProblem(width, height) }, 400);
+    const bytes = await request.arrayBuffer();
+    if (!bytes.byteLength) return json({ error: "That file is empty." }, 400);
+    if (bytes.byteLength > MENU_MAX_BYTES) return json({ error: "That photo is too big." }, 413);
+    const key = newMenuKey(workspaceId, ext);
+    await env.LOGOS.put(key, bytes, { httpMetadata: { contentType: type } });
+    const photo = { id: newMenuPhotoId(), key, width, height };
+    if (!(await addMenuPhoto(env.DB, workspaceId, photo))) {
+      await env.LOGOS.delete(key);
+      return json({ error: `Up to ${MENU_MAX_PHOTOS} photos.` }, 409);
+    }
+    return json({ ok: true, photo: { id: photo.id, url: menuUrl(key), width, height } });
+  }
   // Body is optional (GET, DELETE of a queue); when present it must be a JSON object.
   const text = request.method === "GET" ? "" : (await request.text()).slice(0, 10_000);
   let body: Record<string, unknown> | null = {};
   if (text) { try { const v: unknown = JSON.parse(text); body = v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : null; } catch { body = null; } }
   if (!body) return json({ error: "bad request" }, 400);
   let m: RegExpMatchArray | null;
+
+  // ---------- menu photos (owner only, every plan) ----------
+  const menuOwner = async (workspaceId: unknown): Promise<string | null> =>
+    typeof workspaceId === "string" && workspaceId && allows("owner", await roleIn(env, session.user, workspaceId)) ? workspaceId : null;
+  if (p === "/api/app/menu" && request.method === "GET") {
+    const ws = await menuOwner(new URL(request.url).searchParams.get("workspaceId"));
+    if (!ws) return json({ error: "Only the owner can change the menu." }, 403);
+    const photos = await listMenu(env.DB, ws);
+    return json({ photos: photos.map((x) => ({ id: x.id, url: menuUrl(x.key), width: x.width, height: x.height })) });
+  }
+  if (p === "/api/app/menu/order" && request.method === "PUT") {
+    const ws = await menuOwner(body.workspaceId);
+    if (!ws) return json({ error: "Only the owner can change the menu." }, 403);
+    const current = (await listMenu(env.DB, ws)).map((x) => x.id);
+    const problem = orderProblem(body.ids, current);
+    if (problem) return json({ error: problem }, 409);
+    await setMenuOrder(env.DB, ws, body.ids as string[]);
+    return json({ ok: true });
+  }
+  if ((m = p.match(/^\/api\/app\/menu\/photo\/([a-f0-9]{12})$/)) && request.method === "DELETE") {
+    const ws = await menuOwner(new URL(request.url).searchParams.get("workspaceId"));
+    if (!ws) return json({ error: "Only the owner can change the menu." }, 403);
+    const key = await removeMenuPhoto(env.DB, ws, m[1]!);
+    if (!key) return json({ error: "That photo isn't on this menu." }, 404);
+    await env.LOGOS.delete(key);
+    return json({ ok: true });
+  }
 
   if (p === "/api/app/me" && request.method === "GET") {
     const mine = await workspacesOf(env.DB, userId);
@@ -353,6 +403,7 @@ export async function handleAppApi(request: Request, env: Env, auth: Auth, sessi
       for (const q of await queuesOf(env.DB, w.id)) await deleteQueue(env, q);
       const logo = (await brandingFor(env.DB, w.id)).branding.logoKey;
       if (logo) await env.LOGOS.delete(logo);
+      for (const photo of await listMenu(env.DB, w.id)) await env.LOGOS.delete(photo.key);
       // Its "passed 300 a day" days go too (best effort; they're only an admin hint).
       await env.DB.prepare('delete from "ticket_allowance_day" where workspace_id = ?').bind(w.id).run().catch(() => {});
       await env.DB.prepare('delete from "organization" where id = ?').bind(w.id).run();

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { MENU_KEY, MENU_MAX_BYTES, MENU_MAX_PHOTOS, menuUrl, newMenuKey, orderProblem, publicMenu, sizeProblem, workspaceOfMenuKey } from "../src/menu.ts";
+import { MENU_KEY, MENU_MAX_BYTES, MENU_MAX_PHOTOS, menuUrl, newMenuKey, newMenuPhotoId, orderProblem, publicMenu, sizeProblem, workspaceOfMenuKey } from "../src/menu.ts";
 
 test("menu keys belong to one shop and look one way", () => {
   const k = newMenuKey("ws_1", "webp");
@@ -30,4 +30,9 @@ test("customers get addresses and sizes only", () => {
 test("the limit and the server cap", () => {
   assert.equal(MENU_MAX_PHOTOS, 10);
   assert.equal(MENU_MAX_BYTES, 716_800);
+});
+
+test("photo ids are 12 hex, as the delete address expects", () => {
+  assert.match(newMenuPhotoId(), /^[a-f0-9]{12}$/);
+  assert.notEqual(newMenuPhotoId(), newMenuPhotoId());
 });

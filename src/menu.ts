@@ -13,6 +13,8 @@ export const newMenuKey = (workspaceId: string, ext: string): string => {
   const rnd = [...crypto.getRandomValues(new Uint8Array(12))].map((x) => x.toString(16).padStart(2, "0")).join("");
   return `menu/${workspaceId.replace(/[^A-Za-z0-9_-]/g, "").slice(0, 64)}/${rnd}.${ext}`;
 };
+/** A photo's id: 12 hex (the delete address checks this shape). */
+export const newMenuPhotoId = (): string => [...crypto.getRandomValues(new Uint8Array(6))].map((x) => x.toString(16).padStart(2, "0")).join("");
 export const menuUrl = (key: string): string => "/" + key;
 export const workspaceOfMenuKey = (key: string): string => key.split("/")[1] ?? "";
 

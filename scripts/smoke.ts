@@ -466,6 +466,44 @@ check("accepting lands on the picked counter", wsB.home === c2id && acc2.slug ==
 check("owner moves B to the first counter", (await site("/api/app/home-counter", cookieA, { method: "POST", body: JSON.stringify({ workspaceId: WS, userId: bId, counterId: q1id }) })).ok);
 check("B now opens to the first counter", ((await (await site("/api/app/me", cookieB)).json()) as typeof meHB).workspaces.find((w) => w.id === WS)!.home === q1id);
 check("the owner has no home counter to pick (404)", (await site("/api/app/home-counter", cookieA, { method: "POST", body: JSON.stringify({ workspaceId: WS, userId: team2.members.find((m) => m.email !== emailB)!.userId, counterId: q1id }) })).status === 404);
+// ---------- menu photos (every plan; B is staff on A's shop here) ----------
+const putMenu = (bytes: Uint8Array, type = "image/png", size = "w=1&h=1", cookie = cookieA) =>
+  fetch(B + "/api/app/menu/photo?workspaceId=" + WS + "&" + size, { method: "PUT", headers: { "Content-Type": type, Origin: B, Cookie: cookie }, body: bytes });
+type MenuJson = { photos: { id: string; url: string; width: number; height: number }[] };
+const menuOf = async (): Promise<MenuJson["photos"]> => ((await (await site("/api/app/menu?workspaceId=" + WS, cookieA)).json()) as MenuJson).photos;
+const menuOrder = (ids: string[], cookie = cookieA) => site("/api/app/menu/order", cookie, { method: "PUT", body: JSON.stringify({ workspaceId: WS, ids }) });
+const menuDelete = (id: string, cookie = cookieA) => site("/api/app/menu/photo/" + id + "?workspaceId=" + WS, cookie, { method: "DELETE" });
+check("staff can't see the menu (403)", (await site("/api/app/menu?workspaceId=" + WS, cookieB)).status === 403);
+check("staff can't add menu photos (403)", (await putMenu(PNG, "image/png", "w=1&h=1", cookieB)).status === 403);
+check("staff can't reorder the menu (403)", (await menuOrder([], cookieB)).status === 403);
+check("a shop with no menu: the join page has an empty menu list", (await pageText("")).includes("const MENU = [];"));
+const m1 = await putMenu(PNG);
+const m2 = await putMenu(PNG, "image/png", "w=2&h=3");
+const menu1 = await menuOf();
+check("owner adds two menu photos", m1.ok && m2.ok && menu1.length === 2 && menu1[1]!.width === 2 && menu1[1]!.height === 3, JSON.stringify(menu1));
+const mr = await fetch(B + menu1[0]!.url);
+check("menu photo is served as an image, cached for good", mr.ok && mr.headers.get("Content-Type") === "image/png" && (mr.headers.get("Cache-Control") ?? "").includes("immutable"));
+check("customer join page lists the menu", (await pageText("")).includes(menu1[0]!.url));
+check("SVG menu photo refused (415)", (await putMenu(new TextEncoder().encode("<svg/>"), "image/svg+xml")).status === 415);
+check("menu photo over 700 KB refused (413)", (await putMenu(new Uint8Array(700 * 1024 + 1))).status === 413);
+check("menu photo with a bad size refused (400)", (await putMenu(PNG, "image/png", "w=0&h=1")).status === 400);
+check("empty menu photo refused (400)", (await putMenu(new Uint8Array(0))).status === 400);
+for (let i = 0; i < 8; i++) await putMenu(PNG);
+const eleventh = await putMenu(PNG);
+check("11th menu photo -> 409", eleventh.status === 409 && ((await eleventh.json()) as { error: string }).error === "Up to 10 photos.", String(eleventh.status));
+const menu10 = await menuOf();
+check("still 10 photos after the refused one", menu10.length === 10);
+for (const p of menu10.slice(2)) await menuDelete(p.id);
+check("owner deletes photos back to 2", (await menuOf()).length === 2);
+check("owner reorders the menu", (await menuOrder([menu1[1]!.id, menu1[0]!.id])).ok && (await menuOf())[0]!.id === menu1[1]!.id);
+check("stale order -> 409", (await menuOrder([menu1[0]!.id])).status === 409);
+check("deleting another shop's or a made-up photo -> 404", (await menuDelete("0123456789ab")).status === 404);
+check("owner deletes a photo", (await menuDelete(menu1[0]!.id)).ok);
+check("deleted menu photo is gone (404)", (await fetch(B + menu1[0]!.url)).status === 404);
+check("odd menu addresses -> 404", (await fetch(B + "/menu/../wrangler.jsonc")).status === 404 && (await fetch(B + "/menu/x")).status === 404);
+const MENU_URL = (await menuOf())[0]!.url; // kept for the turned-off checks below
+const otherSlug = ((await (await site("/api/app/me", cookieB)).json()) as { workspaces: { id: string; queues: { slug: string }[] }[] }).workspaces.find((w) => w.id !== WS)!.queues[0]!.slug;
+check("another shop's join page doesn't show this menu", !(await (await fetch(B + "/q/" + otherSlug)).text()).includes(MENU_URL));
 check("owner removes B again", (await site("/api/app/members/remove", cookieA, { method: "POST", body: JSON.stringify({ workspaceId: WS, userId: bId }) })).ok);
 check("reports for an unknown counter -> 404", (await site("/api/app/reports?workspaceId=" + WS + "&queueId=nope", cookieA)).status === 404);
 // ---------- activity log (paid plans) ----------
@@ -764,6 +802,9 @@ const meBill = async (): Promise<MeBill> => ((await (await site("/api/app/me", c
       ["the poster (owner)", await site(Q + "/qr", cookieA)],
     ] as const) check(`off: ${what} is refused (403)`, r.status === 403, String(r.status));
     check("off: Aqona's admins can still open the counter page", (await site(Q + "/staff", cookieAdmin)).status === 200);
+    check("off: menu photos are refused (404)", (await fetch(B + MENU_URL)).status === 404);
+    const adminPhoto = await site(MENU_URL, cookieAdmin);
+    check("off: Aqona's admins can still see menu photos, never cached", adminPhoto.status === 200 && (adminPhoto.headers.get("Cache-Control") ?? "").includes("no-store"));
     const offPage = await (await pub("")).text();
     check("off: the unavailable page checks back by itself (so it recovers when the shop is on again)", offPage.includes("location.reload") && parses(scripts(offPage)));
     // Another server whose cached address lookup still says "on" (up to 30 s): the queue itself knows it's off.
@@ -982,6 +1023,7 @@ for (const [who, c] of [["A", cookieA], ["B", cookieB]] as const) {
   check(`account ${who} deleted`, (await site("/api/app/account", c, { method: "DELETE", body: JSON.stringify({ confirm: "DELETE" }) })).ok);
   check(`account ${who}'s session no longer works`, (await site("/api/app/me", c)).status === 401);
 }
+check("deleting the account deletes its menu photos (404)", (await fetch(B + MENU_URL)).status === 404);
 // Payment records are kept for bookkeeping when a shop is deleted (the shop itself, queues and tickets are gone).
 const keptPeriods = (JSON.parse(execFileSync("npx", ["wrangler", "d1", "execute", "aqona", "--local", "--json", "--command",
   `select count(*) as n from plan_period where workspace_id = '${WS_SQL}'`], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] })) as { results: { n: number }[] }[])[0]!.results[0]!.n;

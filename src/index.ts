@@ -6,7 +6,8 @@ import POSTER_HTML from "./pages/poster.html";
 import CUSTOMER_HTML from "./pages/customer.html";
 import REPORT_HTML from "./pages/report.html";
 import UNAVAILABLE_HTML from "./pages/unavailable.html";
-import { REPORT_REASONS, insertReport, parseReport } from "./moderation.ts";
+import { REPORT_REASONS, insertReport, parseReport, shopsOff } from "./moderation.ts";
+import { MENU_KEY, listMenu, publicMenu, workspaceOfMenuKey } from "./menu.ts";
 import SW_JS from "./pages/sw.txt";
 import ICON_SVG from "./pages/icon.svg";
 import OG_PNG from "./pages/og.png";
@@ -144,6 +145,19 @@ async function handle(request: Request, env: Env, ctx: ExecutionContext): Promis
     return new Response(obj.body, { headers: {
       "Content-Type": obj.httpMetadata?.contentType ?? "application/octet-stream",
       "Cache-Control": "public, max-age=31536000, immutable", "X-Content-Type-Options": "nosniff",
+    } });
+  }
+
+  // Menu photos (every plan). Random keys, cached for good; a turned-off shop's photos are only for Aqona's admins.
+  if (p.startsWith("/menu/") && MENU_KEY.test(p.slice(1))) {
+    const key = p.slice(1);
+    const off = (await shopsOff(env.DB, [workspaceOfMenuKey(key)])).size > 0;
+    if (off && !(await isAdminViewer(env, request))) return new Response("Not found", { status: 404 });
+    const obj = await env.LOGOS.get(key);
+    if (!obj) return new Response("Not found", { status: 404 });
+    return new Response(obj.body, { headers: {
+      "Content-Type": obj.httpMetadata?.contentType ?? "application/octet-stream",
+      "Cache-Control": off ? "private, no-store" : "public, max-age=31536000, immutable", "X-Content-Type-Options": "nosniff",
     } });
   }
 
@@ -335,7 +349,7 @@ async function queueRoute(request: Request, env: Env, row: QueueRow, forward: st
       BRAND_CSS: brandCss(b), LOGO: escHtml(b.logo),
       TICKET: safeJson(ticket), VIEW: safeJson(view), QUEUE: safeJson(info), NOTICE: safeJson(notice), BASE: safeJson(base),
       VAPID: env.VAPID_PUBLIC_KEY || "", MANIFEST: ticket ? `${base}/manifest/${ticket.id}.json` : "/manifest.json",
-      TURNSTILE_SITE: env.TURNSTILE_SITE_KEY,
+      TURNSTILE_SITE: env.TURNSTILE_SITE_KEY, MENU: safeJson(publicMenu(await listMenu(env.DB, row.workspace_id))),
     }));
   }
 
