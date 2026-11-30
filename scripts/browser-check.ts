@@ -25,6 +25,11 @@ const checkout = (await (await site("/api/app/billing/checkout", owner, { method
 const Q = "/q/" + shop.slug;
 const ticket = (await (await fetch(B + Q + "/api/join", { method: "POST", headers: { "Content-Type": "application/json", "CF-Connecting-IP": "10.7.7.7", "x-captcha-response": "XXXX.DUMMY.TOKEN.XXXX" }, body: "{}" })).json()) as { id: string };
 const admin = await devLogin("smoke-admin@aqona.test", B);
+// One menu photo (a 1×1 PNG) on the shop; a second shop with no menu.
+const PNG = Uint8Array.from(atob("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="), (c) => c.charCodeAt(0));
+const menuUp = await fetch(B + "/api/app/menu/photo?workspaceId=" + shop.workspaceId + "&w=1&h=1", { method: "PUT", headers: { "Content-Type": "image/png", Origin: B, Cookie: owner }, body: PNG });
+const bareOwner = await devLogin(`browser-bare-${run}@example.com`, B);
+const bare = (await (await site("/api/app/onboard", bareOwner, { method: "POST", body: JSON.stringify({ businessName: `Bare Shop ${run}` }) })).json()) as { slug: string };
 const newcomer = await devLogin(`browser-new-${run}@example.com`, B); // signed up, no shop yet: sees onboarding
 
 // ---------- Chrome ----------
@@ -106,12 +111,26 @@ try {
     ["Email me a code is handled by the page (not sent as a plain form)", `window.__sub = new Event('submit', { bubbles: true, cancelable: true }); ${q("#stepEmail")}.dispatchEvent(window.__sub); 0`,
       `window.__sub.defaultPrevented === true`],
   ]);
+  check("menu photo added for the checks", menuUp.ok, String(menuUp.status));
   await page("join page", Q, "", [
     ["Report link points at the form", "0", `${q(".reportLink")}.getAttribute('href').endsWith('/report')`],
+    ["See the menu opens the viewer", `${q("#menuBtnJoin")}.click()`, `!${q("#menuView")}.classList.contains('hide') && ${q("#menuCount")}.textContent.includes('photo 1 of 1')`],
+    ["Escape closes the menu", `document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); 0`,
+      `${q("#menuView")}.classList.contains('hide') && document.activeElement === ${q("#menuBtnJoin")}`],
+    ["broken photo shows the message", `MENU[0].url = '/menu/x'; openMenu(); 0`,
+      `new Promise(r => setTimeout(() => r(!${q("#menuFailed")}.classList.contains('hide') && ${q("#menuImg")}.classList.contains('hide')), 1500))`],
+    ["the menu's Take a number closes it", `${q("#menuTake")}.click()`, `${q("#menuView")}.classList.contains('hide') && document.activeElement === ${q("#joinBtn")}`],
     // (A click from here isn't a real tap, so only check that the button started taking a number.)
     ["Take a number starts", `${q("#joinBtn")}.click()`, `${q("#joinBtn")}.textContent === 'Taking a number…'`],
   ]);
-  await page("ticket page", Q + "/t/" + ticket.id);
+  await page("ticket page", Q + "/t/" + ticket.id, "", [
+    ["See the menu opens from the ticket", `${q("#menuBtnWait")}.click()`, `!${q("#menuView")}.classList.contains('hide') && !${q("#menuBar")}.classList.contains('hide') && ${q("#menuTake")}.classList.contains('hide')`],
+    ["next and previous stay on the only photo", `${q("#menuNextBtn")}.click(); ${q("#menuPrevBtn")}.click(); 0`, `${q("#menuCount")}.textContent.includes('photo 1 of 1')`],
+    ["tap to zoom", `${q("#menuImg")}.click()`, `${q("#menuView")}.classList.contains('zoomed')`],
+    ["called while the menu is open closes it", `applyView({ status: 'buzzing', place: null, waitMin: null, claimLeftMs: 300000 }); 0`,
+      `new Promise(r => setTimeout(() => r(${q("#menuView")}.classList.contains('hide') && !${q("#readyView")}.classList.contains('hide')), 1500))`],
+  ]);
+  await page("join page, no menu", "/q/" + bare.slug, "", [["no menu, no button", "0", `${q("#menuBtnJoin")}.classList.contains('hide') && !!${q("#joinBtn")}`]]);
   await page("display", Q + "/display");
   await page("report form", Q + "/report", "", [["send without a reason says what's missing", `${q("#send")}.click()`, `${q("#err")}.textContent.includes("Pick")`]]);
   await page("counter page", Q + "/staff", owner, [

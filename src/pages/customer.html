@@ -106,6 +106,42 @@
   .langbar button{font:inherit;font-size:12px;font-weight:800;letter-spacing:.04em;padding:6px 10px;border:1.5px solid var(--ink);background:transparent;color:var(--ink);cursor:pointer}
   .langbar button:first-child{border-radius:6px 0 0 6px}.langbar button:last-child{border-radius:0 6px 6px 0;border-left:0}
   .langbar button[aria-pressed=true]{background:var(--ink);color:#fff}
+
+  /* menu photos: browse while waiting (spec docs/superpowers/specs/2026-11-30-menu-design.md) */
+  .menuBtn{font:inherit;font-size:16px;font-weight:800;min-height:50px;margin-top:10px;width:100%;border:2px solid var(--ink);border-radius:4px;background:#fff;color:var(--ink);display:flex;align-items:center;justify-content:center;gap:10px;cursor:pointer}
+  .menuBtn .n{font-size:13px;font-weight:600;color:var(--soft)}
+  #menuBtnWait{min-height:56px;border-width:3px;font-size:17px;flex:none}
+  .menuView{position:fixed;inset:0;z-index:50;background:var(--ink);color:#fff;display:flex;flex-direction:column;max-width:440px;margin:0 auto}
+  .menuView.hide{display:none}
+  .mvHead{height:64px;flex:none;padding:0 10px 0 18px;display:flex;align-items:center;gap:10px}
+  .mvHead div{flex:1;display:flex;flex-direction:column;min-width:0}
+  .mvHead b{font-size:17px}
+  #menuCount{font-size:13px;font-weight:500;color:var(--paper);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .mvRound{width:48px;height:48px;flex:none;border:0;border-radius:50%;background:rgba(255,255,255,.12);display:flex;align-items:center;justify-content:center;cursor:pointer}
+  .mvStage{flex:1;min-height:0;position:relative;display:flex;align-items:center;justify-content:center;padding:0 12px;touch-action:pan-y}
+  .mvImgBtn{border:0;padding:0;background:none;max-width:100%;max-height:100%;display:flex;cursor:zoom-in}
+  #menuImg{display:block;max-width:100%;max-height:calc(100dvh - 280px);width:auto;height:auto;object-fit:contain;border-radius:6px;background:#fff}
+  .menuView.zoomed .mvStage{overflow:auto;display:block;touch-action:auto;padding:0}
+  .menuView.zoomed .mvImgBtn{max-width:none;max-height:none;cursor:zoom-out}
+  .menuView.zoomed #menuImg{max-width:none;max-height:none;width:200%;border-radius:0}
+  .menuView.zoomed .mvNav{display:none}
+  .mvFailed{font-size:15px;font-weight:700;color:var(--paper);text-align:center;padding:20px}
+  .mvNav{position:absolute;top:50%;margin-top:-24px;width:48px;height:48px;border:0;border-radius:50%;background:rgba(10,42,74,.82);display:flex;align-items:center;justify-content:center;cursor:pointer}
+  .mvNav:disabled{opacity:.3;cursor:default}
+  .mvNav.prev{left:4px}.mvNav.next{right:4px}
+  .mvDots{flex:none;display:flex;gap:8px;justify-content:center;padding-top:12px}
+  .mvDots span{width:8px;height:8px;border-radius:4px;background:rgba(255,255,255,.35)}
+  .mvDots span.on{width:22px;background:#fff}
+  .mvHint{flex:none;text-align:center;font-size:12px;color:var(--paper);padding:6px 0 0}
+  .mvPay{flex:none;margin:8px 12px 0;padding:8px 12px;border-radius:6px;background:rgba(255,229,138,.14);border:1px solid rgba(255,229,138,.55);display:flex;gap:10px;align-items:flex-start;font-size:13px;line-height:1.4}
+  .mvPay svg{flex:none;margin-top:1px}
+  .mvBar{flex:none;margin:10px 12px 12px;min-height:60px;padding:8px 8px 8px 14px;background:var(--paper);color:var(--ink);border:3px solid var(--ink);border-radius:6px;display:flex;align-items:center;gap:12px}
+  .mvBar .anton{font-size:30px;line-height:1}
+  .mvBar div{flex:1;display:flex;flex-direction:column;gap:2px;min-width:0}
+  .mvBar b{font-size:15px}
+  .mvBar .live{font-size:12px}
+  .mvBar button{font:inherit;font-size:14px;font-weight:800;min-height:44px;padding:0 12px;border:0;border-radius:4px;background:var(--ink);color:#fff;cursor:pointer}
+  #menuTake{flex:none;margin:10px 12px 12px;width:auto}
 </style>__BRAND_CSS__</head><body>
 <div class="page">
   <!-- Language: the counter's choice first; a tap here wins and is remembered on this phone. -->
@@ -151,6 +187,7 @@
       <!-- Bot check: stays empty unless Cloudflare asks this phone for a tap. -->
       <div id="ts"></div>
       <button class="primary" id="joinBtn" style="margin-top:12px" data-click="join">Take a number</button>
+      <button type="button" class="menuBtn hide" id="menuBtnJoin" data-click="openMenu"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 5.5c2.5-1.3 5.5-1.3 9 .8 3.5-2.1 6.5-2.1 9-.8v13c-2.5-1.3-5.5-1.3-9 .8-3.5-2.1-6.5-2.1-9-.8z"/><path d="M12 6.3v13"/></svg><span data-t="menuSee">See the menu</span><span class="n" id="menuNJoin"></span></button>
       <div class="err" id="joinErr" role="alert" style="margin-top:10px"></div>
     </div>
     <div class="tear"><i></i></div>
@@ -184,6 +221,7 @@
         <div class="live off" id="live"><span class="dot"></span><span id="liveText" data-t="connecting">Connecting…</span></div>
       </div>
     </div>
+    <button type="button" class="menuBtn hide" id="menuBtnWait" data-click="openMenu"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 5.5c2.5-1.3 5.5-1.3 9 .8 3.5-2.1 6.5-2.1 9-.8v13c-2.5-1.3-5.5-1.3-9 .8-3.5-2.1-6.5-2.1-9-.8z"/><path d="M12 6.3v13"/></svg><span data-t="menuSeeWait">See the menu while you wait</span></button>
   </div>
 
   <!-- ===== Ready to claim ===== -->
@@ -225,6 +263,29 @@
   </div>
 </div>
 
+<!-- ===== Menu photos (full screen, over the page; closes by itself when the ticket is called) ===== -->
+<div id="menuView" class="menuView hide" role="dialog" aria-modal="true" aria-labelledby="menuTitle">
+  <div class="mvHead">
+    <div><b id="menuTitle" data-t="menuTitle">Menu</b><span id="menuCount"></span></div>
+    <button type="button" class="mvRound" id="menuClose" data-click="closeMenu"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12"/><path d="M18 6L6 18"/></svg></button>
+  </div>
+  <div class="mvStage" id="menuStage">
+    <button type="button" class="mvImgBtn" id="menuZoomBtn" data-click="menuZoom"><img id="menuImg" alt=""></button>
+    <div class="mvFailed hide" id="menuFailed" role="status" data-t="menuFailed">Couldn't load this photo.</div>
+    <button type="button" class="mvNav prev" id="menuPrevBtn" data-click="menuPrev"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
+    <button type="button" class="mvNav next" id="menuNextBtn" data-click="menuNext"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
+  </div>
+  <div class="mvDots" id="menuDots" aria-hidden="true"></div>
+  <div class="mvHint" data-t="menuHint">Swipe for more · tap to zoom</div>
+  <div class="mvPay" role="note"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#FFE58A" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z"/><path d="M9 12l2 2 4-4"/></svg><span><b data-t="menuPayB">Pay at the counter only</b><span data-t="menuPay">, in cash or the shop's GCash there. Never send money from this page.</span></span></div>
+  <div class="mvBar hide" id="menuBar">
+    <span class="anton" id="menuBarNo"></span>
+    <div><b id="menuBarPlace"></b><span class="live"><span class="dot"></span><span data-t="menuBuzz">We'll buzz you, even here.</span></span></div>
+    <button type="button" data-click="closeMenu" data-t="menuMine">My ticket</button>
+  </div>
+  <button type="button" class="primary hide" id="menuTake" data-click="menuTake" data-t="takeBtn">Take a number</button>
+</div>
+
 <script nonce="__NONCE__">
 const ACTIONS = {
   join,
@@ -232,6 +293,12 @@ const ACTIONS = {
   newNumber: () => { location.href = BASE; },
   enablePush: () => enablePush(true),
   setLang: el => setLang(el.dataset.lang),
+  openMenu: el => openMenu(el),
+  closeMenu: () => closeMenu(),
+  menuPrev: () => menuGo(-1),
+  menuNext: () => menuGo(1),
+  menuZoom: () => menuZoom(),
+  menuTake: () => { closeMenu(); $('joinBtn').focus(); },
 };
 // Buttons, fields and forms name the action they run (data-click, data-change, data-input, data-submit);
 // the page's security policy refuses inline event handlers. Only actions listed in ACTIONS can run,
@@ -311,6 +378,24 @@ const WORDS = {
     closedMsg: 'This queue was closed. Please ask the staff.',
     noticeGone: 'That ticket is no longer in the queue. You can join again.',
     newNumber: 'Take a new number',
+    menuSee: 'See the menu',
+    menuSeeWait: 'See the menu while you wait',
+    menuPhoto1: '1 photo',
+    menuPhotos: '{n} photos',
+    menuTitle: 'Menu',
+    menuCount: 'photo {i} of {n}',
+    menuAlt: 'Menu photo {i} of {n}',
+    menuClose: 'Close menu',
+    menuPrev: 'Previous photo',
+    menuNext: 'Next photo',
+    menuZoom: 'Zoom in or out',
+    menuHint: 'Swipe for more · tap to zoom',
+    menuPayB: 'Pay at the counter only',
+    menuPay: ", in cash or the shop's GCash there. Never send money from this page.",
+    menuBuzz: "We'll buzz you, even here.",
+    menuMine: 'My ticket',
+    menuPlace: '{n}{o} in line',
+    menuFailed: "Couldn't load this photo.",
   },
   fil: {
     inAppTitle: 'Nasa Google o Facebook app ka ba?',
@@ -380,6 +465,24 @@ const WORDS = {
     closedMsg: 'Sarado na ang pila na ito. Magtanong sa staff.',
     noticeGone: "Wala na sa pila ang ticket na 'yon. Puwede kang kumuha ulit.",
     newNumber: 'Kumuha ng bagong number',
+    menuSee: 'Tingnan ang menu',
+    menuSeeWait: 'Tingnan ang menu habang naghihintay',
+    menuPhoto1: '1 litrato',
+    menuPhotos: '{n} litrato',
+    menuTitle: 'Menu',
+    menuCount: 'litrato {i} sa {n}',
+    menuAlt: 'Litrato ng menu {i} sa {n}',
+    menuClose: 'Isara ang menu',
+    menuPrev: 'Nakaraang litrato',
+    menuNext: 'Susunod na litrato',
+    menuZoom: 'I-zoom',
+    menuHint: 'I-swipe para sa iba · i-tap para i-zoom',
+    menuPayB: 'Sa counter lang magbayad',
+    menuPay: ', cash man o GCash ng shop doon. Huwag magpadala ng pera mula sa page na ito.',
+    menuBuzz: 'Ibu-buzz ka namin kahit nandito ka.',
+    menuMine: 'Ticket ko',
+    menuPlace: 'Ika-{n} sa pila',
+    menuFailed: 'Hindi ma-load ang litratong ito.',
   },
 };
 // The phone's own choice (EN | FIL), else the ticket's (an iPhone Home Screen app starts with empty storage, and the
@@ -599,7 +702,8 @@ function applyView(v){
   if (ended) return;
   const prev = state;
   state = v.status;
-  if (v.status === 'waiting') return showWaiting(v);
+  if (v.status === 'waiting') { showWaiting(v); if (menuOpen()) menuTexts(); return; }
+  closeMenu(); // called (or finished) while browsing the menu: the ready screen takes over
   if (v.status === 'buzzing' || v.status === 'coming' || v.status === 'noshow') {
     // A new deadline means staff tapped Notify (again): ring.
     const newEnd = v.claimLeftMs == null ? null : Date.now() + v.claimLeftMs;
@@ -662,6 +766,7 @@ function ack(){
 }
 
 function finish(status){
+  closeMenu();
   ended = true; finished = status; stopPolling(); stopRing(); clearInterval(clockTimer);
   if (ws) { try { ws.close(); } catch(e){} ws = null; }
   try{localStorage.removeItem(KEY)}catch(e){}
@@ -704,6 +809,86 @@ setInterval(() => { if (ws && ws.readyState === 1) ws.send('ping'); }, 30000);
 // Phones pause connections in the background; reconnect as soon as the page is visible again.
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && ticket && !ended && !ws) connect(); });
 
+
+// ---------- menu photos: browse while waiting; photos load only when opened ----------
+let menuAt = 0, menuFrom = null, menuX = null, menuSwiped = false;
+const menuOpen = () => !$('menuView').classList.contains('hide');
+function menuButtons(){
+  show('menuBtnJoin', MENU.length > 0);
+  show('menuBtnWait', MENU.length > 0);
+  $('menuNJoin').textContent = MENU.length === 1 ? t('menuPhoto1') : t('menuPhotos', { n: MENU.length });
+}
+function openMenu(from){
+  if (!MENU.length) return;
+  menuFrom = from || document.activeElement;
+  menuAt = 0;
+  show('menuView', true);
+  document.querySelector('.page').inert = true;
+  menuShow();
+  $('menuClose').focus();
+}
+function closeMenu(){
+  if (!menuOpen()) return;
+  show('menuView', false);
+  $('menuView').classList.remove('zoomed');
+  document.querySelector('.page').inert = false;
+  const back = menuFrom; menuFrom = null;
+  if (back && back.focus) back.focus();
+}
+function menuShow(){
+  const p = MENU[menuAt], img = $('menuImg');
+  $('menuView').classList.remove('zoomed');
+  show('menuFailed', false); show('menuImg', true);
+  img.width = p.width; img.height = p.height; img.src = p.url;
+  for (const i of [menuAt - 1, menuAt + 1]) if (MENU[i]) new Image().src = MENU[i].url; // the next swipe is instant
+  $('menuPrevBtn').disabled = menuAt === 0;
+  $('menuNextBtn').disabled = menuAt === MENU.length - 1;
+  $('menuDots').replaceChildren(...MENU.map((_, i) => { const d = document.createElement('span'); if (i === menuAt) d.className = 'on'; return d; }));
+  menuTexts();
+}
+// Words written by the script (and the ticket bar), again when the language or the place in line changes.
+function menuTexts(){
+  const n = MENU.length, i = menuAt + 1;
+  $('menuCount').textContent = (SHOP ? SHOP + ' · ' : '') + t('menuCount', { i, n });
+  $('menuImg').alt = t('menuAlt', { i, n });
+  $('menuClose').setAttribute('aria-label', t('menuClose'));
+  $('menuPrevBtn').setAttribute('aria-label', t('menuPrev'));
+  $('menuNextBtn').setAttribute('aria-label', t('menuNext'));
+  $('menuZoomBtn').setAttribute('aria-label', t('menuZoom'));
+  const waiting = !!ticket && !ended;
+  show('menuBar', waiting);
+  show('menuTake', !ticket && !QUEUE.paused);
+  if (!waiting) return;
+  const v = lastWaiting, p = v && v.place;
+  $('menuBarNo').textContent = pad(ticket.num);
+  $('menuBarPlace').textContent = [p ? t('menuPlace', { n: p, o: ordinal(p) }) : '',
+    v && v.waitMin ? (v.waitMin === 1 ? t('aboutMinute1') : t('aboutMinutes', { n: v.waitMin })) : ''].filter(Boolean).join(' · ');
+}
+function menuGo(step){
+  const next = menuAt + step;
+  if (next < 0 || next >= MENU.length) return;
+  menuAt = next;
+  menuShow();
+}
+function menuZoom(){
+  if (menuSwiped) { menuSwiped = false; return; } // the end of a swipe isn't a tap
+  $('menuView').classList.toggle('zoomed');
+}
+$('menuImg').addEventListener('error', () => { if (!menuOpen()) return; show('menuImg', false); show('menuFailed', true); });
+// Swipe between photos (not while zoomed: then a drag looks around the photo).
+$('menuStage').addEventListener('pointerdown', e => { menuX = $('menuView').classList.contains('zoomed') ? null : e.clientX; });
+$('menuStage').addEventListener('pointerup', e => {
+  if (menuX === null) return;
+  const dx = e.clientX - menuX; menuX = null;
+  if (Math.abs(dx) > 40) { menuSwiped = true; setTimeout(() => { menuSwiped = false; }, 400); menuGo(dx < 0 ? 1 : -1); }
+});
+document.addEventListener('keydown', e => {
+  if (!menuOpen()) return;
+  if (e.key === 'Escape') closeMenu();
+  else if (e.key === 'ArrowRight') menuGo(1);
+  else if (e.key === 'ArrowLeft') menuGo(-1);
+});
+
 // ---------- language ----------
 // Text that depends on the ticket or the queue, written again when the language changes.
 function ticketTexts(){
@@ -726,6 +911,8 @@ function joinTexts(){
 function relabel(){
   document.documentElement.lang = LANG;
   document.querySelectorAll('[data-t]').forEach(el => { el.textContent = t(el.dataset.t); });
+  menuButtons();
+  if (menuOpen()) menuTexts();
   document.querySelectorAll('.langbar [data-lang]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.lang === LANG)));
 }
 function setLang(lang){
