@@ -442,6 +442,12 @@
           </div>
         </div>
         <div class="sec">
+          <h2>Language for customers</h2>
+          <label style="font-size:15px;display:flex;align-items:center;gap:10px;flex-wrap:wrap"><select id="language" class="field" aria-label="Language for customers" style="width:auto;height:44px;font-size:15px">
+            <option value="en">English</option><option value="fil">Taglish</option></select></label>
+          <div class="muted" style="font-size:14px">What customers see first on their phones. They can still switch on their phone (EN | FIL). The TV display follows this.</div>
+        </div>
+        <div class="sec">
           <h2>Claim time</h2>
           <label style="font-size:15px;line-height:44px">Customers have <input type="number" id="claimMinutes" class="field" min="1" max="30" step="1" required style="width:72px;height:44px;font-size:15px;margin:0 6px"> minutes to come after you notify them. Then the ticket shows <b>No show</b>.</label>
         </div>
@@ -1304,6 +1310,7 @@ function showSettings(s){
   $('autoReset').checked = s.autoReset; $('resetTime').value = s.resetTime; $('timeZone').value = s.timeZone;
   $('claimMinutes').value = s.claimMinutes;
   $('nearbyOnly').checked = !!s.nearbyOnly;
+  $('language').value = s.language === 'fil' ? 'fil' : 'en';
   $('shopLoc').textContent = s.shopLat != null ? 'Shop location saved.' : 'Not set yet. Tap this at the counter.';
 }
 // Saves where the shop is, from this phone. Do it at the counter: customers are compared with this spot.
@@ -1336,7 +1343,7 @@ async function saveSettings(e){
   const body = {
     queueName: $('qname').value, autoReset: $('autoReset').checked, resetTime: $('resetTime').value,
     timeZone: $('timeZone').value.trim() || 'Asia/Manila', claimMinutes: Number($('claimMinutes').value),
-    nearbyOnly: $('nearbyOnly').checked,
+    nearbyOnly: $('nearbyOnly').checked, language: $('language').value,
     wifiOn: $('wifiOn').checked, wifiSsid: $('wifiSsid').value, wifiPass: $('wifiPass').value, wifiOpen: $('wifiOpen').checked, wifiStable: $('wifiStable').checked,
   };
   $('settingsMsg').textContent = 'Saving…';
