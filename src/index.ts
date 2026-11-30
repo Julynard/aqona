@@ -316,8 +316,9 @@ async function queueRoute(request: Request, env: Env, row: QueueRow, forward: st
       ticket = d.ticket;
       view = d.ticket ? d.view : null;
       info = d.info;
-      if (d.status === "reset") notice = "The queue was reset for a new day. Please join again.";
-      else if (d.status === "gone") notice = "That ticket is no longer in the queue. You can join again.";
+      // Only which notice: the page words it in the customer's language.
+      if (d.status === "reset") notice = "reset";
+      else if (d.status === "gone") notice = "gone";
     } else {
       info = await internal<QueueInfo>("/api/info");
       if (!info) return notFound();

@@ -102,15 +102,23 @@
   @media (prefers-reduced-motion:reduce){*{animation:none!important}}
   @media (max-height:700px){.place .n{font-size:180px!important}.readybox h1{font-size:56px}.clock{font-size:84px}}
   .shoplogo{height:20px;width:auto;max-width:64px;object-fit:contain;vertical-align:-5px;margin-right:8px;border-radius:3px;background:#fff}
+  .langbar{display:flex;justify-content:flex-end;gap:0;margin:0 0 8px auto;width:max-content}
+  .langbar button{font:inherit;font-size:12px;font-weight:800;letter-spacing:.04em;padding:6px 10px;border:1.5px solid var(--ink);background:transparent;color:var(--ink);cursor:pointer}
+  .langbar button:first-child{border-radius:6px 0 0 6px}.langbar button:last-child{border-radius:0 6px 6px 0;border-left:0}
+  .langbar button[aria-pressed=true]{background:var(--ink);color:#fff}
 </style>__BRAND_CSS__</head><body>
 <div class="page">
+  <!-- Language: the counter's choice first; a tap here wins and is remembered on this phone. -->
+  <div class="langbar" role="group" aria-label="Language">
+    <button type="button" data-click="setLang" data-lang="en" aria-pressed="true">EN</button><button type="button" data-click="setLang" data-lang="fil" aria-pressed="false">FIL</button>
+  </div>
 
   <div class="note hide" id="inApp" role="note">
     <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#0A2A4A" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 9v4"/><path d="M12 17h.01"/><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"/></svg>
     <div class="body">
-      <b>Opened inside Google or Facebook?</b>
-      <span>Alerts won't reach a locked phone from here. Open this page in Chrome or Safari.</span>
-      <a href="#" id="openBrowser">Open in browser</a>
+      <b data-t="inAppTitle">Opened inside Google or Facebook?</b>
+      <span data-t="inAppBody">Alerts won't reach a locked phone from here. Open this page in Chrome or Safari.</span>
+      <a href="#" id="openBrowser" data-t="openBrowser">Open in browser</a>
     </div>
   </div>
 
@@ -122,21 +130,21 @@
     </div>
     <div class="top">
       <div class="head"><span class="shop"></span><span class="counter"></span></div>
-      <h1 class="anton"><span style="font-size:min(52px,13vw)">Take a</span><span style="font-size:min(104px,26vw)">number</span></h1>
+      <h1 class="anton"><span style="font-size:min(52px,13vw)" data-t="takeA">Take a</span><span style="font-size:min(104px,26vw)" data-t="takeNumber">number</span></h1>
       <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:14px">
         <span class="chip" id="ahead"></span>
         <span style="font-size:15px;font-weight:600" id="aheadWait"></span>
       </div>
-      <label for="name">Your name <span>(optional, so staff can call you)</span></label>
+      <label for="name"><span data-t="yourName">Your name</span> <span data-t="yourNameHint">(optional, so staff can call you)</span></label>
       <input id="name" name="name" maxlength="30" autocomplete="given-name" placeholder="Ana">
       <div id="nearPart" class="hide">
         <div class="note" style="margin-top:14px"><div class="body">
-          <b>For people at the shop</b>
-          <span>When you tap "Take a number", allow location so we can check you're here. It's checked once and never saved.</span>
-          <a href="#" id="codeLink">No location? Use a code from the staff</a>
+          <b data-t="nearTitle">For people at the shop</b>
+          <span data-t="nearBody">When you tap "Take a number", allow location so we can check you're here. It's checked once and never saved.</span>
+          <a href="#" id="codeLink" data-t="codeLink">No location? Use a code from the staff</a>
         </div></div>
         <div id="codePart" class="hide">
-          <label for="joinCode">Today's code <span>(ask the staff)</span></label>
+          <label for="joinCode"><span data-t="todaysCode">Today's code</span> <span data-t="askStaff">(ask the staff)</span></label>
           <input id="joinCode" inputmode="numeric" autocomplete="off" maxlength="6" placeholder="0000">
         </div>
       </div>
@@ -149,9 +157,9 @@
     <div class="stub">
       <div class="stubno" id="nextNo" style="font-size:56px;opacity:.35"></div>
       <div class="stubtext">
-        <div style="font-size:15px;font-weight:800;line-height:1.35">No app. No sign-up. No phone number.</div>
-        <div style="font-size:13px;line-height:1.4">We'll notify this phone when it's your turn.</div>
-        <div style="font-size:12px">Powered by <span class="brand"><b>aqo</b>na</span> · <a class="reportLink" href="#">Report this shop</a></div>
+        <div style="font-size:15px;font-weight:800;line-height:1.35" data-t="noApp">No app. No sign-up. No phone number.</div>
+        <div style="font-size:13px;line-height:1.4" data-t="notifyTurn">We'll notify this phone when it's your turn.</div>
+        <div style="font-size:12px">Powered by <span class="brand"><b>aqo</b>na</span> · <a class="reportLink" href="#" data-t="report">Report this shop</a></div>
       </div>
     </div>
   </div>
@@ -161,9 +169,9 @@
     <div class="top">
       <div class="head"><span class="shop"></span><span class="ticketNo"></span></div>
       <div class="placebox">
-        <div class="anton" style="font-size:46px;line-height:1">You're</div>
+        <div class="anton" style="font-size:46px;line-height:1" data-t="placeTop">You're</div>
         <div class="place anton"><span class="n" id="placeN"></span><span class="o" id="placeO"></span></div>
-        <div class="anton" style="font-size:46px;line-height:1">in line</div>
+        <div class="anton" style="font-size:46px;line-height:1" data-t="placeBottom">in line</div>
         <div class="chip hide" id="waitChip"></div>
         <div class="meta" id="meta"></div>
       </div>
@@ -172,8 +180,8 @@
     <div class="stub">
       <div class="stubno ticketNo" style="font-size:64px"></div>
       <div class="stubtext" style="gap:10px">
-        <div style="font-size:15px;font-weight:700;line-height:1.4">We'll buzz this phone when your order is ready. Keep this page open.</div>
-        <div class="live off" id="live"><span class="dot"></span><span id="liveText">Connecting…</span></div>
+        <div style="font-size:15px;font-weight:700;line-height:1.4" data-t="buzzKeepOpen">We'll buzz this phone when your order is ready. Keep this page open.</div>
+        <div class="live off" id="live"><span class="dot"></span><span id="liveText" data-t="connecting">Connecting…</span></div>
       </div>
     </div>
   </div>
@@ -189,8 +197,8 @@
         <div class="clock anton" id="clock"></div>
         <div style="font-size:15px;font-weight:700" id="clockLabel"></div>
       </div>
-      <button class="claim" id="claimBtn" data-click="ack">I'm on my way</button>
-      <div class="thanks hide" id="thanks">Thanks! See you at the counter.</div>
+      <button class="claim" id="claimBtn" data-click="ack" data-t="onMyWay">I'm on my way</button>
+      <div class="thanks hide" id="thanks" data-t="seeYou">Thanks! See you at the counter.</div>
     </div>
   </div>
 
@@ -200,19 +208,19 @@
       <div class="head"><span class="shop"></span><span class="ticketNo"></span></div>
       <h1 class="anton" id="endTitle"></h1>
       <div id="endMsg" role="status"></div>
-      <button class="primary" data-click="newNumber">Take a new number</button>
+      <button class="primary" data-click="newNumber" data-t="newNumber">Take a new number</button>
     </div>
     <div class="tear"><i></i></div>
     <div class="stub" style="height:96px;padding:8px 19px 12px">
       <div class="stubno ticketNo" style="font-size:44px;opacity:.35"></div>
-      <div class="stubtext"><div style="font-size:12px">Powered by <span class="brand"><b>aqo</b>na</span> · <a class="reportLink" href="#">Report this shop</a></div></div>
+      <div class="stubtext"><div style="font-size:12px">Powered by <span class="brand"><b>aqo</b>na</span> · <a class="reportLink" href="#" data-t="report">Report this shop</a></div></div>
     </div>
   </div>
 
   <div class="extras hide" id="extras">
     <button class="primary hide" id="btn"></button>
-    <button class="ghost hide" id="pushBtn" data-click="enablePush">Alert me even if my phone is locked</button>
-    <div class="tip hide" id="iosTip"><b>iPhone:</b> for alerts while your phone is locked, tap <b>Share</b> then <b>Add to Home Screen</b>, and open <b>Aqona</b> from your home screen.</div>
+    <button class="ghost hide" id="pushBtn" data-click="enablePush" data-t="alertLocked">Alert me even if my phone is locked</button>
+    <div class="tip hide" id="iosTip"><b>iPhone:</b> <span data-t="iosTap">for alerts while your phone is locked, tap</span> <b>Share</b><span data-t="iosThen"> then</span> <b>Add to Home Screen</b><span data-t="iosOpen">, and open</span> <b>Aqona</b> <span data-t="iosHome">from your home screen.</span></div>
     <div class="tip" id="warn"></div>
   </div>
 </div>
@@ -223,6 +231,7 @@ const ACTIONS = {
   ack,
   newNumber: () => { location.href = BASE; },
   enablePush: () => enablePush(true),
+  setLang: el => setLang(el.dataset.lang),
 };
 // Buttons, fields and forms name the action they run (data-click, data-change, data-input, data-submit);
 // the page's security policy refuses inline event handlers. Only actions listed in ACTIONS can run,
@@ -232,6 +241,151 @@ for (const type of ['click', 'change', 'input', 'submit']) document.addEventList
   const fn = el && Object.hasOwn(ACTIONS, el.dataset[type]) ? ACTIONS[el.dataset[type]] : null;
   if (fn) fn(el, e);
 });
+// ---------- words: English or Taglish (spec docs/superpowers/specs/2026-11-30-taglish-design.md) ----------
+const WORDS = {
+  en: {
+    inAppTitle: 'Opened inside Google or Facebook?',
+    inAppBody: "Alerts won't reach a locked phone from here. Open this page in Chrome or Safari.",
+    openBrowser: 'Open in browser',
+    takeA: 'Take a',
+    takeNumber: 'number',
+    yourName: 'Your name',
+    yourNameHint: '(optional, so staff can call you)',
+    nearTitle: 'For people at the shop',
+    nearBody: `When you tap "Take a number", allow location so we can check you're here. It's checked once and never saved.`,
+    codeLink: 'No location? Use a code from the staff',
+    todaysCode: "Today's code",
+    askStaff: '(ask the staff)',
+    takeBtn: 'Take a number',
+    taking: 'Taking a number…',
+    noApp: 'No app. No sign-up. No phone number.',
+    notifyTurn: "We'll notify this phone when it's your turn.",
+    report: 'Report this shop',
+    noneAhead: 'No one ahead of you',
+    ahead: '{n} ahead of you',
+    aboutMin: 'about {n} min',
+    errPaused: 'This counter is paused. Please ask the staff.',
+    errFull: 'The queue is full right now. Please ask the staff.',
+    errBusy: 'Too many tries from this network. Wait a minute, then try again.',
+    errCheck: "We couldn't check this phone. Try again, or open this page in Chrome or Safari.",
+    errCode: "That code didn't work. Check it with the staff.",
+    errNoLoc: "We couldn't get your location. Allow location and try again, or ask the staff for today's code.",
+    errAway: "You seem to be away from the shop. Come to the counter, or ask the staff for today's code.",
+    errJoin: 'Could not join. Please try again.',
+    errOffline: 'No connection. Check your internet and try again.',
+    placeTop: "You're",
+    placeBottom: 'in line',
+    aboutMinute1: 'About 1 minute',
+    aboutMinutes: 'About {n} minutes',
+    joined: 'joined {time}',
+    ticket: 'Ticket',
+    buzzKeepOpen: "We'll buzz this phone when your order is ready. Keep this page open.",
+    connecting: 'Connecting…',
+    reconnecting: 'Reconnecting…',
+    live: 'Live. Your place moves the moment the line does.',
+    turnOnAlerts: 'Turn on alerts',
+    alertLocked: 'Alert me even if my phone is locked',
+    iosTap: 'for alerts while your phone is locked, tap',
+    iosThen: ' then',
+    iosOpen: ', and open',
+    iosHome: 'from your home screen.',
+    warnHttps: 'Lock-screen alerts and keeping the screen on need a secure (https) link.',
+    warnBlocked: 'Lock-screen alerts are blocked in your browser settings. Keep this page open.',
+    warnFailed: "Lock-screen alerts couldn't be turned on on this phone. Keep this page open.",
+    warnScreen: 'Your screen may turn off. Keep this page open.',
+    ready: 'Your order is ready.',
+    comeCounter: 'Come to the counter.',
+    leftToClaim: 'left to claim it',
+    onMyWay: "I'm on my way",
+    seeYou: 'Thanks! See you at the counter.',
+    timesUp: "Time's up.",
+    talkStaff: 'Please talk to the staff, they can still serve you.',
+    noShow: "You're marked as a no-show.",
+    doneTitle: 'Thank you!',
+    doneMsg: 'Order collected. Enjoy!',
+    resetTitle: 'New day.',
+    resetMsg: 'The queue was reset for a new day. Please join again.',
+    goneTitle: 'Removed.',
+    goneMsg: 'Your ticket was removed from the queue.',
+    closedTitle: 'Closed.',
+    closedMsg: 'This queue was closed. Please ask the staff.',
+    noticeGone: 'That ticket is no longer in the queue. You can join again.',
+    newNumber: 'Take a new number',
+  },
+  fil: {
+    inAppTitle: 'Nasa Google o Facebook app ka ba?',
+    inAppBody: 'Hindi aabot ang alert sa naka-lock na phone kapag dito mo binuksan. Buksan ito sa Chrome o Safari.',
+    openBrowser: 'Buksan sa browser',
+    takeA: 'Kumuha ng',
+    takeNumber: 'number',
+    yourName: 'Pangalan mo',
+    yourNameHint: '(optional, para matawag ka ng staff)',
+    nearTitle: 'Para sa mga nandito sa shop',
+    nearBody: 'Pag-tap mo ng "Kumuha ng number", i-allow ang location para makita naming nandito ka. Isang beses lang ito titingnan at hindi ise-save.',
+    codeLink: 'Walang location? Gamitin ang code mula sa staff',
+    todaysCode: 'Code ngayong araw',
+    askStaff: '(itanong sa staff)',
+    takeBtn: 'Kumuha ng number',
+    taking: 'Kumukuha ng number…',
+    noApp: 'Walang app. Walang sign-up. Walang phone number.',
+    notifyTurn: 'Aabisuhan namin ang phone na ito pag ikaw na.',
+    report: 'I-report ang shop',
+    noneAhead: "Walang nauuna sa 'yo",
+    ahead: "{n} ang nauuna sa 'yo",
+    aboutMin: 'mga {n} min',
+    errPaused: 'Naka-pause ang counter na ito. Magtanong sa staff.',
+    errFull: 'Puno ang pila ngayon. Magtanong sa staff.',
+    errBusy: 'Sobrang daming try mula sa network na ito. Maghintay ng isang minuto, tapos subukan ulit.',
+    errCheck: 'Hindi namin ma-check ang phone na ito. Subukan ulit, o buksan ito sa Chrome o Safari.',
+    errCode: 'Mali ang code. I-check ito sa staff.',
+    errNoLoc: 'Hindi namin makuha ang location mo. I-allow ang location at subukan ulit, o humingi ng code sa staff.',
+    errAway: 'Mukhang malayo ka sa shop. Pumunta sa counter, o humingi ng code sa staff.',
+    errJoin: 'Hindi makakuha ng number. Subukan ulit.',
+    errOffline: 'Walang connection. I-check ang internet mo at subukan ulit.',
+    placeTop: 'Pang-',
+    placeBottom: 'ka sa pila',
+    aboutMinute1: 'Mga 1 minuto',
+    aboutMinutes: 'Mga {n} minuto',
+    joined: 'pumila {time}',
+    ticket: 'Ticket',
+    buzzKeepOpen: 'Ibu-buzz namin ang phone na ito pag ready na ang order mo. Huwag isara ang page na ito.',
+    connecting: 'Kumokonekta…',
+    reconnecting: 'Kumokonekta ulit…',
+    live: 'Live. Gumagalaw ang puwesto mo kasabay ng pila.',
+    turnOnAlerts: 'I-on ang alerts',
+    alertLocked: 'I-alert ako kahit naka-lock ang phone',
+    iosTap: 'para may alert kahit naka-lock, i-tap ang',
+    iosThen: ', tapos',
+    iosOpen: ', at buksan ang',
+    iosHome: 'mula sa home screen.',
+    warnHttps: 'Kailangan ng secure (https) link para sa lock-screen alerts at para hindi mamatay ang screen.',
+    warnBlocked: 'Naka-block ang lock-screen alerts sa browser settings mo. Huwag isara ang page na ito.',
+    warnFailed: 'Hindi ma-on ang lock-screen alerts sa phone na ito. Huwag isara ang page na ito.',
+    warnScreen: 'Baka mamatay ang screen mo. Huwag isara ang page na ito.',
+    ready: 'Ready na ang order mo.',
+    comeCounter: 'Pumunta na sa counter.',
+    leftToClaim: 'para kunin ito',
+    onMyWay: 'Papunta na ako',
+    seeYou: 'Salamat! Kita tayo sa counter.',
+    timesUp: 'Ubos na ang oras.',
+    talkStaff: 'Kausapin ang staff, puwede ka pa rin nilang asikasuhin.',
+    noShow: 'Na-mark ka bilang no-show.',
+    doneTitle: 'Salamat!',
+    doneMsg: 'Nakuha mo na ang order mo. Enjoy!',
+    resetTitle: 'Bagong araw.',
+    resetMsg: 'Na-reset ang pila para sa bagong araw. Kumuha ulit ng number.',
+    goneTitle: 'Tinanggal.',
+    goneMsg: 'Tinanggal ang ticket mo sa pila.',
+    closedTitle: 'Sarado.',
+    closedMsg: 'Sarado na ang pila na ito. Magtanong sa staff.',
+    noticeGone: "Wala na sa pila ang ticket na 'yon. Puwede kang kumuha ulit.",
+    newNumber: 'Kumuha ng bagong number',
+  },
+};
+// The phone's own choice (EN | FIL), else the counter's language, else English.
+let LANG = (() => { try { const v = localStorage.getItem('aqonaLang'); if (v === 'en' || v === 'fil') return v; } catch (e) {} return null; })()
+  || (__QUEUE__.language === 'fil' ? 'fil' : 'en');
+const t = (key, vars) => String((WORDS[LANG] && WORDS[LANG][key]) || WORDS.en[key] || '').replace(/\{(\w+)\}/g, (_, k) => (vars && k in vars ? vars[k] : ''));
 let ticket = __TICKET__;
 let view = __VIEW__;
 const QUEUE = __QUEUE__;
@@ -249,7 +403,7 @@ const isIOS = /iPad|iPhone|iPod/.test(ua) || (navigator.platform==='MacIntel' &&
 const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
 const pushSupported = secure && 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
 const pad = n => String(n).padStart(3, '0');
-const ordinal = n => (n % 100 >= 11 && n % 100 <= 13) ? 'th' : ({1:'st',2:'nd',3:'rd'}[n % 10] || 'th');
+const ordinal = n => LANG === 'fil' ? '' : (n % 100 >= 11 && n % 100 <= 13) ? 'th' : ({1:'st',2:'nd',3:'rd'}[n % 10] || 'th');
 const show = (id, on) => $(id).classList.toggle('hide', !on);
 const setAll = (sel, text) => document.querySelectorAll(sel).forEach(el => { el.textContent = text; });
 
@@ -324,11 +478,11 @@ function renderAlerts(){
   if (!ticket || ended) return;
   const perm = ('Notification' in window) ? Notification.permission : 'n/a';
   const off = [];
-  if (!secure) off.push('Lock-screen alerts and keeping the screen on need a secure (https) link.');
+  if (!secure) off.push(t('warnHttps'));
   else {
-    if (perm === 'denied') off.push('Lock-screen alerts are blocked in your browser settings. Keep this page open.');
-    else if (pushFailed) off.push("Lock-screen alerts couldn't be turned on on this phone. Keep this page open.");
-    if (!wakeLock && 'wakeLock' in navigator && soundOn) off.push('Your screen may turn off. Keep this page open.');
+    if (perm === 'denied') off.push(t('warnBlocked'));
+    else if (pushFailed) off.push(t('warnFailed'));
+    if (!wakeLock && 'wakeLock' in navigator && soundOn) off.push(t('warnScreen'));
   }
   $('warn').textContent = off.join(' ');
   show('pushBtn', !pushOn && pushSupported && perm !== 'denied' && state !== 'done');
@@ -355,12 +509,7 @@ function tsRender(){
 // The current token, waiting up to `ms` for one. '' if none came (the server then decides).
 function tsGet(ms){ return tsToken ? Promise.resolve(tsToken) : new Promise((res) => { tsWaiters.push(res); setTimeout(() => res(''), ms); }); }
 function tsReset(){ tsToken = ''; if (window.turnstile && tsWidget !== null) turnstile.reset(tsWidget); }
-const JOIN_ERRORS = {
-  paused: 'This counter is paused. Please ask the staff.',
-  full: 'The queue is full right now. Please ask the staff.',
-  busy: 'Too many tries from this network. Wait a minute, then try again.',
-  check: "We couldn't check this phone. Try again, or open this page in Chrome or Safari.",
-};
+const JOIN_ERRORS = { paused: 'errPaused', full: 'errFull', busy: 'errBusy', check: 'errCheck' };
 
 // ---------- only people at the shop ----------
 // Some shops only take numbers from phones at the shop. The page sends this phone's location once
@@ -376,9 +525,9 @@ function hereNow(){
 }
 function nearbyError(code, where){
   showCode();
-  if (code) return "That code didn't work. Check it with the staff.";
-  if (!where) return "We couldn't get your location. Allow location and try again, or ask the staff for today's code.";
-  return "You seem to be away from the shop. Come to the counter, or ask the staff for today's code.";
+  if (code) return t('errCode');
+  if (!where) return t('errNoLoc');
+  return t('errAway');
 }
 
 // ---------- join ----------
@@ -391,22 +540,22 @@ async function join(){
   unlockSound();
   // ask for notification permission inside this same tap (browsers require a tap)
   if (!permP && pushSupported && Notification.permission==='default') permP = Notification.requestPermission();
-  $('joinBtn').disabled = true; $('joinBtn').textContent = 'Taking a number…'; $('joinErr').textContent = '';
+  $('joinBtn').disabled = true; $('joinBtn').textContent = t('taking'); $('joinErr').textContent = '';
   try {
     const code = $('joinCode').value.trim();
     // Both start inside the tap, so the location prompt counts as the customer's own action.
     const [token, where] = await Promise.all([tsGet(15000), QUEUE.nearbyOnly && !code ? hereNow() : null]);
-    const body = { name: $('name').value, key: joinKey, ...(where || {}), ...(code ? { code } : {}) };
+    const body = { name: $('name').value, key: joinKey, lang: LANG, ...(where || {}), ...(code ? { code } : {}) };
     const r = await fetch(BASE+'/api/join',{method:'POST',headers:{'Content-Type':'application/json','x-captcha-response':token},body:JSON.stringify(body)});
     if (!r.ok) {
       const err = (await r.json().catch(() => ({}))).error;
       if (err === 'unavailable') { location.reload(); return; }
-      throw new Error(err === 'nearby' ? nearbyError(code, where) : JOIN_ERRORS[err] || 'Could not join. Please try again.');
+      throw new Error(err === 'nearby' ? nearbyError(code, where) : (JOIN_ERRORS[err] ? t(JOIN_ERRORS[err]) : t('errJoin')));
     }
     ticket = await r.json();
   } catch(e) {
-    $('joinErr').textContent = e.message && !/fetch|network/i.test(e.message) ? e.message : 'No connection. Check your internet and try again.';
-    $('joinBtn').disabled = false; $('joinBtn').textContent = 'Take a number'; joining = false;
+    $('joinErr').textContent = e.message && !/fetch|network/i.test(e.message) ? e.message : t('errOffline');
+    $('joinBtn').disabled = false; $('joinBtn').textContent = t('takeBtn'); joining = false;
     tsReset();
     return;
   }
@@ -426,8 +575,7 @@ function showTicket(){
   document.querySelectorAll('.head .ticketNo, .strip .ticketNo').forEach(el => { el.textContent = 'No. ' + pad(ticket.num); });
   document.querySelectorAll('.stubno.ticketNo').forEach(el => { el.textContent = pad(ticket.num); });
   const joined = new Date(ticket.createdAt).toLocaleTimeString([], {hour:'numeric', minute:'2-digit'});
-  $('meta').textContent = [ticket.name, 'joined ' + joined, COUNTER].filter(Boolean).join(' · ');
-  $('readyWho').textContent = (ticket.name ? ticket.name + ', ticket ' : 'Ticket ') + pad(ticket.num) + (SHOP ? ' · ' + SHOP : '');
+  ticketTexts();
   document.title = 'No. ' + pad(ticket.num);
   show('extras', true);
   applyView(view || { status: 'waiting', place: null, waitMin: null, claimLeftMs: null });
@@ -436,6 +584,7 @@ function showTicket(){
 function setBtn(text, fn){ const b=$('btn'); b.textContent=text; b.onclick=fn; show('btn', true); }
 
 // ---------- what the phone shows, from the server's view of the ticket ----------
+let lastWaiting = null, finished = null, liveOn = false;
 let state = null, ended = false, claimEnd = null, clockTimer = null, tearTimer = null, needsTap = false;
 function showOnly(id){ for (const v of ['joinView','waitView','readyView','endView']) show(v, v === id); }
 
@@ -460,20 +609,18 @@ function applyView(v){
     if (v.status !== 'buzzing') stopRing();
     return;
   }
-  if (v.status === 'done') return finish('Thank you!', 'Order collected. Enjoy!');
-  if (v.status === 'reset') return finish('New day.', 'The queue was reset for a new day. Please join again.');
-  if (v.status === 'gone') return finish('Removed.', 'Your ticket was removed from the queue.');
-  if (v.status === 'closed') return finish('Closed.', 'This queue was closed. Please ask the staff.');
+  if (v.status === 'done' || v.status === 'reset' || v.status === 'gone' || v.status === 'closed') return finish(v.status);
 }
 
 function showWaiting(v){
+  lastWaiting = v;
   showOnly('waitView');
   show('btn', needsTap);
   const p = v.place || 1;
   $('placeN').textContent = p;
   $('placeN').style.fontSize = (p < 10 ? 250 : p < 100 ? 190 : 130) + 'px';
   $('placeO').textContent = ordinal(p);
-  $('waitChip').textContent = v.waitMin ? 'About ' + v.waitMin + (v.waitMin === 1 ? ' minute' : ' minutes') : '';
+  $('waitChip').textContent = v.waitMin ? (v.waitMin === 1 ? t('aboutMinute1') : t('aboutMinutes', { n: v.waitMin })) : '';
   show('waitChip', !!v.waitMin);
 }
 
@@ -493,11 +640,11 @@ function tick(){
   const left = noshow ? 0 : claimEnd ? Math.max(0, Math.ceil((claimEnd - Date.now()) / 1000)) : null;
   show('clockBox', left != null);
   // Claim time over: the headline changes too, so it no longer says the order is ready.
-  $('readyHead').textContent = left === 0 ? "Time's up." : 'Your order is ready.';
-  $('readySub').textContent = left === 0 ? 'Please talk to the staff, they can still serve you.' : 'Come to the counter.';
+  $('readyHead').textContent = left === 0 ? t('timesUp') : t('ready');
+  $('readySub').textContent = left === 0 ? t('talkStaff') : t('comeCounter');
   if (left == null) return;
   $('clock').textContent = Math.floor(left / 60) + ':' + String(left % 60).padStart(2, '0');
-  $('clockLabel').textContent = left > 0 ? 'left to claim it' : "You're marked as a no-show.";
+  $('clockLabel').textContent = left > 0 ? t('leftToClaim') : t('noShow');
   if (left === 0) { clearInterval(clockTimer); stopRing(); show('claimBtn', false); show('thanks', false); }
 }
 
@@ -507,20 +654,20 @@ function ack(){
   fetch(BASE+'/api/ack/'+ticket.id,{method:'POST'}).catch(()=>{});
 }
 
-function finish(title, text){
-  ended = true; stopPolling(); stopRing(); clearInterval(clockTimer);
+function finish(status){
+  ended = true; finished = status; stopPolling(); stopRing(); clearInterval(clockTimer);
   if (ws) { try { ws.close(); } catch(e){} ws = null; }
   try{localStorage.removeItem(KEY)}catch(e){}
   if (wakeLock) wakeLock.release();
-  $('endTitle').textContent = title;
-  $('endMsg').textContent = text;
+  $('endTitle').textContent = t(status + 'Title');
+  $('endMsg').textContent = t(status + 'Msg');
   show('extras', false);
   showOnly('endView');
 }
 
 // ---------- live connection (WebSocket), with slow polling while it is down ----------
 let ws = null, tries = 0, pollTimer = null;
-function setLive(on){ $('live').classList.toggle('off', !on); $('liveText').textContent = on ? 'Live. Your place moves the moment the line does.' : 'Reconnecting…'; }
+function setLive(on){ liveOn = on; $('live').classList.toggle('off', !on); $('liveText').textContent = on ? t('live') : t('reconnecting'); }
 function connect(){
   if (ended) return;
   try { ws = new WebSocket((location.protocol==='https:'?'wss:':'ws:')+'//'+location.host+BASE+'/ws/t/'+ticket.id); }
@@ -550,11 +697,51 @@ setInterval(() => { if (ws && ws.readyState === 1) ws.send('ping'); }, 30000);
 // Phones pause connections in the background; reconnect as soon as the page is visible again.
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && ticket && !ended && !ws) connect(); });
 
+// ---------- language ----------
+// Text that depends on the ticket or the queue, written again when the language changes.
+function ticketTexts(){
+  const joined = new Date(ticket.createdAt).toLocaleTimeString([], {hour:'numeric', minute:'2-digit'});
+  $('meta').textContent = [ticket.name, t('joined', { time: joined }), COUNTER].filter(Boolean).join(' · ');
+  $('readyWho').textContent = (ticket.name ? ticket.name + ', ' + t('ticket').toLowerCase() + ' ' : t('ticket') + ' ') + pad(ticket.num) + (SHOP ? ' · ' + SHOP : '');
+}
+function joinTexts(){
+  // The server only says which notice ("reset" / "gone"); the words are the customer's language.
+  if (NOTICE) { $('noticeText').textContent = NOTICE === 'reset' ? t('resetMsg') : t('noticeGone'); show('notice', true); }
+  const w = QUEUE.waiting || 0;
+  $('ahead').textContent = w === 0 ? t('noneAhead') : t('ahead', { n: w });
+  $('aheadWait').textContent = QUEUE.waitMin ? t('aboutMin', { n: QUEUE.waitMin }) : '';
+  if (QUEUE.paused) $('joinErr').textContent = t('errPaused');
+  if (!joining) $('joinBtn').textContent = t('takeBtn');
+}
+// Every fixed line, the toggle and <html lang>; then whatever this view wrote itself.
+function relabel(){
+  document.documentElement.lang = LANG;
+  document.querySelectorAll('[data-t]').forEach(el => { el.textContent = t(el.dataset.t); });
+  document.querySelectorAll('.langbar [data-lang]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.lang === LANG)));
+}
+function setLang(lang){
+  if (lang !== 'en' && lang !== 'fil') return;
+  LANG = lang;
+  try { localStorage.setItem('aqonaLang', lang); } catch (e) {}
+  relabel();
+  if (!ticket) { joinTexts(); return; }
+  // The ticket remembers it, so the lock-screen alert comes in this language too.
+  fetch(BASE + '/api/lang/' + ticket.id, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ lang }) }).catch(() => {});
+  if (finished) { $('endTitle').textContent = t(finished + 'Title'); $('endMsg').textContent = t(finished + 'Msg'); return; }
+  ticketTexts();
+  if (lastWaiting && state === 'waiting') showWaiting(lastWaiting);
+  if (state === 'buzzing' || state === 'coming' || state === 'noshow') tick();
+  setLive(liveOn);
+  if (needsTap) $('btn').textContent = t('turnOnAlerts');
+  renderAlerts();
+}
+relabel();
+
 // ---------- start ----------
 if (ticket) {
   // Re-opened ticket (refresh, rescan, or opened from iPhone home screen): sound needs a tap again.
   needsTap = true;
-  setBtn('Turn on alerts', () => { needsTap = false; unlockSound(); show('btn', false); keepAwake(); enablePush(true); renderAlerts(); });
+  setBtn(t('turnOnAlerts'), () => { needsTap = false; unlockSound(); show('btn', false); keepAwake(); enablePush(true); renderAlerts(); });
   showTicket();
   if (pushSupported && Notification.permission==='granted') enablePush(false);
 } else {
@@ -562,16 +749,12 @@ if (ticket) {
     try{localStorage.removeItem(KEY)}catch(e){}
     history.replaceState(null,'',BASE);
   }
-  if (NOTICE) { $('noticeText').textContent = NOTICE; show('notice', true); }
-  const w = QUEUE.waiting || 0;
-  $('ahead').textContent = w === 0 ? 'No one ahead of you' : w + ' ahead of you';
-  $('aheadWait').textContent = QUEUE.waitMin ? 'about ' + QUEUE.waitMin + ' min' : '';
+  joinTexts();
   $('nextNo').textContent = pad(QUEUE.nextNum || 1);
   show('nearPart', !!QUEUE.nearbyOnly && !QUEUE.paused);
   // Paused (the shop is over its plan's counter limit): no new numbers; people already waiting are still served.
   if (QUEUE.paused) {
     for (const el of [$('joinBtn'), $('name'), document.querySelector('label[for=name]')]) if (el) el.classList.add('hide');
-    $('joinErr').textContent = 'This counter is paused. Please ask the staff.';
   }
   $('codeLink').onclick = (e) => { e.preventDefault(); showCode(); };
   showOnly('joinView');
