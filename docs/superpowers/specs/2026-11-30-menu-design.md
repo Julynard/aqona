@@ -130,9 +130,10 @@ create index "menu_photo_workspace" on "menu_photo" ("workspace_id", "position")
   payments." The server can't do it on the free plan: Workers Free allows about 10 ms of CPU per request, too
   little to decode a 1600 px photo and scan it, and Workers have no built-in image decoder. So a determined
   person calling the API directly could skip it; the warning line and the shop switch-off cover that. The
-  detector: `BarcodeDetector` where the browser has it, else a QR reader from cdnjs (jsQR), loaded with the
-  page nonce like the existing QR library. Builder picks the exact library; it must catch a QR photographed on
-  a printed sign, not only a clean digital one.
+  detector: `BarcodeDetector` where the browser has it, else html5-qrcode 2.3.8 from cdnjs (it bundles the
+  ZXing reader and needs no Web Worker, which the page's `worker-src 'self'` would block; jsQR isn't on cdnjs),
+  loaded only when the owner adds photos, with an `integrity` hash. It must catch a QR photographed on a printed
+  sign, not only a clean digital one.
 - Reports: a fake "pay here" QR posing as a menu is covered by the existing report reason "It's fake or a scam"
   (`REPORT_REASONS.fake`); no new reason.
 - Storage (builder's call): no overall limit. 10 photos × ~500 KB ≈ 5 MB per shop at most; R2's free storage
@@ -174,7 +175,7 @@ create index "menu_photo_workspace" on "menu_photo" ("workspace_id", "position")
   file-type/size hint.
 - Several files picked at once upload one after another with progress; files beyond 10 are skipped with a
   message saying how many were left out.
-- Delete asks first with the Aqona modal (no browser `confirm`).
+- Delete asks first. The Aqona modal is still design-only, so use `confirm()` like the rest of the counter page.
 - Reorder saves when the photo is dropped (or an arrow is pressed); on a 409 the list reloads.
 - English only (staff pages stay English).
 
