@@ -17,6 +17,9 @@ Status: `[ ]` to do · `[~]` in progress · `[x]` done · `(owner)` = a task onl
     notifications → lock the phone → staff tap Notify → the alert shows.
   - Also try: the screen left on (the page flashes and beeps), and the phone on mobile data instead of Wi-Fi.
   - After the test, check the Worker logs for "push address refused" and add any missing push hosts.
+  - Menu photos (D4): upload one phone photo on the live site (Manage › Menu), then open the shop's page on a phone
+    and tap See the menu. A photo of a printed QR code must be refused on an iPhone and on an Android phone. A portrait
+    phone photo must come out upright. Take screenshots of the menu viewer (zoomed and not) and the Menu page.
 - [x] **A2. Real `VAPID_SUBJECT`.** It is still `mailto:test@example.com`, and push services (Apple especially)
   may refuse alerts. Use the site address (`https:`). This needs no email and no domain.
 - [x] **A3. Sign-in on the live site.** Owner decided (2026-11-28): keep email codes on. They aren't emailed yet

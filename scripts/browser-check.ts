@@ -170,6 +170,10 @@ try {
       later(12000, `${tiles}.length === 10 && /2 photos were left out/.test(${q("#menuMsg")}.textContent) && ${q("#menuFile")}.disabled`)],
     ["reorder with the arrows saves", `window.__ids = ${tiles}.map(t => t.dataset.id); ${q("#menuGrid .mtile [data-click=menuLater]")}.click(); 0`,
       later(2500, `${tiles}[0].dataset.id === window.__ids[1] && ${tiles}[1].dataset.id === window.__ids[0]`)],
+    ["photos keep the phone's rotation (EXIF)", `window.__orient = null; const cib = window.createImageBitmap; window.createImageBitmap = (f, o) => { window.__orient = o && o.imageOrientation; return cib(f, o); };
+      ${plainFile("r.png", "#888")}.then(f => shrinkPhoto(f)).finally(() => { window.createImageBitmap = cib; }); 0`, later(3000, "window.__orient === 'from-image'")],
+    ["two fast arrow clicks make one move, saved once", `window.__ids = ${tiles}.map(t => t.dataset.id); ${q("#menuGrid .mtile [data-click=menuLater]")}.click(); ${q("#menuGrid .mtile [data-click=menuLater]")}.click(); 0`,
+      later(3000, `${tiles}[0].dataset.id === window.__ids[1] && ${tiles}[1].dataset.id === window.__ids[0] && ${tiles}[2].dataset.id === window.__ids[2] && !${q("#menuGrid .mtile [data-click=menuLater]")}.disabled`)],
     ["reorder by dragging saves", `(() => { const ts = ${tiles}; window.__ids = ts.map(t => t.dataset.id); ts[2].scrollIntoView(); const a = ts[0].getBoundingClientRect(), b = ts[2].getBoundingClientRect();
       const ev = (type, x, y, el) => el.dispatchEvent(new PointerEvent(type, { bubbles: true, clientX: x, clientY: y, pointerId: 7, isPrimary: true, pointerType: 'mouse', button: 0 }));
       ev('pointerdown', a.left + 30, a.top + 30, ts[0]); ev('pointermove', b.left + 20, b.top + 20, document); ev('pointermove', b.left + b.width / 2, b.top + b.height / 2, document); ev('pointerup', b.left + b.width / 2, b.top + b.height / 2, document); return 0; })()`,

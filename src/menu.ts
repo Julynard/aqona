@@ -41,10 +41,10 @@ export async function listMenu(db: D1Database, workspaceId: string): Promise<Men
     .bind(workspaceId).all<MenuPhoto>()).results;
 }
 
-/** Adds a photo at the end. False when the shop already has 10 (checked in the same statement, so two uploads at once can't make 11). */
+/** Adds a photo after the last one (after any gap too, so two photos never share a place). False when the shop already has 10 (checked in the same statement, so two uploads at once can't make 11). */
 export async function addMenuPhoto(db: D1Database, workspaceId: string, p: MenuPhoto, now = Date.now()): Promise<boolean> {
   const r = await db.prepare(`insert into "menu_photo" (id, workspace_id, key, position, width, height, created_at)
-    select ?, ?, ?, (select count(*) from "menu_photo" where workspace_id = ?), ?, ?, ?
+    select ?, ?, ?, (select coalesce(max(position), -1) + 1 from "menu_photo" where workspace_id = ?), ?, ?, ?
     where (select count(*) from "menu_photo" where workspace_id = ?) < ${MENU_MAX_PHOTOS}`)
     .bind(p.id, workspaceId, p.key, workspaceId, p.width, p.height, now, workspaceId).run();
   return r.meta.changes === 1;

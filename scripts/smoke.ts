@@ -502,6 +502,14 @@ check("owner deletes a photo", (await menuDelete(menu1[0]!.id)).ok);
 check("deleted menu photo is gone (404)", (await fetch(B + menu1[0]!.url)).status === 404);
 check("odd menu addresses -> 404", (await fetch(B + "/menu/../wrangler.jsonc")).status === 404 && (await fetch(B + "/menu/x")).status === 404);
 const MENU_URL = (await menuOf())[0]!.url; // kept for the turned-off checks below
+// A gap in the order (e.g. after two deletes at once): a new photo still goes last, never beside another.
+localSql(`update "menu_photo" set position = 2 where workspace_id = '${WS_SQL}'`);
+const gapPhoto = await putMenu(PNG);
+const gapId = ((await gapPhoto.json()) as { photo: { id: string } }).photo.id;
+const gapPos = (JSON.parse(execFileSync("npx", ["wrangler", "d1", "execute", "aqona", "--local", "--json", "--command",
+  `select position from menu_photo where id = '${gapId}'`], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] })) as { results: { position: number }[] }[])[0]!.results[0]!.position;
+check("after a gap, a new menu photo goes last", gapPos === 3 && (await menuOf()).at(-1)!.id === gapId, String(gapPos));
+await menuDelete(gapId);
 const otherSlug = ((await (await site("/api/app/me", cookieB)).json()) as { workspaces: { id: string; queues: { slug: string }[] }[] }).workspaces.find((w) => w.id !== WS)!.queues[0]!.slug;
 check("another shop's join page doesn't show this menu", !(await (await fetch(B + "/q/" + otherSlug)).text()).includes(MENU_URL));
 // The live database missing migration 0011 (the 2026-11-29 outage): the customer page still opens, with no menu.
