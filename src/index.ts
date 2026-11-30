@@ -6,7 +6,9 @@ import POSTER_HTML from "./pages/poster.html";
 import CUSTOMER_HTML from "./pages/customer.html";
 import REPORT_HTML from "./pages/report.html";
 import UNAVAILABLE_HTML from "./pages/unavailable.html";
-import { REPORT_REASONS, insertReport, parseReport } from "./moderation.ts";
+import { REPORT_REASONS, insertReport, parseReport, shopsOff } from "./moderation.ts";
+import { MENU_KEY, listMenu, publicMenu, workspaceOfMenuKey } from "./menu.ts";
+import type { MenuPhoto } from "./menu.ts";
 import SW_JS from "./pages/sw.txt";
 import ICON_SVG from "./pages/icon.svg";
 import OG_PNG from "./pages/og.png";
@@ -147,6 +149,19 @@ async function handle(request: Request, env: Env, ctx: ExecutionContext): Promis
     } });
   }
 
+  // Menu photos (every plan). Random keys, cached for good; a turned-off shop's photos are only for Aqona's admins.
+  if (p.startsWith("/menu/") && MENU_KEY.test(p.slice(1))) {
+    const key = p.slice(1);
+    const off = (await shopsOff(env.DB, [workspaceOfMenuKey(key)])).size > 0;
+    if (off && !(await isAdminViewer(env, request))) return new Response("Not found", { status: 404 });
+    const obj = await env.LOGOS.get(key);
+    if (!obj) return new Response("Not found", { status: 404 });
+    return new Response(obj.body, { headers: {
+      "Content-Type": obj.httpMetadata?.contentType ?? "application/octet-stream",
+      "Cache-Control": off ? "private, no-store" : "public, max-age=31536000, immutable", "X-Content-Type-Options": "nosniff",
+    } });
+  }
+
   if (p === "/healthz") return healthResponse(await checkHealth({ db: env.DB, queue: env.QUEUE }));
   if (p === "/sw.js") return send(SW_JS, "application/javascript", { "Service-Worker-Allowed": "/", "Cache-Control": "no-cache" });
   if (p === "/icon.svg") return send(ICON_SVG, "image/svg+xml");
@@ -219,6 +234,12 @@ function unavailable(row: QueueRow, forward: string): Response {
 class ShopOff extends Error {}
 
 /** Whether the visitor is one of Aqona's own people (only checked for a shop that's turned off). */
+// The menu on a customer page. If it can't be read (e.g. migration 0011 not applied yet), the page still opens, with no menu.
+async function menuForPage(db: D1Database, workspaceId: string): Promise<MenuPhoto[]> {
+  try { return await listMenu(db, workspaceId); }
+  catch (e) { console.error("menu: couldn't read the menu", e instanceof Error ? e.message : e); return []; }
+}
+
 async function isAdminViewer(env: Env, request: Request): Promise<boolean> {
   if (!hasSessionCookie(request)) return false;
   const session = await getSession(createAuth(env, request), request);
@@ -335,7 +356,7 @@ async function queueRoute(request: Request, env: Env, row: QueueRow, forward: st
       BRAND_CSS: brandCss(b), LOGO: escHtml(b.logo),
       TICKET: safeJson(ticket), VIEW: safeJson(view), QUEUE: safeJson(info), NOTICE: safeJson(notice), BASE: safeJson(base),
       VAPID: env.VAPID_PUBLIC_KEY || "", MANIFEST: ticket ? `${base}/manifest/${ticket.id}.json` : "/manifest.json",
-      TURNSTILE_SITE: env.TURNSTILE_SITE_KEY,
+      TURNSTILE_SITE: env.TURNSTILE_SITE_KEY, MENU: safeJson(publicMenu(await menuForPage(env.DB, row.workspace_id))),
     }));
   }
 

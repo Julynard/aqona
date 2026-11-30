@@ -25,6 +25,11 @@ const checkout = (await (await site("/api/app/billing/checkout", owner, { method
 const Q = "/q/" + shop.slug;
 const ticket = (await (await fetch(B + Q + "/api/join", { method: "POST", headers: { "Content-Type": "application/json", "CF-Connecting-IP": "10.7.7.7", "x-captcha-response": "XXXX.DUMMY.TOKEN.XXXX" }, body: "{}" })).json()) as { id: string };
 const admin = await devLogin("smoke-admin@aqona.test", B);
+// One menu photo (a 1×1 PNG) on the shop; a second shop with no menu.
+const PNG = Uint8Array.from(atob("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="), (c) => c.charCodeAt(0));
+const menuUp = await fetch(B + "/api/app/menu/photo?workspaceId=" + shop.workspaceId + "&w=1&h=1", { method: "PUT", headers: { "Content-Type": "image/png", Origin: B, Cookie: owner }, body: PNG });
+const bareOwner = await devLogin(`browser-bare-${run}@example.com`, B);
+const bare = (await (await site("/api/app/onboard", bareOwner, { method: "POST", body: JSON.stringify({ businessName: `Bare Shop ${run}` }) })).json()) as { slug: string };
 const newcomer = await devLogin(`browser-new-${run}@example.com`, B); // signed up, no shop yet: sees onboarding
 
 // ---------- Chrome ----------
@@ -106,12 +111,26 @@ try {
     ["Email me a code is handled by the page (not sent as a plain form)", `window.__sub = new Event('submit', { bubbles: true, cancelable: true }); ${q("#stepEmail")}.dispatchEvent(window.__sub); 0`,
       `window.__sub.defaultPrevented === true`],
   ]);
+  check("menu photo added for the checks", menuUp.ok, String(menuUp.status));
   await page("join page", Q, "", [
     ["Report link points at the form", "0", `${q(".reportLink")}.getAttribute('href').endsWith('/report')`],
+    ["See the menu opens the viewer", `${q("#menuBtnJoin")}.click()`, `!${q("#menuView")}.classList.contains('hide') && ${q("#menuCount")}.textContent.includes('photo 1 of 1')`],
+    ["Escape closes the menu", `document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); 0`,
+      `${q("#menuView")}.classList.contains('hide') && document.activeElement === ${q("#menuBtnJoin")}`],
+    ["broken photo shows the message", `MENU[0].url = '/menu/x'; openMenu(); 0`,
+      `new Promise(r => setTimeout(() => r(!${q("#menuFailed")}.classList.contains('hide') && ${q("#menuImg")}.classList.contains('hide')), 1500))`],
+    ["the menu's Take a number closes it", `${q("#menuTake")}.click()`, `${q("#menuView")}.classList.contains('hide') && document.activeElement === ${q("#joinBtn")}`],
     // (A click from here isn't a real tap, so only check that the button started taking a number.)
     ["Take a number starts", `${q("#joinBtn")}.click()`, `${q("#joinBtn")}.textContent === 'Taking a number…'`],
   ]);
-  await page("ticket page", Q + "/t/" + ticket.id);
+  await page("ticket page", Q + "/t/" + ticket.id, "", [
+    ["See the menu opens from the ticket", `${q("#menuBtnWait")}.click()`, `!${q("#menuView")}.classList.contains('hide') && !${q("#menuBar")}.classList.contains('hide') && ${q("#menuTake")}.classList.contains('hide')`],
+    ["next and previous stay on the only photo", `${q("#menuNextBtn")}.click(); ${q("#menuPrevBtn")}.click(); 0`, `${q("#menuCount")}.textContent.includes('photo 1 of 1')`],
+    ["tap to zoom", `${q("#menuImg")}.click()`, `${q("#menuView")}.classList.contains('zoomed')`],
+    ["called while the menu is open closes it", `applyView({ status: 'buzzing', place: null, waitMin: null, claimLeftMs: 300000 }); 0`,
+      `new Promise(r => setTimeout(() => r(${q("#menuView")}.classList.contains('hide') && !${q("#readyView")}.classList.contains('hide')), 1500))`],
+  ]);
+  await page("join page, no menu", "/q/" + bare.slug, "", [["no menu, no button", "0", `${q("#menuBtnJoin")}.classList.contains('hide') && !!${q("#joinBtn")}`]]);
   await page("display", Q + "/display");
   await page("report form", Q + "/report", "", [["send without a reason says what's missing", `${q("#send")}.click()`, `${q("#err")}.textContent.includes("Pick")`]]);
   await page("counter page", Q + "/staff", owner, [
@@ -128,6 +147,34 @@ try {
     // The ticket's Done button goes away once it's done.
     ["Done on a ticket works", `window.__done = document.querySelector('#list [data-a=done]').dataset.id; document.querySelector('#list [data-a=done]').click()`,
       `new Promise(r => setTimeout(() => r(!document.querySelector('#list [data-a=done][data-id="' + window.__done + '"]')), 1500))`],
+  ]);
+  // Menu tab (owner): 9 photos stored, so adding 3 more fits only 1.
+  for (let i = 0; i < 8; i++) await fetch(B + "/api/app/menu/photo?workspaceId=" + shop.workspaceId + "&w=1&h=1", { method: "PUT", headers: { "Content-Type": "image/png", Origin: B, Cookie: owner }, body: PNG });
+  const tiles = `[...document.querySelectorAll('#menuGrid .mtile')]`;
+  const later = (ms: number, cond: string) => `new Promise(r => setTimeout(() => r(${cond}), ${ms}))`;
+  // A QR (drawn by the page's own QR library) on a white margin, as a printed sign would have.
+  const qrBlob = `(async () => { const d = document.createElement('div'); new QRCode(d, { text: 'https://example.com/pay', width: 240, height: 240 }); await new Promise(r => setTimeout(r, 300));
+    const src = d.querySelector('canvas'); const c = document.createElement('canvas'); c.width = c.height = 400; const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, 400, 400); x.drawImage(src, 80, 80);
+    return new Promise(r => c.toBlob(r, 'image/png')); })()`;
+  const plainFile = (name: string, colour: string) => `new Promise(r => { const c = document.createElement('canvas'); c.width = 120; c.height = 80; const x = c.getContext('2d'); x.fillStyle = '${colour}'; x.fillRect(0, 0, 120, 80); c.toBlob(b => r(new File([b], '${name}', { type: 'image/png' })), 'image/png'); })`;
+  await page("counter page: menu", Q + "/staff", owner, [
+    ["the sidebar opens Menu", `${q("[data-click=go][data-key=menu]")}.click()`, later(2000, `location.hash === '#menu' && ${tiles}.length === 9 && ${q("#menuCountOwner")}.textContent === '9 of 10'`)],
+    ["a photo with a QR code is found", `window.__qr = null; ${qrBlob}.then(b => hasQr(b)).then(v => { window.__qr = v; }); 0`, later(9000, "window.__qr === true")],
+    ["a plain photo has no QR code", `window.__plain = null; ${plainFile("a.png", "#c33")}.then(f => hasQr(f)).then(v => { window.__plain = v; }); 0`, later(6000, "window.__plain === false")],
+    // The backup reader (no BarcodeDetector) looks for QR codes only: a barcode or misread text must not block a photo.
+    ["the backup reader looks for QR codes only", `window.__fmt = null; loadQrLib().then(L => { window.__fmt = JSON.stringify(qrScanConfig(L).formatsToSupport) === JSON.stringify([L.Html5QrcodeSupportedFormats.QR_CODE]); }); 0`,
+      later(6000, "window.__fmt === true")],
+    ["unreadable file is refused with a message", `addMenuFiles([new File(['not an image'], 'x.jpg', { type: 'image/jpeg' })]); 0`,
+      later(3000, `/Couldn't read x\.jpg/.test(${q("#menuMsg")}.textContent) && ${tiles}.length === 9`)],
+    ["only the photos that fit are sent", `Promise.all([${plainFile("a.png", "#c33")}, ${plainFile("b.png", "#3c3")}, ${plainFile("c.png", "#33c")}]).then(fs => addMenuFiles(fs)); 0`,
+      later(12000, `${tiles}.length === 10 && /2 photos were left out/.test(${q("#menuMsg")}.textContent) && ${q("#menuFile")}.disabled`)],
+    ["reorder with the arrows saves", `window.__ids = ${tiles}.map(t => t.dataset.id); ${q("#menuGrid .mtile [data-click=menuLater]")}.click(); 0`,
+      later(2500, `${tiles}[0].dataset.id === window.__ids[1] && ${tiles}[1].dataset.id === window.__ids[0]`)],
+    ["reorder by dragging saves", `(() => { const ts = ${tiles}; window.__ids = ts.map(t => t.dataset.id); ts[2].scrollIntoView(); const a = ts[0].getBoundingClientRect(), b = ts[2].getBoundingClientRect();
+      const ev = (type, x, y, el) => el.dispatchEvent(new PointerEvent(type, { bubbles: true, clientX: x, clientY: y, pointerId: 7, isPrimary: true, pointerType: 'mouse', button: 0 }));
+      ev('pointerdown', a.left + 30, a.top + 30, ts[0]); ev('pointermove', b.left + 20, b.top + 20, document); ev('pointermove', b.left + b.width / 2, b.top + b.height / 2, document); ev('pointerup', b.left + b.width / 2, b.top + b.height / 2, document); return 0; })()`,
+      later(2500, `${tiles}[2].dataset.id === window.__ids[0] && ${tiles}[0].dataset.id === window.__ids[1]`)],
+    ["delete asks, then removes the photo", `window.confirm = () => true; ${q("#menuGrid .mtile [data-click=menuDelete]")}.click(); 0`, later(2500, `${tiles}.length === 9 && ${q("#menuCountOwner")}.textContent === '9 of 10'`)],
   ]);
   await page("poster", Q + "/qr", owner);
   if (invite.link) await page("staff invite", new URL(invite.link).pathname);

@@ -274,6 +274,31 @@
     main{padding:20px 16px}
     h1{font-size:40px}
   }
+
+  /* Menu photos (owner, every plan) */
+  .menuhead{display:flex;flex-wrap:wrap;align-items:flex-end;gap:16px;justify-content:space-between}
+  .menuhead label.btn{cursor:pointer;min-height:52px}
+  .menuhead label.btn:has(input:disabled){opacity:.5;cursor:default}
+  .menucard{margin-top:20px;padding:22px 24px;display:flex;flex-direction:column;gap:14px;max-width:1100px}
+  .menutop{display:flex;flex-wrap:wrap;align-items:baseline;gap:12px}.menutop h2{margin:0;font-size:18px}
+  .mcount{font-family:'Space Grotesk',Inter,sans-serif;font-weight:700;color:var(--soft)}
+  .mgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:16px}
+  .mtile{border:2px solid var(--ink);border-radius:8px;overflow:hidden;background:#fff;display:flex;flex-direction:column;cursor:grab;user-select:none}
+  .mtile.dragging{opacity:.4}.mtile.over{outline:3px dashed var(--accent);outline-offset:3px}
+  .mthumb{height:200px;position:relative;background:#F6F7F9;display:flex;align-items:center;justify-content:center}
+  .mthumb img{max-width:100%;max-height:100%;object-fit:contain;pointer-events:none}
+  .mno{position:absolute;top:8px;left:8px;min-width:28px;height:28px;border-radius:14px;background:var(--ink);color:#fff;font-size:14px;font-weight:800;display:flex;align-items:center;justify-content:center}
+  .mgrip{position:absolute;top:6px;right:6px;width:36px;height:36px;border-radius:6px;background:rgba(255,255,255,.9);display:flex;align-items:center;justify-content:center;touch-action:none}
+  .mbar{display:flex;align-items:center;gap:4px;padding:6px;border-top:2px solid var(--ink)}
+  .mico{width:44px;height:44px;border:0;border-radius:6px;background:#F6F7F9;display:flex;align-items:center;justify-content:center;cursor:pointer}
+  .mico:disabled{opacity:.35;cursor:default}
+  .mdel{margin-left:auto;min-height:44px;padding:0 10px;border:0;border-radius:6px;background:none;color:#B42318;font-weight:700;display:flex;align-items:center;gap:6px;cursor:pointer}
+  .madd{min-height:256px;border:2px dashed #9AA6B2;border-radius:8px;background:#FBFCFD;color:var(--soft);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;cursor:pointer;font-weight:800}
+  .madd span{font-size:13px;font-weight:500}
+  .mempty{border:2px dashed #9AA6B2;border-radius:8px;padding:36px 24px;display:flex;flex-direction:column;align-items:center;gap:8px;text-align:center;color:var(--soft)}
+  .mempty b{color:var(--ink);font-size:17px}
+  .mhint{display:flex;gap:10px;align-items:flex-start;font-size:13px;line-height:1.5;color:var(--soft);border-top:1px solid #E3E6EA;padding-top:14px}
+  .mhint svg{flex:none;margin-top:2px}
 </style></head><body>
 <header class="topbar">
   <a class="brand" href="/app" style="text-decoration:none"><b>aqo</b>na</a>
@@ -458,6 +483,22 @@
       </form>
     </section>
 
+    <!-- Menu photos (owner, every plan): customers browse them while they wait -->
+    <section data-tab="menu" class="hide">
+      <div class="menuhead">
+        <div><h1>Menu</h1><div class="sub" style="max-width:720px">Customers see a <b>See the menu</b> button on the Take a number page and on their ticket, so they can browse while they wait. Every counter in this shop shows the same menu.</div></div>
+        <label class="btn acc"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14"/><path d="M5 12h14"/></svg>Add photos<input type="file" id="menuFile" multiple accept="image/png,image/jpeg,image/webp" class="hide" data-change="menuPick"></label>
+      </div>
+      <div class="card menucard">
+        <div class="menutop"><h2>Photos</h2><span class="mcount" id="menuCountOwner"></span><span class="muted" style="margin-left:auto">Drag a photo to change the order customers see. The arrows do the same.</span></div>
+        <span class="msg" id="menuMsg" role="status"></span>
+        <div class="mempty hide" id="menuEmpty"><b>No menu yet</b><span>Take a photo of your menu board or upload your menu design. Until you add one, customers don't see a menu button.</span></div>
+        <div class="mgrid" id="menuGrid"></div>
+        <div class="mhint"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5"/><path d="M12 8h.01"/></svg><span>PNG, JPG or WebP. Photos are made smaller on your phone before they upload, so they open fast on customers' mobile data. Up to 10 photos on every plan. Photos with a QR code in them can't be added, so no one can use a menu to collect payments: customers pay at your counter.</span></div>
+        <div id="qrScanBox" class="hide"></div>
+      </div>
+    </section>
+
     <!-- Branding (owner of a paid shop; Free shops get the upgrade modal) -->
     <section data-tab="branding" class="hide">
       <div><h1>Branding</h1><div class="sub">Your colours and logo on the customer ticket, the QR poster and the display screen.</div></div>
@@ -601,6 +642,10 @@ const ACTIONS = {
   saveBranding: (el, e) => saveBranding(e),
   uploadLogo: el => uploadLogo(el.files[0]),
   removeLogo,
+  menuPick: el => addMenuFiles(el.files),
+  menuEarlier: el => moveMenu(el.dataset.id, MENU_PHOTOS.findIndex(x => x.id === el.dataset.id) - 1),
+  menuLater: el => moveMenu(el.dataset.id, MENU_PHOTOS.findIndex(x => x.id === el.dataset.id) + 1),
+  menuDelete: el => deleteMenu(el.dataset.id),
   resetBranding,
   loadReports,
   loadLog,
@@ -671,7 +716,7 @@ const LOCKED = {
 // Sidebar. "Your plan" shows for owners of paid shops; Free shops get the upgrade modal from the plan chip.
 const groups = () => [
   ['Your counter', [['home','Home'], ['queue','Counter'], ['qr','QR & poster'], ['display','Display screen']]],
-  ...(CAN_MANAGE ? [['Manage', [['team','Team'], ['settings','Settings'], ...(PLAN !== 'free' ? [['plan','Your plan']] : [])]]] : []),
+  ...(CAN_MANAGE ? [['Manage', [['team','Team'], ['menu','Menu'], ['settings','Settings'], ...(PLAN !== 'free' ? [['plan','Your plan']] : [])]]] : []),
   ['Pro', [['branding','Branding',1], ['reports','Reports',1], ['log','Activity log',1]]],
 ];
 // PLAN_KNOWN: /api/app/me has answered. Until then a locked tab can't be told apart from a paid one.
@@ -793,6 +838,143 @@ async function removeLogo(){
   ['dragleave', 'drop'].forEach(t => d.addEventListener(t, () => d.classList.remove('over')));
   d.addEventListener('drop', e => { e.preventDefault(); uploadLogo(e.dataTransfer.files[0]); });
 })();
+
+// ---------- Menu photos (owner, every plan; spec docs/superpowers/specs/2026-11-30-menu-design.md) ----------
+const MENU_MAX = 10, MENU_SIDE = 1600, MENU_AIM = 500 * 1024, MENU_CAP = 700 * 1024;
+const QR_LIB = { src: 'https://cdnjs.cloudflare.com/ajax/libs/html5-qrcode/2.3.8/html5-qrcode.min.js', integrity: 'sha512-r6rDA7W6ZeQhvl8S7yRVQUKVHdexq+GAlNkNNqVC7YyIV+NwqCTJe2hDWCiffTyRNOeGEzRRJ9ifvRm/HCzGYg==' };
+let MENU_PHOTOS = [], menuBusy = false, menuDrag = null, qrLib = null;
+const menuSay = (text, kind) => { const m = $('menuMsg'); m.className = 'msg' + (kind ? ' ' + kind : ''); m.textContent = text; };
+async function loadMenu(){
+  if (!TEAM_WS || !CAN_MANAGE) return;
+  try { MENU_PHOTOS = (await teamApi('/menu?workspaceId=' + encodeURIComponent(TEAM_WS))).photos; renderMenu(); }
+  catch(err) { menuSay(err.message, 'bad'); }
+}
+function renderMenu(){
+  const n = MENU_PHOTOS.length;
+  $('menuCountOwner').textContent = n + ' of ' + MENU_MAX;
+  $('menuFile').disabled = n >= MENU_MAX || menuBusy;
+  $('menuEmpty').classList.toggle('hide', n !== 0);
+  const arrow = d => '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#0A2A4A" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="' + d + '"/></svg>';
+  const grip = '<svg width="18" height="18" viewBox="0 0 24 24" fill="#0A2A4A" aria-hidden="true"><circle cx="9" cy="6" r="1.7"/><circle cx="15" cy="6" r="1.7"/><circle cx="9" cy="12" r="1.7"/><circle cx="15" cy="12" r="1.7"/><circle cx="9" cy="18" r="1.7"/><circle cx="15" cy="18" r="1.7"/></svg>';
+  const bin = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#B42318" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12"/><path d="M9 7V4h6v3"/></svg>';
+  $('menuGrid').innerHTML = MENU_PHOTOS.map((x, i) => '<div class="mtile" data-id="' + esc(x.id) + '">' +
+    '<div class="mthumb"><img src="' + esc(x.url) + '" alt="Menu photo ' + (i + 1) + '" draggable="false"><span class="mno">' + (i + 1) + '</span><span class="mgrip" title="Drag to reorder">' + grip + '</span></div>' +
+    '<div class="mbar"><button type="button" class="mico" data-click="menuEarlier" data-id="' + esc(x.id) + '" aria-label="Move photo ' + (i + 1) + ' earlier"' + (i === 0 ? ' disabled' : '') + '>' + arrow('M15 5l-7 7 7 7') + '</button>' +
+    '<button type="button" class="mico" data-click="menuLater" data-id="' + esc(x.id) + '" aria-label="Move photo ' + (i + 1) + ' later"' + (i === n - 1 ? ' disabled' : '') + '>' + arrow('M9 5l7 7-7 7') + '</button>' +
+    '<button type="button" class="mdel" data-click="menuDelete" data-id="' + esc(x.id) + '" aria-label="Delete photo ' + (i + 1) + '">' + bin + 'Delete</button></div></div>').join('') +
+    (n < MENU_MAX && n > 0 ? '<label class="madd" for="menuFile">+ Add a photo<span>' + (MENU_MAX - n) + ' more allowed</span></label>' : '');
+}
+// Phone photos are 3–5 MB: shrink to 1600 px on the longest side, WebP (JPEG where the browser can't), under about 500 KB.
+async function shrinkPhoto(file){
+  let bmp;
+  try { bmp = await createImageBitmap(file); } catch(e) { throw new Error("Couldn't read " + file.name + '. Use a PNG, JPG or WebP photo.'); }
+  const k = Math.min(1, MENU_SIDE / Math.max(bmp.width, bmp.height));
+  const width = Math.max(1, Math.round(bmp.width * k)), height = Math.max(1, Math.round(bmp.height * k));
+  const c = document.createElement('canvas'); c.width = width; c.height = height;
+  c.getContext('2d').drawImage(bmp, 0, 0, width, height);
+  if (bmp.close) bmp.close();
+  let blob = null;
+  for (const q of [0.85, 0.75, 0.65, 0.5]) {
+    blob = await new Promise(r => c.toBlob(r, 'image/webp', q));
+    if (!blob || blob.type !== 'image/webp') blob = await new Promise(r => c.toBlob(r, 'image/jpeg', q));
+    if (blob && blob.size <= MENU_AIM) break;
+  }
+  if (!blob || blob.size > MENU_CAP) throw new Error(file.name + ' is too big, even made smaller.');
+  return { blob, width, height };
+}
+// The QR reader (cdnjs) loads only when it's needed: the first photo on a browser without BarcodeDetector.
+function loadQrLib(){
+  if (!qrLib) qrLib = new Promise((ok, no) => {
+    const sc = document.createElement('script');
+    sc.src = QR_LIB.src; sc.integrity = QR_LIB.integrity; sc.crossOrigin = 'anonymous'; sc.referrerPolicy = 'no-referrer';
+    sc.onload = () => ok(window.__Html5QrcodeLibrary__);
+    sc.onerror = () => { qrLib = null; no(new Error('QR reader did not load')); };
+    document.head.appendChild(sc);
+  });
+  return qrLib;
+}
+// QR codes only: a barcode on a photo (or text the 1D readers misread) must not block it.
+const qrScanConfig = lib => ({ verbose: false, formatsToSupport: [lib.Html5QrcodeSupportedFormats.QR_CODE] });
+// A photo with a QR code could be a "scan to pay" scam, so it can't go on a menu.
+async function hasQr(blob){
+  if ('BarcodeDetector' in window) {
+    try {
+      if ((await BarcodeDetector.getSupportedFormats()).includes('qr_code')) {
+        const bmp = await createImageBitmap(blob);
+        return (await new BarcodeDetector({ formats: ['qr_code'] }).detect(bmp)).length > 0;
+      }
+    } catch(e) {}
+  }
+  let lib;
+  try { lib = await loadQrLib(); } catch(e) { return false; } // reader unavailable: the customer warning and the shop switch-off still cover it
+  const file = blob instanceof File ? blob : new File([blob], 'photo', { type: blob.type || 'image/png' });
+  try { await new lib.Html5Qrcode('qrScanBox', qrScanConfig(lib)).scanFile(file, false); return true; }
+  catch(e) { return false; } // "no code found"
+}
+async function addMenuFiles(list){
+  const files = [...(list || [])];
+  if (!files.length || menuBusy) return;
+  const take = files.slice(0, Math.max(0, MENU_MAX - MENU_PHOTOS.length)), left = files.length - take.length;
+  const notes = left ? [left + (left === 1 ? ' photo was' : ' photos were') + ' left out: the menu holds up to ' + MENU_MAX + '.'] : [];
+  menuBusy = true; $('menuFile').disabled = true;
+  let added = 0;
+  for (let i = 0; i < take.length; i++) {
+    const f = take[i];
+    menuSay('Adding ' + (i + 1) + ' of ' + take.length + '…');
+    try {
+      const { blob, width, height } = await shrinkPhoto(f);
+      if (await hasQr(blob)) throw new Error(f.name + ": This photo has a QR code. Menu photos can't have QR codes, so no one can use a menu to collect payments.");
+      const r = await fetch('/api/app/menu/photo?workspaceId=' + encodeURIComponent(TEAM_WS) + '&w=' + width + '&h=' + height, { method: 'PUT', headers: { 'Content-Type': blob.type }, body: blob });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(f.name + ': ' + (d.error || 'Could not add it.'));
+      added++;
+    } catch(err) { notes.push(err.message); }
+  }
+  menuBusy = false; $('menuFile').value = '';
+  await loadMenu();
+  menuSay([added ? (added === 1 ? '1 photo added.' : added + ' photos added.') : '', ...notes].filter(Boolean).join(' '), notes.length ? 'bad' : 'good');
+}
+async function moveMenu(id, to){
+  const ids = MENU_PHOTOS.map(x => x.id), from = ids.indexOf(id);
+  if (from < 0 || to < 0 || to >= ids.length || from === to) return;
+  ids.splice(to, 0, ids.splice(from, 1)[0]);
+  MENU_PHOTOS = ids.map(i => MENU_PHOTOS.find(x => x.id === i)); renderMenu(); // shows at once
+  try { await teamApi('/menu/order', { method: 'PUT', body: JSON.stringify({ workspaceId: TEAM_WS, ids }) }); menuSay('Order saved.', 'good'); }
+  catch(err) { menuSay(err.message, 'bad'); } // e.g. "The menu changed. Reload." (another tab): the list below is the saved one
+  await loadMenu();
+}
+async function deleteMenu(id){
+  if (!confirm("Delete this menu photo? Customers won't see it any more.")) return;
+  try { await teamApi('/menu/photo/' + encodeURIComponent(id) + '?workspaceId=' + encodeURIComponent(TEAM_WS), { method: 'DELETE' }); menuSay('Photo deleted.', 'good'); }
+  catch(err) { menuSay(err.message, 'bad'); }
+  await loadMenu();
+}
+// Drag to reorder: mouse anywhere on a photo; on a touch screen by the grip, so the page still scrolls.
+$('menuGrid').addEventListener('pointerdown', e => {
+  const tile = e.target.closest('.mtile');
+  if (!tile || e.button !== 0 || e.target.closest('button') || (e.pointerType === 'touch' && !e.target.closest('.mgrip'))) return;
+  menuDrag = { id: tile.dataset.id, tile, x: e.clientX, y: e.clientY, on: false, over: null };
+  e.preventDefault();
+});
+document.addEventListener('pointermove', e => {
+  if (!menuDrag) return;
+  if (!menuDrag.on && Math.hypot(e.clientX - menuDrag.x, e.clientY - menuDrag.y) < 8) return;
+  menuDrag.on = true; menuDrag.tile.classList.add('dragging');
+  const el = document.elementFromPoint(e.clientX, e.clientY), over = el && el.closest('#menuGrid .mtile');
+  if (menuDrag.over && menuDrag.over !== over) menuDrag.over.classList.remove('over');
+  menuDrag.over = over && over !== menuDrag.tile ? over : null;
+  if (menuDrag.over) menuDrag.over.classList.add('over');
+});
+const menuDrop = move => {
+  if (!menuDrag) return;
+  const d = menuDrag; menuDrag = null;
+  d.tile.classList.remove('dragging');
+  if (!d.over) return;
+  d.over.classList.remove('over');
+  if (move) moveMenu(d.id, MENU_PHOTOS.findIndex(x => x.id === d.over.dataset.id));
+};
+document.addEventListener('pointerup', () => menuDrop(true));
+document.addEventListener('pointercancel', () => menuDrop(false));
 
 // ---------- Reports (owner of a paid shop) ----------
 const fmtN = n => n.toLocaleString('en-PH');
@@ -1062,9 +1244,10 @@ function go(key){
     else if (key === 'plan' && !CAN_MANAGE) key = tab === key ? 'queue' : tab; // staff: only the owner manages the plan
     else if (PLAN === 'free') { openUpgrade(key); key = tab === key ? 'queue' : tab; }
   }
-  tab = LOCKED[key] || SOON[key] || ['queue','qr','display'].includes(key) || (CAN_MANAGE && ['team','settings','plan'].includes(key)) ? key : 'queue';
+  tab = LOCKED[key] || SOON[key] || ['queue','qr','display'].includes(key) || (CAN_MANAGE && ['team','menu','settings','plan'].includes(key)) ? key : 'queue';
   if (location.hash.slice(1) !== tab) history.replaceState(null, '', '#' + tab);
   if (tab === 'team') loadTeam();
+  if (tab === 'menu') loadMenu();
   if (tab === 'plan') renderPlan();
   if (tab === 'branding' && CAN_MANAGE) loadBranding();
   if (tab === 'reports' && CAN_MANAGE) loadReports();
