@@ -32,8 +32,8 @@ Status: `[ ]` to do · `[~]` in progress · `[x]` done · `(owner)` = a task onl
 - [ ] **A7. Safe deploys** (owner). Every merge to `main` deploys the live site (Cloudflare Workers Builds) without
   database changes; on 2026-11-29 that took the queue pages down until a rollback. Set the build's deploy command to
   `npm run deploy` (Cloudflare dashboard → Workers → aqona → Settings → Build) so database changes run first.
-- [~] **A8. Free plan: 300 tickets a day.** Shown ("Today: 9 of 300 tickets") but not enforced yet. At the limit,
-  new customers see "This counter is full for today. Please ask the staff."; staff get a warning from 250.
+- [x] **A8. Free plan: 300 tickets a day.** A nudge, not a wall (#57): customers keep getting numbers (up to the
+  999-a-day cap); the owner and staff see the count and an upgrade nudge past 300.
 
 ## B. Ready to take money
 
@@ -59,7 +59,8 @@ Status: `[ ]` to do · `[~]` in progress · `[x]` done · `(owner)` = a task onl
 
 - [x] **D1. Abuse protection.** "Report this shop" on customer pages, an admin switch to turn a shop off, and
   "Clear waiting" for staff (#54).
-- [ ] **D2. Filipino/Taglish wording**, starting with the customer pages.
+- [x] **D2. Filipino/Taglish wording** on the customer pages, the lock-screen alert and the TV display (#58).
+  Each counter picks English or Taglish; customers can switch with EN | FIL. Staff pages stay in English.
 - [ ] **D3. Sign-in and email screens** from the design canvas (after email sending exists).
 
 ## Later, once there's money
@@ -77,5 +78,4 @@ Status: `[ ]` to do · `[~]` in progress · `[x]` done · `(owner)` = a task onl
 
 - [x] Strict CSP `script-src` with per-page nonces; no inline handlers (#55).
 - [x] `onclick="removeStaff(...)"` in the staff team list → `data-` attributes (#55).
-- [ ] The comment at the top of `src/plans.ts` says only the counter limit is checked. Staff limits and paid
-  features are checked too now (fixed with A8).
+- [x] The comment at the top of `src/plans.ts` now lists every limit that is checked (#57).
