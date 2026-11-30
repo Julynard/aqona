@@ -8,6 +8,7 @@ import REPORT_HTML from "./pages/report.html";
 import UNAVAILABLE_HTML from "./pages/unavailable.html";
 import { REPORT_REASONS, insertReport, parseReport, shopsOff } from "./moderation.ts";
 import { MENU_KEY, listMenu, publicMenu, workspaceOfMenuKey } from "./menu.ts";
+import type { MenuPhoto } from "./menu.ts";
 import SW_JS from "./pages/sw.txt";
 import ICON_SVG from "./pages/icon.svg";
 import OG_PNG from "./pages/og.png";
@@ -233,6 +234,12 @@ function unavailable(row: QueueRow, forward: string): Response {
 class ShopOff extends Error {}
 
 /** Whether the visitor is one of Aqona's own people (only checked for a shop that's turned off). */
+// The menu on a customer page. If it can't be read (e.g. migration 0011 not applied yet), the page still opens, with no menu.
+async function menuForPage(db: D1Database, workspaceId: string): Promise<MenuPhoto[]> {
+  try { return await listMenu(db, workspaceId); }
+  catch (e) { console.error("menu: couldn't read the menu", e instanceof Error ? e.message : e); return []; }
+}
+
 async function isAdminViewer(env: Env, request: Request): Promise<boolean> {
   if (!hasSessionCookie(request)) return false;
   const session = await getSession(createAuth(env, request), request);
@@ -349,7 +356,7 @@ async function queueRoute(request: Request, env: Env, row: QueueRow, forward: st
       BRAND_CSS: brandCss(b), LOGO: escHtml(b.logo),
       TICKET: safeJson(ticket), VIEW: safeJson(view), QUEUE: safeJson(info), NOTICE: safeJson(notice), BASE: safeJson(base),
       VAPID: env.VAPID_PUBLIC_KEY || "", MANIFEST: ticket ? `${base}/manifest/${ticket.id}.json` : "/manifest.json",
-      TURNSTILE_SITE: env.TURNSTILE_SITE_KEY, MENU: safeJson(publicMenu(await listMenu(env.DB, row.workspace_id))),
+      TURNSTILE_SITE: env.TURNSTILE_SITE_KEY, MENU: safeJson(publicMenu(await menuForPage(env.DB, row.workspace_id))),
     }));
   }
 

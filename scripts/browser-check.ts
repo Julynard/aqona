@@ -161,6 +161,9 @@ try {
     ["the sidebar opens Menu", `${q("[data-click=go][data-key=menu]")}.click()`, later(2000, `location.hash === '#menu' && ${tiles}.length === 9 && ${q("#menuCountOwner")}.textContent === '9 of 10'`)],
     ["a photo with a QR code is found", `window.__qr = null; ${qrBlob}.then(b => hasQr(b)).then(v => { window.__qr = v; }); 0`, later(9000, "window.__qr === true")],
     ["a plain photo has no QR code", `window.__plain = null; ${plainFile("a.png", "#c33")}.then(f => hasQr(f)).then(v => { window.__plain = v; }); 0`, later(6000, "window.__plain === false")],
+    // The backup reader (no BarcodeDetector) looks for QR codes only: a barcode or misread text must not block a photo.
+    ["the backup reader looks for QR codes only", `window.__fmt = null; loadQrLib().then(L => { window.__fmt = JSON.stringify(qrScanConfig(L).formatsToSupport) === JSON.stringify([L.Html5QrcodeSupportedFormats.QR_CODE]); }); 0`,
+      later(6000, "window.__fmt === true")],
     ["unreadable file is refused with a message", `addMenuFiles([new File(['not an image'], 'x.jpg', { type: 'image/jpeg' })]); 0`,
       later(3000, `/Couldn't read x\.jpg/.test(${q("#menuMsg")}.textContent) && ${tiles}.length === 9`)],
     ["only the photos that fit are sent", `Promise.all([${plainFile("a.png", "#c33")}, ${plainFile("b.png", "#3c3")}, ${plainFile("c.png", "#33c")}]).then(fs => addMenuFiles(fs)); 0`,

@@ -504,6 +504,11 @@ check("odd menu addresses -> 404", (await fetch(B + "/menu/../wrangler.jsonc")).
 const MENU_URL = (await menuOf())[0]!.url; // kept for the turned-off checks below
 const otherSlug = ((await (await site("/api/app/me", cookieB)).json()) as { workspaces: { id: string; queues: { slug: string }[] }[] }).workspaces.find((w) => w.id !== WS)!.queues[0]!.slug;
 check("another shop's join page doesn't show this menu", !(await (await fetch(B + "/q/" + otherSlug)).text()).includes(MENU_URL));
+// The live database missing migration 0011 (the 2026-11-29 outage): the customer page still opens, with no menu.
+localSql('alter table "menu_photo" rename to "menu_photo_hidden"');
+const noTable = await fetch(B + Q);
+localSql('alter table "menu_photo_hidden" rename to "menu_photo"');
+check("without the menu table the join page still opens, with no menu", noTable.status === 200 && (await noTable.text()).includes("const MENU = [];"), String(noTable.status));
 check("owner removes B again", (await site("/api/app/members/remove", cookieA, { method: "POST", body: JSON.stringify({ workspaceId: WS, userId: bId }) })).ok);
 check("reports for an unknown counter -> 404", (await site("/api/app/reports?workspaceId=" + WS + "&queueId=nope", cookieA)).status === 404);
 // ---------- activity log (paid plans) ----------

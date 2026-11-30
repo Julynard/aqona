@@ -893,6 +893,8 @@ function loadQrLib(){
   });
   return qrLib;
 }
+// QR codes only: a barcode on a photo (or text the 1D readers misread) must not block it.
+const qrScanConfig = lib => ({ verbose: false, formatsToSupport: [lib.Html5QrcodeSupportedFormats.QR_CODE] });
 // A photo with a QR code could be a "scan to pay" scam, so it can't go on a menu.
 async function hasQr(blob){
   if ('BarcodeDetector' in window) {
@@ -906,7 +908,7 @@ async function hasQr(blob){
   let lib;
   try { lib = await loadQrLib(); } catch(e) { return false; } // reader unavailable: the customer warning and the shop switch-off still cover it
   const file = blob instanceof File ? blob : new File([blob], 'photo', { type: blob.type || 'image/png' });
-  try { await new lib.Html5Qrcode('qrScanBox', { verbose: false }).scanFile(file, false); return true; }
+  try { await new lib.Html5Qrcode('qrScanBox', qrScanConfig(lib)).scanFile(file, false); return true; }
   catch(e) { return false; } // "no code found"
 }
 async function addMenuFiles(list){
