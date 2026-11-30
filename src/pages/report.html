@@ -116,7 +116,9 @@ function relabel(){
   $('head').textContent = SHOP ? t('titleShop', { shop: SHOP }) : t('titleNoShop');
   document.querySelectorAll('[data-t]').forEach(el => { el.textContent = t(el.dataset.t); });
   // The reasons (fake, offensive, spam, other) are words too.
-  document.querySelectorAll('#reasons label.opt').forEach(el => { el.querySelector('span').textContent = t(el.querySelector('input').value); });
+  // (A reason with no words yet shows the server's English label.)
+  document.querySelectorAll('#reasons label.opt').forEach(el => { const k = el.querySelector('input').value; el.querySelector('span').textContent = t(k) || REASONS[k]; });
+  document.title = t('titleNoShop') + ' · Aqona';
   document.querySelectorAll('.langbar [data-lang]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.lang === LANG)));
 }
 function setLang(lang){

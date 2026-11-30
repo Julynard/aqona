@@ -44,17 +44,20 @@ const WORDS = {
     title: 'This shop is unavailable.',
     sub: "You can't take a number here right now.",
     report: 'Report this shop',
+    pageTitle: 'Unavailable',
   },
   fil: {
     title: 'Hindi available ang shop na ito.',
     sub: 'Hindi ka makakakuha ng number dito ngayon.',
     report: 'I-report ang shop',
+    pageTitle: 'Hindi available',
   },
 };
 let LANG = (() => { try { const v = localStorage.getItem('aqonaLang'); if (v === 'en' || v === 'fil') return v; } catch (e) {} return 'en'; })();
 const t = key => (WORDS[LANG] && WORDS[LANG][key]) || WORDS.en[key];
 function relabel(){
   document.documentElement.lang = LANG;
+  document.title = t('pageTitle') + ' · Aqona';
   document.querySelectorAll('[data-t]').forEach(el => { el.textContent = t(el.dataset.t); });
   document.querySelectorAll('.langbar [data-lang]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.lang === LANG)));
 }

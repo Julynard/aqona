@@ -676,3 +676,15 @@ test("a ticket keeps its customer's language, and the alert uses it over the cou
   assert.equal(q.setLang(fil.id, "xx"), false);
   assert.equal(q.setLang("000000000000", "fil"), false);
 });
+
+test("the ticket's language goes to its page, and a repeated join can change it", () => {
+  const q = new QueueCore();
+  const key = "b".repeat(32);
+  const first = join(q, { key, lang: "en" } as never);
+  assert.equal(q.publicTicket(first.ticket).lang, "en");
+  const again = join(q, { key, lang: "fil" } as never); // the reply was lost, the customer switched and tapped again
+  assert.equal(again.created, false);
+  assert.equal(again.ticket.lang, "fil");
+  const none = join(q).ticket;
+  assert.equal(q.publicTicket(none).lang, null);
+});

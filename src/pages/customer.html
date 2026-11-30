@@ -382,8 +382,11 @@ const WORDS = {
     newNumber: 'Kumuha ng bagong number',
   },
 };
-// The phone's own choice (EN | FIL), else the counter's language, else English.
-let LANG = (() => { try { const v = localStorage.getItem('aqonaLang'); if (v === 'en' || v === 'fil') return v; } catch (e) {} return null; })()
+// The phone's own choice (EN | FIL), else the ticket's (an iPhone Home Screen app starts with empty storage, and the
+// alert uses the ticket's), else the counter's language, else English. CHOSEN is only a choice made on this phone:
+// a ticket gets a language of its own only then, so otherwise its alert follows the counter.
+let CHOSEN = (() => { try { const v = localStorage.getItem('aqonaLang'); if (v === 'en' || v === 'fil') return v; } catch (e) {} return null; })();
+let LANG = CHOSEN || ((__TICKET__ || {}).lang === 'en' || (__TICKET__ || {}).lang === 'fil' ? (__TICKET__ || {}).lang : null)
   || (__QUEUE__.language === 'fil' ? 'fil' : 'en');
 const t = (key, vars) => String((WORDS[LANG] && WORDS[LANG][key]) || WORDS.en[key] || '').replace(/\{(\w+)\}/g, (_, k) => (vars && k in vars ? vars[k] : ''));
 let ticket = __TICKET__;
@@ -525,9 +528,9 @@ function hereNow(){
 }
 function nearbyError(code, where){
   showCode();
-  if (code) return t('errCode');
-  if (!where) return t('errNoLoc');
-  return t('errAway');
+  if (code) return 'errCode';
+  if (!where) return 'errNoLoc';
+  return 'errAway';
 }
 
 // ---------- join ----------
@@ -540,21 +543,23 @@ async function join(){
   unlockSound();
   // ask for notification permission inside this same tap (browsers require a tap)
   if (!permP && pushSupported && Notification.permission==='default') permP = Notification.requestPermission();
-  $('joinBtn').disabled = true; $('joinBtn').textContent = t('taking'); $('joinErr').textContent = '';
+  $('joinBtn').disabled = true; $('joinBtn').textContent = t('taking'); $('joinErr').textContent = ''; joinErrKey = null;
   try {
     const code = $('joinCode').value.trim();
     // Both start inside the tap, so the location prompt counts as the customer's own action.
     const [token, where] = await Promise.all([tsGet(15000), QUEUE.nearbyOnly && !code ? hereNow() : null]);
-    const body = { name: $('name').value, key: joinKey, lang: LANG, ...(where || {}), ...(code ? { code } : {}) };
+    const body = { name: $('name').value, key: joinKey, ...(CHOSEN ? { lang: CHOSEN } : {}), ...(where || {}), ...(code ? { code } : {}) };
     const r = await fetch(BASE+'/api/join',{method:'POST',headers:{'Content-Type':'application/json','x-captcha-response':token},body:JSON.stringify(body)});
     if (!r.ok) {
       const err = (await r.json().catch(() => ({}))).error;
       if (err === 'unavailable') { location.reload(); return; }
-      throw new Error(err === 'nearby' ? nearbyError(code, where) : (JOIN_ERRORS[err] ? t(JOIN_ERRORS[err]) : t('errJoin')));
+      throw new Error(err === 'nearby' ? nearbyError(code, where) : (JOIN_ERRORS[err] || 'errJoin'));
     }
     ticket = await r.json();
   } catch(e) {
-    $('joinErr').textContent = e.message && !/fetch|network/i.test(e.message) ? e.message : t('errOffline');
+    // Errors are kept as word keys, so switching language rewrites them too.
+    joinErrKey = e.message && Object.hasOwn(WORDS.en, e.message) ? e.message : 'errOffline';
+    $('joinErr').textContent = t(joinErrKey);
     $('joinBtn').disabled = false; $('joinBtn').textContent = t('takeBtn'); joining = false;
     tsReset();
     return;
@@ -584,7 +589,7 @@ function showTicket(){
 function setBtn(text, fn){ const b=$('btn'); b.textContent=text; b.onclick=fn; show('btn', true); }
 
 // ---------- what the phone shows, from the server's view of the ticket ----------
-let lastWaiting = null, finished = null, liveOn = false;
+let lastWaiting = null, finished = null, liveOn = null, joinErrKey = null;
 let state = null, ended = false, claimEnd = null, clockTimer = null, tearTimer = null, needsTap = false;
 function showOnly(id){ for (const v of ['joinView','waitView','readyView','endView']) show(v, v === id); }
 
@@ -711,7 +716,9 @@ function joinTexts(){
   $('ahead').textContent = w === 0 ? t('noneAhead') : t('ahead', { n: w });
   $('aheadWait').textContent = QUEUE.waitMin ? t('aboutMin', { n: QUEUE.waitMin }) : '';
   if (QUEUE.paused) $('joinErr').textContent = t('errPaused');
-  if (!joining) $('joinBtn').textContent = t('takeBtn');
+  else if (joinErrKey) $('joinErr').textContent = t(joinErrKey);
+  $('joinBtn').textContent = joining ? t('taking') : t('takeBtn');
+  document.title = t('takeBtn');
 }
 // Every fixed line, the toggle and <html lang>; then whatever this view wrote itself.
 function relabel(){
@@ -721,7 +728,7 @@ function relabel(){
 }
 function setLang(lang){
   if (lang !== 'en' && lang !== 'fil') return;
-  LANG = lang;
+  LANG = CHOSEN = lang;
   try { localStorage.setItem('aqonaLang', lang); } catch (e) {}
   relabel();
   if (!ticket) { joinTexts(); return; }
@@ -731,7 +738,7 @@ function setLang(lang){
   ticketTexts();
   if (lastWaiting && state === 'waiting') showWaiting(lastWaiting);
   if (state === 'buzzing' || state === 'coming' || state === 'noshow') tick();
-  setLive(liveOn);
+  if (liveOn !== null) setLive(liveOn); // before the first connection it still says "Connecting…"
   if (needsTap) $('btn').textContent = t('turnOnAlerts');
   renderAlerts();
 }

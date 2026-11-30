@@ -146,6 +146,8 @@ export interface CustomerView {
 }
 
 export interface PublicTicket {
+  /** The customer's chosen language, so the page opens in the same language as the alert. */
+  lang: Lang | null;
   id: string;
   num: number;
   name: string;
@@ -317,7 +319,8 @@ export class QueueCore {
   ): JoinResult {
     const cleanKey = typeof key === "string" && KEY_RE.test(key) ? key : null;
     if (cleanKey) {
-      for (const t of this.tickets.values()) if (t.key === cleanKey) return { ticket: t, created: false };
+      // The same tap again (e.g. the reply was lost): the same ticket, in the language chosen since.
+      for (const t of this.tickets.values()) if (t.key === cleanKey) { this.setLang(t.id, lang); return { ticket: t, created: false }; }
     }
     if (!this.#mayJoin(lat, lng, acc, code)) return { error: "nearby" };
     if (this.meta.nextNum > MAX_TICKETS_PER_DAY) return { error: "full" };
@@ -386,7 +389,6 @@ export class QueueCore {
     return removed;
   }
 
-  /** Save a phone's push address for a ticket. Replaces an older copy of the same address. */
   /** The customer switched language on their ticket page; their alert follows it. */
   setLang(id: string, lang: unknown): boolean {
     const t = this.tickets.get(id);
@@ -395,6 +397,7 @@ export class QueueCore {
     return true;
   }
 
+  /** Save a phone's push address for a ticket. Replaces an older copy of the same address. */
   subscribe(id: string, sub: unknown): boolean {
     const t = this.tickets.get(id);
     if (!t || !sub || typeof sub !== "object") return false;
@@ -642,7 +645,7 @@ export class QueueCore {
     return view;
   }
 
-  publicTicket(t: Ticket): PublicTicket { return { id: t.id, num: t.num, name: t.name, status: t.status, createdAt: t.createdAt }; }
+  publicTicket(t: Ticket): PublicTicket { return { id: t.id, num: t.num, name: t.name, status: t.status, createdAt: t.createdAt, lang: t.lang ?? null }; }
 }
 
 export type WifiSettings = Pick<Settings, "wifiOn" | "wifiSsid" | "wifiPass" | "wifiOpen" | "wifiStable">;

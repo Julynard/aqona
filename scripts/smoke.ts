@@ -681,7 +681,11 @@ const meBill = async (): Promise<MeBill> => ((await (await site("/api/app/me", c
     // ---------- Free plan's 300 tickets a day: an allowance, not a wall ----------
     const cookieD = await devLogin(`smoke-d-${run}@example.com`, B);
     const shopD = (await (await site("/api/app/onboard", cookieD, { method: "POST", body: JSON.stringify({ businessName: `Busy Shop ${run}` }) })).json()) as { slug: string; workspaceId: string };
-    const joinD = () => site(`/q/${shopD.slug}/api/join`, "", { method: "POST", headers: asPhone(), body: "{}" });
+    // (Each join also asks Cloudflare's bot check, which now and then times out: one retry, so 300 really are 300.)
+    const joinD = async () => {
+      const r = await site(`/q/${shopD.slug}/api/join`, "", { method: "POST", headers: asPhone(), body: "{}" });
+      return r.status === 403 ? site(`/q/${shopD.slug}/api/join`, "", { method: "POST", headers: asPhone(), body: "{}" }) : r;
+    };
     let last = 0;
     for (let i = 0; i < 300; i++) last = ((await (await joinD()).json()) as TicketJson).num;
     const busyOf = async () => ((await (await site("/api/admin/shops", cookieAdmin)).json()) as { shops: { id: string; busy: { days: number } | null }[] }).shops.find((x) => x.id === shopD.workspaceId)?.busy ?? null;

@@ -147,6 +147,7 @@ let LANG = __LANG__ === 'fil' ? 'fil' : 'en';
 const t = (key, vars) => String((WORDS[LANG] && WORDS[LANG][key]) || WORDS.en[key] || '').replace(/\{(\w+)\}/g, (_, k) => (vars && k in vars ? vars[k] : ''));
 function relabel(){
   document.documentElement.lang = LANG;
+  document.title = t('nowCalling') + ' · ' + document.getElementById('shop').textContent;
   document.querySelectorAll('[data-t]').forEach(el => { el.textContent = t(el.dataset.t); });
 }
 relabel();

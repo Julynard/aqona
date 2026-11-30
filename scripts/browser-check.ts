@@ -155,6 +155,18 @@ try {
       `${q("#joinBtn")}.textContent === 'Take a number' && ${q("[data-t=noApp]")}.textContent === 'No app. No sign-up. No phone number.' && localStorage.getItem('aqonaLang') === 'en'`],
     ["FIL switches back", `${q(".langbar [data-lang=fil]")}.click()`, `${q("#joinBtn")}.textContent === 'Kumuha ng number'`],
   ]);
+  // A ticket kept in English on a Taglish counter (e.g. an iPhone Home Screen app, whose storage starts empty):
+  // the page opens in the ticket's language, the same as its lock-screen alert.
+  await site(Q + "/api/lang/" + ticket.id, "", { method: "POST", body: JSON.stringify({ lang: "en" }) });
+  await page("ticket kept in English", Q + "/t/" + ticket.id, "", [["opens in English (its alert's language)",
+    "localStorage.removeItem('aqonaLang'); location.reload(); 0", `new Promise(r => setTimeout(() => r(document.documentElement.lang === 'en' && /Take a new number|in line|Your order/.test(document.body.innerText)), 2500))`]]);
+  await site(Q + "/api/lang/" + ticket.id, "", { method: "POST", body: JSON.stringify({ lang: "fil" }) });
+  // No English left on the Taglish screens (brand and names aside; "Powered by aqona" is the brand line).
+  const english = /\b(Take a|ahead of you|in line|Your order|Report this shop|Now calling|Preparing|Scan to join|What's wrong|Connecting|Keep this page|Please)\b/;
+  for (const [what, path] of [["join page", Q], ["ticket", Q + "/t/" + ticket.id], ["TV", Q + "/display"], ["report form", Q + "/report"]] as const) {
+    await page(`no English left: ${what}`, path, "", [["only Taglish on screen",
+      "localStorage.setItem('aqonaLang', 'fil'); location.reload(); 0", `new Promise(r => setTimeout(() => { const m = (document.body.innerText + ' ' + document.title).match(${english}); window.__left = m && m[0]; r(!m); }, 2500))`]]);
+  }
   await setCounterLang("en");
   // A shop Aqona turned off: the unavailable page (it checks back once a minute).
   await site(`/api/admin/shops/${shop.workspaceId}/block`, admin, { method: "POST", body: JSON.stringify({ reason: "browser check" }) });

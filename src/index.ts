@@ -254,7 +254,7 @@ async function reportRoute(request: Request, env: Env, row: QueueRow, forward: s
     const shop = await env.DB.prepare('select name from "organization" where id = ?').bind(row.workspace_id).first<{ name: string }>();
     // The counter's language for customers (English if the counter can't be asked, e.g. the shop is turned off).
     let lang = "en";
-    try {
+    if (!row.blocked) try {
       const r = await env.QUEUE.get(env.QUEUE.idFromName(row.id)).fetch(new Request("https://queue/api/info"));
       if (r.ok && ((await r.json()) as { language?: string }).language === "fil") lang = "fil";
     } catch { /* English */ }
