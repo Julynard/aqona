@@ -8,6 +8,7 @@ import REPORT_HTML from "./pages/report.html";
 import UNAVAILABLE_HTML from "./pages/unavailable.html";
 import { REPORT_REASONS, insertReport, parseReport, shopsOff } from "./moderation.ts";
 import { MENU_KEY, listMenu, publicMenu, workspaceOfMenuKey } from "./menu.ts";
+import { PROMO_KEY, promosForPage } from "./promos.ts";
 import type { MenuPhoto } from "./menu.ts";
 import SW_JS from "./pages/sw.txt";
 import ICON_SVG from "./pages/icon.svg";
@@ -149,8 +150,8 @@ async function handle(request: Request, env: Env, ctx: ExecutionContext): Promis
     } });
   }
 
-  // Menu photos (every plan). Random keys, cached for good; a turned-off shop's photos are only for Aqona's admins.
-  if (p.startsWith("/menu/") && MENU_KEY.test(p.slice(1))) {
+  // Menu photos and promo posters. Random keys, cached for good; a turned-off shop's photos are only for Aqona's admins.
+  if ((p.startsWith("/menu/") && MENU_KEY.test(p.slice(1))) || (p.startsWith("/promo/") && PROMO_KEY.test(p.slice(1)))) {
     const key = p.slice(1);
     const off = (await shopsOff(env.DB, [workspaceOfMenuKey(key)])).size > 0;
     if (off && !(await isAdminViewer(env, request))) return new Response("Not found", { status: 404 });
@@ -191,7 +192,7 @@ async function handle(request: Request, env: Env, ctx: ExecutionContext): Promis
     let role: Role | null = null;
     let actor = "";
     // The shop's plan and what's over its limits, read once and only where it matters.
-    const needsPlan = route.need !== "public" || ["/join", "/display", "/qr", "/api/join"].includes(route.forward) || route.forward.startsWith("/t/");
+    const needsPlan = route.need !== "public" || ["/join", "/display", "/qr", "/api/join", "/api/promos"].includes(route.forward) || route.forward.startsWith("/t/");
     const access = needsPlan ? await shopAccess(env.DB, row.workspace_id) : null;
     if (route.need !== "public") {
       // Staff and owner actions, and the staff live connection, only from our own pages: another site can't
@@ -318,7 +319,11 @@ async function queueRoute(request: Request, env: Env, row: QueueRow, forward: st
     const info = await internal<QueueInfo>("/api/info");
     if (!info) return notFound();
     const b = await brand();
-    return html(fill(DISPLAY_HTML, { JOIN: origin + base, BASE: base, QUEUE_NAME: escHtml(info.queueName || "Now calling"), BRAND_CSS: brandCss(b), LOGO: escHtml(b.logo), PAUSED: String(paused), LANG: safeJson(info.language === "fil" ? "fil" : "en") }));
+    return html(fill(DISPLAY_HTML, { JOIN: origin + base, BASE: base, QUEUE_NAME: escHtml(info.queueName || "Now calling"), BRAND_CSS: brandCss(b), LOGO: escHtml(b.logo), PAUSED: String(paused), LANG: safeJson(info.language === "fil" ? "fil" : "en"), PROMOS: safeJson(await promosForPage(env.DB, row.workspace_id, access?.state.plan ?? "free")) }));
+  }
+  // The TV re-reads the shop's promos every 15 minutes (D1 only: the queue isn't woken).
+  if (forward === "/api/promos") {
+    return send(JSON.stringify({ promos: await promosForPage(env.DB, row.workspace_id, access?.state.plan ?? "free") }), "application/json", { "Cache-Control": "no-store" });
   }
   if (forward === "/qr") {
     const info = await internal<QueueInfo>("/api/info");
@@ -357,6 +362,7 @@ async function queueRoute(request: Request, env: Env, row: QueueRow, forward: st
       TICKET: safeJson(ticket), VIEW: safeJson(view), QUEUE: safeJson(info), NOTICE: safeJson(notice), BASE: safeJson(base),
       VAPID: env.VAPID_PUBLIC_KEY || "", MANIFEST: ticket ? `${base}/manifest/${ticket.id}.json` : "/manifest.json",
       TURNSTILE_SITE: env.TURNSTILE_SITE_KEY, MENU: safeJson(publicMenu(await menuForPage(env.DB, row.workspace_id))),
+      PROMOS: safeJson(await promosForPage(env.DB, row.workspace_id, access?.state.plan ?? "free")),
     }));
   }
 

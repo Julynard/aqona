@@ -22,6 +22,8 @@ import { onboardingWifi } from "./queue-core.ts";
 import type { WifiSettings } from "./queue-core.ts";
 import type { DaySummary } from "./reports.ts";
 import { MENU_MAX_BYTES, MENU_MAX_PHOTOS, MENU_TYPES, addMenuPhoto, listMenu, menuUrl, newMenuKey, newMenuPhotoId, orderProblem, removeMenuPhoto, setMenuOrder, sizeProblem } from "./menu.ts";
+import { PROMO_LIST, addPhoto, listPhotos, newPhotoId, newPhotoKey, orderProblem as listOrderProblem, removePhoto, setPhotoOrder } from "./photo-list.ts";
+import { PROMO_MAX_BYTES, PROMO_THUMB_MAX_BYTES, pausedText } from "./promos.ts";
 import { ACCENTS, PAPERS, LOGO_MAX_BYTES, LOGO_TYPES, accentProblem, brandingFor, isPaid, logoUrl, newLogoKey, normHex, paperProblem, saveBranding } from "./branding.ts";
 
 const NAME_MAX = 60;
@@ -103,12 +105,72 @@ export async function handleAppApi(request: Request, env: Env, auth: Auth, sessi
     }
     return json({ ok: true, photo: { id: photo.id, url: menuUrl(key), width, height } });
   }
+  // Promo upload (Free 1, Pro and Max up to 3): a form with the poster ("full") and its small copy ("thumb"),
+  // both already shrunk by the owner's browser.
+  if (p === "/api/app/promos/photo" && request.method === "PUT") {
+    const q = new URL(request.url).searchParams;
+    const workspaceId = q.get("workspaceId") ?? "";
+    if (!workspaceId || !allows("owner", await roleIn(env, session.user, workspaceId))) return json({ error: "Only the owner can change the promos." }, 403);
+    let form: FormData;
+    try { form = await request.formData(); } catch { return json({ error: "Send the poster and its small copy." }, 400); }
+    const full = form.get("full"), thumb = form.get("thumb");
+    if (!(full instanceof File) || !(thumb instanceof File)) return json({ error: "Send the poster and its small copy." }, 400);
+    const fullType = full.type.split(";")[0]!.trim().toLowerCase(), thumbType = thumb.type.split(";")[0]!.trim().toLowerCase();
+    const fullExt = MENU_TYPES[fullType], thumbExt = MENU_TYPES[thumbType];
+    if (!fullExt || !thumbExt) return json({ error: "Use a PNG, JPG or WebP photo." }, 415);
+    if (!full.size || !thumb.size) return json({ error: "That file is empty." }, 400);
+    if (full.size > PROMO_MAX_BYTES || thumb.size > PROMO_THUMB_MAX_BYTES) return json({ error: "That photo is too big." }, 413);
+    const width = Number(q.get("w")), height = Number(q.get("h"));
+    if (sizeProblem(width, height)) return json({ error: sizeProblem(width, height) }, 400);
+    const { state, limits } = await shopAccess(env.DB, workspaceId);
+    const full409 = () => json({ error: `Your plan shows up to ${limits.promos} ${limits.promos === 1 ? "promo" : "promos"}.` + (state.plan === "free" ? " Pro shows up to 3." : "") }, 409);
+    if ((await listPhotos(env.DB, PROMO_LIST, workspaceId)).length >= limits.promos) return full409();
+    const key = newPhotoKey(PROMO_LIST, workspaceId, fullExt), thumbKey = newPhotoKey(PROMO_LIST, workspaceId, thumbExt);
+    await env.LOGOS.put(key, await full.arrayBuffer(), { httpMetadata: { contentType: fullType } });
+    await env.LOGOS.put(thumbKey, await thumb.arrayBuffer(), { httpMetadata: { contentType: thumbType } });
+    const photo = { id: newPhotoId(), key, thumbKey, width, height };
+    if (!(await addPhoto(env.DB, PROMO_LIST, workspaceId, photo, limits.promos))) {
+      await env.LOGOS.delete([key, thumbKey]);
+      return full409();
+    }
+    return json({ ok: true, photo: { id: photo.id, url: "/" + key, thumbUrl: "/" + thumbKey, width, height } });
+  }
   // Body is optional (GET, DELETE of a queue); when present it must be a JSON object.
   const text = request.method === "GET" ? "" : (await request.text()).slice(0, 10_000);
   let body: Record<string, unknown> | null = {};
   if (text) { try { const v: unknown = JSON.parse(text); body = v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : null; } catch { body = null; } }
   if (!body) return json({ error: "bad request" }, 400);
   let m: RegExpMatchArray | null;
+
+  // ---------- promos (owner only; how many show depends on the plan) ----------
+  const promoOwner = async (workspaceId: unknown): Promise<string | null> =>
+    typeof workspaceId === "string" && workspaceId && allows("owner", await roleIn(env, session.user, workspaceId)) ? workspaceId : null;
+  if (p === "/api/app/promos" && request.method === "GET") {
+    const ws = await promoOwner(new URL(request.url).searchParams.get("workspaceId"));
+    if (!ws) return json({ error: "Only the owner can change the promos." }, 403);
+    const [photos, { state, limits }] = await Promise.all([listPhotos(env.DB, PROMO_LIST, ws), shopAccess(env.DB, ws)]);
+    return json({
+      photos: photos.map((x) => ({ id: x.id, url: "/" + x.key, thumbUrl: "/" + (x.thumbKey ?? x.key), width: x.width, height: x.height })),
+      limit: limits.promos, plan: state.plan, paused: pausedText(photos.length - limits.promos, state.plan, limits.promos),
+    });
+  }
+  if (p === "/api/app/promos/order" && request.method === "PUT") {
+    const ws = await promoOwner(body.workspaceId);
+    if (!ws) return json({ error: "Only the owner can change the promos." }, 403);
+    const current = (await listPhotos(env.DB, PROMO_LIST, ws)).map((x) => x.id);
+    const problem = listOrderProblem(PROMO_LIST, body.ids, current);
+    if (problem) return json({ error: problem }, 409);
+    await setPhotoOrder(env.DB, PROMO_LIST, ws, body.ids as string[]);
+    return json({ ok: true });
+  }
+  if ((m = p.match(/^\/api\/app\/promos\/photo\/([a-f0-9]{12})$/)) && request.method === "DELETE") {
+    const ws = await promoOwner(new URL(request.url).searchParams.get("workspaceId"));
+    if (!ws) return json({ error: "Only the owner can change the promos." }, 403);
+    const keys = await removePhoto(env.DB, PROMO_LIST, ws, m[1]!);
+    if (!keys) return json({ error: "That promo isn't on this shop." }, 404);
+    await env.LOGOS.delete(keys);
+    return json({ ok: true });
+  }
 
   // ---------- menu photos (owner only, every plan) ----------
   const menuOwner = async (workspaceId: unknown): Promise<string | null> =>
@@ -404,6 +466,7 @@ export async function handleAppApi(request: Request, env: Env, auth: Auth, sessi
       const logo = (await brandingFor(env.DB, w.id)).branding.logoKey;
       if (logo) await env.LOGOS.delete(logo);
       for (const photo of await listMenu(env.DB, w.id)) await env.LOGOS.delete(photo.key);
+      for (const promo of await listPhotos(env.DB, PROMO_LIST, w.id)) await env.LOGOS.delete(promo.thumbKey ? [promo.key, promo.thumbKey] : [promo.key]);
       // Its "passed 300 a day" days go too (best effort; they're only an admin hint).
       await env.DB.prepare('delete from "ticket_allowance_day" where workspace_id = ?').bind(w.id).run().catch(() => {});
       await env.DB.prepare('delete from "organization" where id = ?').bind(w.id).run();
