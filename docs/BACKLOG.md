@@ -69,6 +69,10 @@ Status: `[ ]` to do · `[~]` in progress · `[x]` done · `(owner)` = a task onl
   and their ticket, with a "Pay at the counter only" warning. Photos with a QR code are refused. Needs migration 0011.
 - [ ] **D5. Admin removes one menu photo** from `/admin` without turning the shop off. Worth it once there are paying
   shops, where a switch-off stops a real queue.
+- [ ] **D6. Promos.** The shop's promo posters under the ticket and on the TV: 1 on Free, up to 3 on Pro and Max;
+  extra ones are kept but paused after a downgrade. Promos with a QR code are refused. Needs migration 0012.
+  Mark done when shipped. Spec: `docs/superpowers/specs/2026-12-05-promos-design.md`.
+- [ ] **D7. Admin removes one promo** from `/admin` without turning the shop off (same reason as D5).
 
 ## Later, once there's money
 
