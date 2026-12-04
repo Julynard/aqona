@@ -382,6 +382,7 @@
           <label class="check"><input type="checkbox" id="dispOn" data-change="saveDisplay"><span><b>Show the display screen</b><br><span class="muted">Turn off to hide it without changing the link.</span></span></label>
           <label class="check"><input type="checkbox" id="dispNames" data-change="saveDisplay"><span><b>Show first names</b><br><span class="muted">Off: ticket numbers only (better for privacy). On: the first word of the name the customer typed.</span></span></label>
           <label class="check"><input type="checkbox" id="dispQr" data-change="saveDisplay"><span><b>Show the QR to join</b><br><span class="muted">New customers can scan it from the TV.</span></span></label>
+          <label class="check"><input type="checkbox" id="dispPromos" data-change="saveDisplay"><span><b>Show promos on this screen</b><br><span class="muted">Your promo posters take the right side of the TV. Off: numbers only, bigger.</span></span></label>
           <span class="msg" id="dispMsg" role="status"></span>
         </div>
       </div>
@@ -1469,13 +1470,13 @@ function render(d){
 function showDisplaySettings(s){
   if (!CAN_MANAGE || !s) return;
   $('dispSet').classList.remove('hide');
-  $('dispOn').checked = s.displayOn !== false; $('dispNames').checked = !!s.displayNames; $('dispQr').checked = s.displayQr !== false;
+  $('dispOn').checked = s.displayOn !== false; $('dispNames').checked = !!s.displayNames; $('dispQr').checked = s.displayQr !== false; $('dispPromos').checked = s.displayPromos !== false;
 }
 async function saveDisplay(){
   const msg = $('dispMsg'); msg.className = 'msg'; msg.textContent = 'Saving…';
   try {
     const r = await fetch(BASE + '/api/settings', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ displayOn: $('dispOn').checked, displayNames: $('dispNames').checked, displayQr: $('dispQr').checked }) });
+      body: JSON.stringify({ displayOn: $('dispOn').checked, displayNames: $('dispNames').checked, displayQr: $('dispQr').checked, displayPromos: $('dispPromos').checked }) });
     const d = await r.json();
     if (!r.ok) throw new Error(d.error || 'Could not save');
     msg.className = 'msg good'; msg.textContent = 'Saved. The TV updates by itself.';

@@ -55,6 +55,8 @@ export interface Settings {
   displayOn: boolean;
   displayNames: boolean;
   displayQr: boolean;
+  /** The shop's promo posters in a column on the TV (only when the shop has some). */
+  displayPromos: boolean;
   /**
    * Free Wi-Fi for customers without mobile data: a Wi-Fi QR on the display screen and (if the password
    * never changes) on the printed poster. Anyone who scans it sees the password: meant for a guest network.
@@ -113,6 +115,8 @@ export interface DisplayView {
   /** The owner turned the screen off: show a plain "turned off" notice instead. */
   off: boolean;
   qr: boolean;
+  /** Show the shop's promo posters (the page shows them only when there are some). */
+  promos: boolean;
   /** First names by ticket number, only when the owner switched names on (numbers only by default). */
   names?: Record<number, string>;
   /** Free Wi-Fi for customers, when the owner turned it on. */
@@ -184,7 +188,7 @@ export function isPushEndpoint(endpoint: unknown): endpoint is string {
 export const DEFAULT_SETTINGS: Readonly<Settings> = Object.freeze({
   autoReset: true, resetTime: "00:00", timeZone: "Asia/Manila", queueName: "", claimMinutes: 5,
   nearbyOnly: false, shopLat: null, shopLng: null,
-  displayOn: true, displayNames: false, displayQr: true,
+  displayOn: true, displayNames: false, displayQr: true, displayPromos: true,
   wifiOn: false, wifiSsid: "", wifiPass: "", wifiOpen: false, wifiStable: true, language: "en",
 });
 /** "Near the shop": within this many metres of the shop's saved location... */
@@ -531,7 +535,7 @@ export class QueueCore {
 
   /** Validate and apply settings, then work out the next reset time. A refused change applies nothing. */
   setSettings(
-    input: { autoReset?: unknown; resetTime?: unknown; timeZone?: unknown; queueName?: unknown; claimMinutes?: unknown; nearbyOnly?: unknown; shopLat?: unknown; shopLng?: unknown; displayOn?: unknown; displayNames?: unknown; displayQr?: unknown; wifiOn?: unknown; wifiSsid?: unknown; wifiPass?: unknown; wifiOpen?: unknown; wifiStable?: unknown; language?: unknown },
+    input: { autoReset?: unknown; resetTime?: unknown; timeZone?: unknown; queueName?: unknown; claimMinutes?: unknown; nearbyOnly?: unknown; shopLat?: unknown; shopLng?: unknown; displayOn?: unknown; displayNames?: unknown; displayQr?: unknown; displayPromos?: unknown; wifiOn?: unknown; wifiSsid?: unknown; wifiPass?: unknown; wifiOpen?: unknown; wifiStable?: unknown; language?: unknown },
     now: number,
   ): SettingsResult {
     const s: Settings = { ...this.meta.settings };
@@ -568,7 +572,7 @@ export class QueueCore {
       if (typeof input.nearbyOnly !== "boolean") return { ok: false, error: "nearbyOnly must be true or false" };
       s.nearbyOnly = input.nearbyOnly;
     }
-    for (const k of ["displayOn", "displayNames", "displayQr"] as const) {
+    for (const k of ["displayOn", "displayNames", "displayQr", "displayPromos"] as const) {
       if (input[k] === undefined) continue;
       if (typeof input[k] !== "boolean") return { ok: false, error: `${k} must be true or false` };
       s[k] = input[k];
@@ -634,8 +638,8 @@ export class QueueCore {
     const calling = all.filter((t) => t.status === "buzzing" || t.status === "coming").sort((a, b) => calledAt(b) - calledAt(a)).map((t) => t.num);
     const preparing = all.filter((t) => t.status === "waiting").sort((a, b) => a.num - b.num).map((t) => t.num);
     const set = this.meta.settings;
-    if (!set.displayOn) return { type: "display", queueName: set.queueName, calling: [], preparing: [], waitMin: null, off: true, qr: false, language: set.language };
-    const view: DisplayView = { type: "display", queueName: set.queueName, calling, preparing, waitMin: this.waitMinutes(preparing.length + 1), off: false, qr: set.displayQr, language: set.language };
+    if (!set.displayOn) return { type: "display", queueName: set.queueName, calling: [], preparing: [], waitMin: null, off: true, qr: false, promos: false, language: set.language };
+    const view: DisplayView = { type: "display", queueName: set.queueName, calling, preparing, waitMin: this.waitMinutes(preparing.length + 1), off: false, qr: set.displayQr, promos: set.displayPromos, language: set.language };
     const wifi = wifiInfo(set);
     if (wifi) view.wifi = wifi;
     if (set.displayNames) {

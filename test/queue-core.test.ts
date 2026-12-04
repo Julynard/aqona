@@ -570,6 +570,22 @@ test("display settings: screen off shows nothing; QR can be hidden; bad values r
   assert.equal(core.setSettings({ displayNames: "yes" }, 2_000).ok, false);
 });
 
+test("display promos: on by default, can be switched off per counter, bad values refused", () => {
+  const core = new QueueCore();
+  assert.equal(core.displayView().promos, true);
+  assert.ok(core.setSettings({ displayPromos: false }, 2_000).ok);
+  assert.equal(core.displayView().promos, false);
+  assert.equal(core.setSettings({ displayPromos: "no" }, 2_000).ok, false);
+  assert.ok(core.setSettings({ displayPromos: true, displayOn: false }, 2_000).ok);
+  assert.equal(core.displayView().promos, false, "screen off: no promos either");
+});
+
+test("display promos: counters saved before the switch existed show promos", () => {
+  const old = new QueueCore({ meta: { settings: { queueName: "Old counter" } as Settings } });
+  assert.equal(old.meta.settings.displayPromos, true);
+  assert.equal(old.displayView().promos, true);
+});
+
 test("Wi-Fi QR text: the format phone cameras read, with special characters escaped", () => {
   assert.equal(wifiQr("AnasMilkTea-Guest", "milktea123"), "WIFI:T:WPA;S:AnasMilkTea-Guest;P:milktea123;;");
   assert.equal(wifiQr("Ana's; Tea", "p:a\"s,s\\"), String.raw`WIFI:T:WPA;S:Ana's\; Tea;P:p\:a\"s\,s\\;;`);
