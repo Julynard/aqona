@@ -3,7 +3,7 @@
 //   node scripts/browser-check.ts [http://127.0.0.1:8787]
 // Uses Chrome's DevTools protocol over Node's built-in WebSocket (no extra packages).
 
-import { spawn } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -28,6 +28,10 @@ const admin = await devLogin("smoke-admin@aqona.test", B);
 // One menu photo (a 1×1 PNG) on the shop; a second shop with no menu.
 const PNG = Uint8Array.from(atob("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="), (c) => c.charCodeAt(0));
 const menuUp = await fetch(B + "/api/app/menu/photo?workspaceId=" + shop.workspaceId + "&w=1&h=1", { method: "PUT", headers: { "Content-Type": "image/png", Origin: B, Cookie: owner }, body: PNG });
+// One promo on the (Free) shop: the poster and its small copy.
+const promoForm = () => { const fd = new FormData(); fd.append("full", new Blob([PNG], { type: "image/png" }), "full"); fd.append("thumb", new Blob([PNG], { type: "image/png" }), "thumb"); return fd; };
+const promoUp = await fetch(B + "/api/app/promos/photo?workspaceId=" + shop.workspaceId + "&w=1&h=1", { method: "PUT", headers: { Origin: B, Cookie: owner }, body: promoForm() });
+const localSql = (sql: string) => execFileSync("npx", ["wrangler", "d1", "execute", "aqona", "--local", "--command", sql], { stdio: "ignore" });
 const bareOwner = await devLogin(`browser-bare-${run}@example.com`, B);
 const bare = (await (await site("/api/app/onboard", bareOwner, { method: "POST", body: JSON.stringify({ businessName: `Bare Shop ${run}` }) })).json()) as { slug: string };
 const newcomer = await devLogin(`browser-new-${run}@example.com`, B); // signed up, no shop yet: sees onboarding
@@ -180,6 +184,26 @@ try {
       later(2500, `${tiles}[2].dataset.id === window.__ids[0] && ${tiles}[0].dataset.id === window.__ids[1]`)],
     ["delete asks, then removes the photo", `window.confirm = () => true; ${q("#menuGrid .mtile [data-click=menuDelete]")}.click(); 0`, later(2500, `${tiles}.length === 9 && ${q("#menuCountOwner")}.textContent === '9 of 10'`)],
   ]);
+  // Promos tab (owner, Free shop with 1 promo): full, with the Pro upsell.
+  const ptiles = `[...document.querySelectorAll('#promoGrid .mtile')]`;
+  check("promo added for the checks", promoUp.ok, String(promoUp.status));
+  await page("counter page: promos on Free", Q + "/staff", owner, [
+    ["the sidebar opens Promos", `${q("[data-click=go][data-key=promos]")}.click()`, later(2000, `location.hash === '#promos' && ${ptiles}.length === 1 && ${q("#promoCountOwner")}.textContent === '1 of 1'`)],
+    ["Free at the limit: the upsell tile, no adding", "0", `/Up to 3 promos with Pro/.test(${q("#promoGrid")}.textContent) && ${q("#promoFile")}.disabled`],
+    ["the upsell opens the upgrade modal", `${q("#promoGrid [data-click=openUpgrade]")}.click()`, `${q("#upg")}.open && ${q("#upgKick")}.textContent === 'Promos'`],
+    ["a promo with a QR code is refused", `${q("#upg")}.close(); PROMO_LIMIT = 2; ${qrBlob}.then(b => addPromoFiles([new File([b], 'qr.png', { type: 'image/png' })])); 0`,
+      later(9000, `/Promo photos can't have QR codes/.test(${q("#promoMsg")}.textContent) && ${ptiles}.length === 1`)],
+  ]);
+  // A downgrade: 3 promos stored, Free shows 1.
+  const keys = execFileSync("npx", ["wrangler", "d1", "execute", "aqona", "--local", "--json", "--command", `select key, thumb_key from promo_photo where workspace_id = '${shop.workspaceId.replace(/'/g, "")}'`], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
+  const k0 = (JSON.parse(keys) as { results: { key: string; thumb_key: string }[] }[])[0]!.results[0]!;
+  for (const n of [1, 2]) localSql(`insert into promo_photo (id, workspace_id, key, thumb_key, position, width, height, created_at) values ('${"b".repeat(11)}${n}', '${shop.workspaceId.replace(/'/g, "")}', '${k0.key}', '${k0.thumb_key}', ${n}, 1, 1, ${Date.now()})`);
+  await page("counter page: promos paused after a downgrade", Q + "/staff#promos", owner, [
+    ["the owner sees all 3, 2 paused", "0", later(2500, `${ptiles}.length === 3 && ${q("#promoPaused")}.textContent === '2 promos are paused. Free shows up to 1.' && !${q("#promoPaused")}.classList.contains('hide')`)],
+    ["paused promos are marked, delete and arrows still work", "0", `${ptiles}.filter(t => t.classList.contains('paused')).length === 2 && !${q("#promoGrid .mtile [data-click=promoDelete]")}.disabled && !${q("#promoGrid .mtile [data-click=promoLater]")}.disabled`],
+    ["no adding while over the limit", "0", `${q("#promoFile")}.disabled`],
+  ]);
+  localSql(`delete from promo_photo where id like '${"b".repeat(11)}%'`);
   await page("poster", Q + "/qr", owner);
   if (invite.link) await page("staff invite", new URL(invite.link).pathname);
   else check("staff invite made", false, JSON.stringify(invite));

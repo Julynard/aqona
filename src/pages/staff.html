@@ -297,6 +297,9 @@
   .madd span{font-size:13px;font-weight:500}
   .mempty{border:2px dashed #9AA6B2;border-radius:8px;padding:36px 24px;display:flex;flex-direction:column;align-items:center;gap:8px;text-align:center;color:var(--soft)}
   .mempty b{color:var(--ink);font-size:17px}
+  .mtile.paused .mthumb img{opacity:.4}
+  .mpaused{position:absolute;bottom:8px;left:8px;padding:3px 8px;border-radius:4px;background:#FFE58A;color:var(--ink);font-size:12px;font-weight:800}
+  button.madd{font:inherit;font-weight:800;width:100%}
   .mhint{display:flex;gap:10px;align-items:flex-start;font-size:13px;line-height:1.5;color:var(--soft);border-top:1px solid #E3E6EA;padding-top:14px}
   .mhint svg{flex:none;margin-top:2px}
 </style></head><body>
@@ -500,6 +503,22 @@
       </div>
     </section>
 
+    <!-- Promos (owner; Free shows 1, Pro and Max up to 3): the shop's promo posters on the ticket and the TV -->
+    <section data-tab="promos" class="hide">
+      <div class="menuhead">
+        <div><h1>Promos</h1><div class="sub" style="max-width:720px">Customers see your promos under their ticket while they wait, one at a time, and the display screen shows them beside the numbers. Every counter in this shop shows the same promos.</div></div>
+        <label class="btn acc"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14"/><path d="M5 12h14"/></svg>Add promos<input type="file" id="promoFile" multiple accept="image/png,image/jpeg,image/webp" class="hide" data-change="promoPick"></label>
+      </div>
+      <div class="card menucard">
+        <div class="menutop"><h2>Promos</h2><span class="mcount" id="promoCountOwner"></span><span class="muted" style="margin-left:auto">Drag a promo to change the order. The first ones show; the arrows do the same.</span></div>
+        <span class="msg hide" id="promoPaused" role="note" style="background:#FFF4CC;color:var(--ink)"></span>
+        <span class="msg" id="promoMsg" role="status"></span>
+        <div class="mempty hide" id="promoEmpty"><b>No promos yet</b><span>Add the promo poster you posted on Facebook or Instagram. Until you add one, customers don't see a promo.</span></div>
+        <div class="mgrid" id="promoGrid"></div>
+        <div class="mhint"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5"/><path d="M12 8h.01"/></svg><span>Use the poster you posted on Facebook or Instagram. Square or tall works best. Posters are shown whole, never cropped, and made smaller on your phone before they upload. Photos with a QR code in them can't be added: customers pay at your counter.</span></div>
+      </div>
+    </section>
+
     <!-- Branding (owner of a paid shop; Free shops get the upgrade modal) -->
     <section data-tab="branding" class="hide">
       <div><h1>Branding</h1><div class="sub">Your colours and logo on the customer ticket, the QR poster and the display screen.</div></div>
@@ -644,6 +663,10 @@ const ACTIONS = {
   uploadLogo: el => uploadLogo(el.files[0]),
   removeLogo,
   menuPick: el => addMenuFiles(el.files),
+  promoPick: el => addPromoFiles(el.files),
+  promoEarlier: el => movePromo(el.dataset.id, PROMOS.findIndex(x => x.id === el.dataset.id) - 1),
+  promoLater: el => movePromo(el.dataset.id, PROMOS.findIndex(x => x.id === el.dataset.id) + 1),
+  promoDelete: el => deletePromo(el.dataset.id),
   menuEarlier: el => moveMenu(el.dataset.id, MENU_PHOTOS.findIndex(x => x.id === el.dataset.id) - 1),
   menuLater: el => moveMenu(el.dataset.id, MENU_PHOTOS.findIndex(x => x.id === el.dataset.id) + 1),
   menuDelete: el => deleteMenu(el.dataset.id),
@@ -717,7 +740,7 @@ const LOCKED = {
 // Sidebar. "Your plan" shows for owners of paid shops; Free shops get the upgrade modal from the plan chip.
 const groups = () => [
   ['Your counter', [['home','Home'], ['queue','Counter'], ['qr','QR & poster'], ['display','Display screen']]],
-  ...(CAN_MANAGE ? [['Manage', [['team','Team'], ['menu','Menu'], ['settings','Settings'], ...(PLAN !== 'free' ? [['plan','Your plan']] : [])]]] : []),
+  ...(CAN_MANAGE ? [['Manage', [['team','Team'], ['menu','Menu'], ['promos','Promos'], ['settings','Settings'], ...(PLAN !== 'free' ? [['plan','Your plan']] : [])]]] : []),
   ['Pro', [['branding','Branding',1], ['reports','Reports',1], ['log','Activity log',1]]],
 ];
 // PLAN_KNOWN: /api/app/me has answered. Until then a locked tab can't be told apart from a paid one.
@@ -727,13 +750,14 @@ let KIOSK = false, kioskLock = null, kioskTimer = null; // kiosk mode (#kiosk)
 // ---------- upgrade modal (Pro by default; Max for the limits only Max lifts) ----------
 const TICK = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#166534" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>';
 const PLANS_INFO = {
-  pro: { name: 'Pro', price: '₱299', year: '₱2,990', ticks: ['Up to 5 counters', 'Owner + 5 staff', 'Up to 999 tickets a day', 'Your colours and logo', 'Reports', 'Activity log'] },
+  pro: { name: 'Pro', price: '₱299', year: '₱2,990', ticks: ['Up to 5 counters', 'Owner + 5 staff', 'Up to 999 tickets a day', 'Up to 3 promos', 'Your colours and logo', 'Reports', 'Activity log'] },
   max: { name: 'Max', price: '₱999', year: '₱9,990', ticks: ['Up to 10 counters', 'Unlimited staff', 'Branches and a food-park QR', 'Priority support', 'Everything in Pro', 'Up to 999 tickets a day'] },
 };
 const UPGRADES = {
   branding: { plan: 'pro', kick: 'Branding', title: 'Make every ticket yours.', body: LOCKED.branding[2], hl: 'Your colours and logo' },
   reports:  { plan: 'pro', kick: 'Reports', title: 'See your busiest hours.', body: LOCKED.reports[2], hl: 'Reports' },
   log:      { plan: 'pro', kick: 'Activity log', title: 'Know who did what.', body: LOCKED.log[2], hl: 'Activity log' },
+  promos:   { plan: 'pro', kick: 'Promos', title: 'Show up to 3 promos.', body: 'Free shows 1 promo. Pro shows up to 3, taking turns under every ticket and on the display screen.', hl: 'Up to 3 promos' },
   team:     { plan: 'pro', kick: 'Team', title: 'Add more staff.', body: 'Free includes the owner and 2 staff. Pro gives you 5 staff, each with their own sign-in.', hl: 'Owner + 5 staff' },
   plan:     { plan: 'pro', kick: 'Pro plan', title: 'Grow past the Free limits.', body: 'More counters, more staff, no daily ticket limit, plus your own branding, reports and the activity log.', hl: '' },
   max:      { plan: 'max', kick: 'Max plan', title: 'For busy shops and food parks.', body: 'Everything in Pro, plus room for up to 10 counters, unlimited staff, branches and one QR for a whole food park.', hl: '' },
@@ -843,7 +867,7 @@ async function removeLogo(){
 // ---------- Menu photos (owner, every plan; spec docs/superpowers/specs/2026-11-30-menu-design.md) ----------
 const MENU_MAX = 10, MENU_SIDE = 1600, MENU_AIM = 500 * 1024, MENU_CAP = 700 * 1024;
 const QR_LIB = { src: 'https://cdnjs.cloudflare.com/ajax/libs/html5-qrcode/2.3.8/html5-qrcode.min.js', integrity: 'sha512-r6rDA7W6ZeQhvl8S7yRVQUKVHdexq+GAlNkNNqVC7YyIV+NwqCTJe2hDWCiffTyRNOeGEzRRJ9ifvRm/HCzGYg==' };
-let MENU_PHOTOS = [], menuBusy = false, menuDrag = null, qrLib = null;
+let MENU_PHOTOS = [], menuBusy = false, qrLib = null;
 const menuSay = (text, kind) => { const m = $('menuMsg'); m.className = 'msg' + (kind ? ' ' + kind : ''); m.textContent = text; };
 async function loadMenu(){
   if (!TEAM_WS || !CAN_MANAGE) return;
@@ -866,10 +890,10 @@ function renderMenu(){
     (n < MENU_MAX && n > 0 ? '<label class="madd" for="menuFile">+ Add a photo<span>' + (MENU_MAX - n) + ' more allowed</span></label>' : '');
 }
 // Phone photos are 3–5 MB: shrink to 1600 px on the longest side, WebP (JPEG where the browser can't), under about 500 KB.
-async function shrinkPhoto(file){
+async function shrinkPhoto(file, side = MENU_SIDE, aim = MENU_AIM, cap = MENU_CAP){
   let bmp;
   try { bmp = await createImageBitmap(file, { imageOrientation: 'from-image' }); } catch(e) { throw new Error("Couldn't read " + file.name + '. Use a PNG, JPG or WebP photo.'); }
-  const k = Math.min(1, MENU_SIDE / Math.max(bmp.width, bmp.height));
+  const k = Math.min(1, side / Math.max(bmp.width, bmp.height));
   const width = Math.max(1, Math.round(bmp.width * k)), height = Math.max(1, Math.round(bmp.height * k));
   const c = document.createElement('canvas'); c.width = width; c.height = height;
   c.getContext('2d').drawImage(bmp, 0, 0, width, height);
@@ -878,9 +902,9 @@ async function shrinkPhoto(file){
   for (const q of [0.85, 0.75, 0.65, 0.5]) {
     blob = await new Promise(r => c.toBlob(r, 'image/webp', q));
     if (!blob || blob.type !== 'image/webp') blob = await new Promise(r => c.toBlob(r, 'image/jpeg', q));
-    if (blob && blob.size <= MENU_AIM) break;
+    if (blob && blob.size <= aim) break;
   }
-  if (!blob || blob.size > MENU_CAP) throw new Error(file.name + ' is too big, even made smaller.');
+  if (!blob || blob.size > cap) throw new Error(file.name + ' is too big, even made smaller.');
   return { blob, width, height };
 }
 // The QR reader (cdnjs) loads only when it's needed: the first photo on a browser without BarcodeDetector.
@@ -954,32 +978,111 @@ async function deleteMenu(id){
   menuBusy = false;
   await loadMenu();
 }
-// Drag to reorder: mouse anywhere on a photo; on a touch screen by the grip, so the page still scrolls.
-$('menuGrid').addEventListener('pointerdown', e => {
-  const tile = e.target.closest('.mtile');
-  if (!tile || menuBusy || e.button !== 0 || e.target.closest('button') || (e.pointerType === 'touch' && !e.target.closest('.mgrip'))) return;
-  menuDrag = { id: tile.dataset.id, tile, x: e.clientX, y: e.clientY, on: false, over: null };
-  e.preventDefault();
-});
-document.addEventListener('pointermove', e => {
-  if (!menuDrag) return;
-  if (!menuDrag.on && Math.hypot(e.clientX - menuDrag.x, e.clientY - menuDrag.y) < 8) return;
-  menuDrag.on = true; menuDrag.tile.classList.add('dragging');
-  const el = document.elementFromPoint(e.clientX, e.clientY), over = el && el.closest('#menuGrid .mtile');
-  if (menuDrag.over && menuDrag.over !== over) menuDrag.over.classList.remove('over');
-  menuDrag.over = over && over !== menuDrag.tile ? over : null;
-  if (menuDrag.over) menuDrag.over.classList.add('over');
-});
-const menuDrop = move => {
-  if (!menuDrag) return;
-  const d = menuDrag; menuDrag = null;
-  d.tile.classList.remove('dragging');
-  if (!d.over) return;
-  d.over.classList.remove('over');
-  if (move) moveMenu(d.id, MENU_PHOTOS.findIndex(x => x.id === d.over.dataset.id));
-};
-document.addEventListener('pointerup', () => menuDrop(true));
-document.addEventListener('pointercancel', () => menuDrop(false));
+// Drag to reorder (menu and promos): mouse anywhere on a photo; on a touch screen by the grip, so the page still scrolls.
+function dragToReorder(gridId, busy, list, move){
+  let drag = null;
+  $(gridId).addEventListener('pointerdown', e => {
+    const tile = e.target.closest('.mtile');
+    if (!tile || busy() || e.button !== 0 || e.target.closest('button') || (e.pointerType === 'touch' && !e.target.closest('.mgrip'))) return;
+    drag = { id: tile.dataset.id, tile, x: e.clientX, y: e.clientY, on: false, over: null };
+    e.preventDefault();
+  });
+  document.addEventListener('pointermove', e => {
+    if (!drag) return;
+    if (!drag.on && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 8) return;
+    drag.on = true; drag.tile.classList.add('dragging');
+    const el = document.elementFromPoint(e.clientX, e.clientY), over = el && el.closest('#' + gridId + ' .mtile');
+    if (drag.over && drag.over !== over) drag.over.classList.remove('over');
+    drag.over = over && over !== drag.tile ? over : null;
+    if (drag.over) drag.over.classList.add('over');
+  });
+  const drop = doMove => {
+    if (!drag) return;
+    const d = drag; drag = null;
+    d.tile.classList.remove('dragging');
+    if (!d.over) return;
+    d.over.classList.remove('over');
+    if (doMove) move(d.id, list().findIndex(x => x.id === d.over.dataset.id));
+  };
+  document.addEventListener('pointerup', () => drop(true));
+  document.addEventListener('pointercancel', () => drop(false));
+}
+dragToReorder('menuGrid', () => menuBusy, () => MENU_PHOTOS, moveMenu);
+
+// ---------- Promos (owner; Free shows 1, Pro and Max up to 3; extra ones are kept, paused) ----------
+let PROMOS = [], PROMO_LIMIT = 1, PROMO_PLAN = 'free', promoBusy = false;
+const PROMO_THUMB = { side: 480, aim: 60 * 1024, cap: 100 * 1024 };
+const promoSay = (text, kind) => { const m = $('promoMsg'); m.className = 'msg' + (kind ? ' ' + kind : ''); m.textContent = text; };
+async function loadPromos(){
+  if (!TEAM_WS || !CAN_MANAGE) return;
+  try {
+    const d = await teamApi('/promos?workspaceId=' + encodeURIComponent(TEAM_WS));
+    PROMOS = d.photos; PROMO_LIMIT = d.limit; PROMO_PLAN = d.plan;
+    $('promoPaused').textContent = d.paused; $('promoPaused').classList.toggle('hide', !d.paused);
+    renderPromos();
+  } catch(err) { promoSay(err.message, 'bad'); }
+}
+function renderPromos(){
+  const n = PROMOS.length;
+  $('promoCountOwner').textContent = n + ' of ' + PROMO_LIMIT;
+  $('promoFile').disabled = n >= PROMO_LIMIT || promoBusy;
+  $('promoEmpty').classList.toggle('hide', n !== 0);
+  const arrow = d => '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#0A2A4A" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="' + d + '"/></svg>';
+  const grip = '<svg width="18" height="18" viewBox="0 0 24 24" fill="#0A2A4A" aria-hidden="true"><circle cx="9" cy="6" r="1.7"/><circle cx="15" cy="6" r="1.7"/><circle cx="9" cy="12" r="1.7"/><circle cx="15" cy="12" r="1.7"/><circle cx="9" cy="18" r="1.7"/><circle cx="15" cy="18" r="1.7"/></svg>';
+  const bin = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#B42318" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12"/><path d="M9 7V4h6v3"/></svg>';
+  $('promoGrid').innerHTML = PROMOS.map((x, i) => '<div class="mtile' + (i >= PROMO_LIMIT ? ' paused' : '') + '" data-id="' + esc(x.id) + '">' +
+    '<div class="mthumb"><img src="' + esc(x.thumbUrl) + '" alt="Promo ' + (i + 1) + '" draggable="false"><span class="mno">' + (i + 1) + '</span><span class="mgrip" title="Drag to reorder">' + grip + '</span>' + (i >= PROMO_LIMIT ? '<span class="mpaused">Paused</span>' : '') + '</div>' +
+    '<div class="mbar"><button type="button" class="mico" data-click="promoEarlier" data-id="' + esc(x.id) + '" aria-label="Move promo ' + (i + 1) + ' earlier"' + (i === 0 || promoBusy ? ' disabled' : '') + '>' + arrow('M15 5l-7 7 7 7') + '</button>' +
+    '<button type="button" class="mico" data-click="promoLater" data-id="' + esc(x.id) + '" aria-label="Move promo ' + (i + 1) + ' later"' + (i === n - 1 || promoBusy ? ' disabled' : '') + '>' + arrow('M9 5l7 7-7 7') + '</button>' +
+    '<button type="button" class="mdel" data-click="promoDelete" data-id="' + esc(x.id) + '" aria-label="Delete promo ' + (i + 1) + '"' + (promoBusy ? ' disabled' : '') + '>' + bin + 'Delete</button></div></div>').join('') +
+    (n < PROMO_LIMIT && n > 0 ? '<label class="madd" for="promoFile">+ Add a promo<span>' + (PROMO_LIMIT - n) + ' more allowed</span></label>' : '') +
+    (n >= PROMO_LIMIT && PROMO_PLAN === 'free' ? '<button type="button" class="madd" data-click="openUpgrade" data-key="promos">Up to 3 promos with Pro<span>Free shows 1. See Pro</span></button>' : '');
+}
+async function addPromoFiles(list){
+  const files = [...(list || [])];
+  if (!files.length || promoBusy) return;
+  const take = files.slice(0, Math.max(0, PROMO_LIMIT - PROMOS.length)), left = files.length - take.length;
+  const notes = left ? [left + (left === 1 ? ' promo was' : ' promos were') + ' left out: your plan shows up to ' + PROMO_LIMIT + '.'] : [];
+  promoBusy = true; renderPromos(); // one change at a time
+  let added = 0;
+  for (let i = 0; i < take.length; i++) {
+    const f = take[i];
+    promoSay('Adding ' + (i + 1) + ' of ' + take.length + '…');
+    try {
+      const { blob, width, height } = await shrinkPhoto(f);
+      if (await hasQr(blob)) throw new Error(f.name + ": This photo has a QR code. Promo photos can't have QR codes, so no one can use a promo to collect payments.");
+      const small = await shrinkPhoto(f, PROMO_THUMB.side, PROMO_THUMB.aim, PROMO_THUMB.cap);
+      const fd = new FormData(); fd.append('full', blob, 'full'); fd.append('thumb', small.blob, 'thumb');
+      const r = await fetch('/api/app/promos/photo?workspaceId=' + encodeURIComponent(TEAM_WS) + '&w=' + width + '&h=' + height, { method: 'PUT', body: fd });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(f.name + ': ' + (d.error || 'Could not add it.'));
+      added++;
+    } catch(err) { notes.push(err.message); }
+  }
+  promoBusy = false; $('promoFile').value = '';
+  await loadPromos();
+  promoSay([added ? (added === 1 ? '1 promo added.' : added + ' promos added.') : '', ...notes].filter(Boolean).join(' '), notes.length ? 'bad' : 'good');
+}
+async function movePromo(id, to){
+  const ids = PROMOS.map(x => x.id), from = ids.indexOf(id);
+  if (promoBusy || from < 0 || to < 0 || to >= ids.length || from === to) return;
+  ids.splice(to, 0, ids.splice(from, 1)[0]);
+  promoBusy = true;
+  PROMOS = ids.map(i => PROMOS.find(x => x.id === i)); renderPromos();
+  try { await teamApi('/promos/order', { method: 'PUT', body: JSON.stringify({ workspaceId: TEAM_WS, ids }) }); promoSay('Order saved.', 'good'); }
+  catch(err) { promoSay(err.message, 'bad'); }
+  promoBusy = false;
+  await loadPromos();
+}
+async function deletePromo(id){
+  if (promoBusy || !confirm("Delete this promo? Customers won't see it any more.")) return;
+  promoBusy = true; renderPromos();
+  try { await teamApi('/promos/photo/' + encodeURIComponent(id) + '?workspaceId=' + encodeURIComponent(TEAM_WS), { method: 'DELETE' }); promoSay('Promo deleted.', 'good'); }
+  catch(err) { promoSay(err.message, 'bad'); }
+  promoBusy = false;
+  await loadPromos();
+}
+dragToReorder('promoGrid', () => promoBusy, () => PROMOS, movePromo);
 
 // ---------- Reports (owner of a paid shop) ----------
 const fmtN = n => n.toLocaleString('en-PH');
@@ -1249,10 +1352,11 @@ function go(key){
     else if (key === 'plan' && !CAN_MANAGE) key = tab === key ? 'queue' : tab; // staff: only the owner manages the plan
     else if (PLAN === 'free') { openUpgrade(key); key = tab === key ? 'queue' : tab; }
   }
-  tab = LOCKED[key] || SOON[key] || ['queue','qr','display'].includes(key) || (CAN_MANAGE && ['team','menu','settings','plan'].includes(key)) ? key : 'queue';
+  tab = LOCKED[key] || SOON[key] || ['queue','qr','display'].includes(key) || (CAN_MANAGE && ['team','menu','promos','settings','plan'].includes(key)) ? key : 'queue';
   if (location.hash.slice(1) !== tab) history.replaceState(null, '', '#' + tab);
   if (tab === 'team') loadTeam();
   if (tab === 'menu') loadMenu();
+  if (tab === 'promos') loadPromos();
   if (tab === 'plan') renderPlan();
   if (tab === 'branding' && CAN_MANAGE) loadBranding();
   if (tab === 'reports' && CAN_MANAGE) loadReports();
