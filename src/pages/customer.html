@@ -799,7 +799,7 @@ function showWaiting(v){
   show('btn', needsTap);
   const p = v.place || 1;
   $('placeN').textContent = p;
-  $('placeN').style.fontSize = (p < 10 ? 250 : p < 100 ? 190 : 130) + 'px';
+  $('placeN').style.fontSize = (PROMOS.length ? (p < 10 ? 150 : p < 100 ? 120 : 90) : (p < 10 ? 250 : p < 100 ? 190 : 130)) + 'px';
   $('placeO').textContent = ordinal(p);
   $('waitChip').textContent = v.waitMin ? (v.waitMin === 1 ? t('aboutMinute1') : t('aboutMinutes', { n: v.waitMin })) : '';
   show('waitChip', !!v.waitMin);
@@ -971,9 +971,11 @@ const PROMO_EVERY = 8000;
 const promoOpen = () => !$('promoView').classList.contains('hide');
 // The card shows on the Take a number and waiting screens only; with promos, the waiting ticket is made smaller.
 function promoScreen(on){
+  const was = promoOn;
   promoOn = on && PROMOS.length > 0;
   document.body.classList.toggle('hasPromos', PROMOS.length > 0);
   show('promoBox', promoOn);
+  if (was && promoOn) return; // already showing: every queue update must not restart the turn
   clearInterval(promoTimer); clearTimeout(promoNextLoad); promoTimer = null;
   if (!promoOn) { closePromo(); return; }
   promoCard();

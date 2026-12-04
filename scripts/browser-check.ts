@@ -141,7 +141,13 @@ try {
     ["Next promo moves on", `PROMOS.push(Object.assign({}, PROMOS[0])); ${q("#promoCard")}.click(); ${q("#promoNextBtn")}.click(); 0`, `${q("#promoCount")}.textContent.includes('Promo 2 of 2')`],
     ["called while a promo is open closes it", `applyView({ status: 'buzzing', place: null, waitMin: null, claimLeftMs: 300000 }); 0`,
       `new Promise(r => setTimeout(() => r(${q("#promoView")}.classList.contains('hide') && !${q("#readyView")}.classList.contains('hide') && ${q("#promoBox")}.classList.contains('hide')), 1500))`],
-  ]);
+  ], false, { w: 390, h: 844 });
+  // 2: queue updates (someone joins, Notify, Done) every second must not hold the card on promo 1.
+  await page("ticket page: promos keep turning in a rush", Q + "/t/" + ticket.id, "", [
+    ["the card moves on while updates arrive", `PROMOS.push(Object.assign({}, PROMOS[0])); promoScreen(false); promoScreen(true); window.__a = promoAt;
+      const iv = setInterval(() => applyView({ status: 'waiting', place: 2, waitMin: 3, claimLeftMs: null }), 1000); setTimeout(() => clearInterval(iv), 9500); 0`,
+      `new Promise(r => setTimeout(() => r(promoAt !== window.__a), 10000))`],
+  ], false, { w: 390, h: 844 });
   await page("ticket page", Q + "/t/" + ticket.id, "", [
     ["See the menu opens from the ticket", `${q("#menuBtnWait")}.click()`, `!${q("#menuView")}.classList.contains('hide') && !${q("#menuBar")}.classList.contains('hide') && ${q("#menuTake")}.classList.contains('hide')`],
     ["next and previous stay on the only photo", `${q("#menuNextBtn")}.click(); ${q("#menuPrevBtn")}.click(); 0`, `${q("#menuCount")}.textContent.includes('photo 1 of 1')`],
@@ -164,11 +170,16 @@ try {
       ["nothing spills over", "0", `new Promise(r => setTimeout(() => r(${fits}), 800))`],
     ], false, { w, h });
   }
+  await page("display with promos, screen upright", Q + "/display", "", [
+    ["stacks in one column with big numbers", tvView, `getComputedStyle(document.querySelector('.screen')).gridTemplateColumns.split(' ').length === 1 && parseFloat(getComputedStyle(document.querySelector('.tk .n')).fontSize) >= innerWidth * 0.15`],
+  ], false, { w: 768, h: 1024 });
   await page("display: a broken promo is skipped", Q + "/display", "", [
     ["the next promo shows, no broken image", `window.__pu = promoList[0].url; promoList = [Object.assign({}, promoList[0], { url: '/promo/x' }), promoList[0]]; promoIdx = 0; showPromo(); 0`,
       `new Promise(r => setTimeout(() => r(${q("#promoImg")}.src.endsWith(window.__pu) && !${q("#promoCol")}.classList.contains('hide')), 1500))`],
     ["all broken: the column goes", `promoList = [Object.assign({}, promoList[0], { url: '/promo/y' })]; promoIdx = 0; showPromo(); 0`,
       `new Promise(r => setTimeout(() => r(${q("#promoCol")}.classList.contains('hide') && !document.querySelector('.screen').classList.contains('promos')), 1500))`],
+    ["the 15-minute refresh tries a failed poster again, never a broken image", `applyPromoList([Object.assign({}, PROMOS[0], { url: '/promo/y' })]); 0`,
+      `new Promise(r => setTimeout(() => r(typeof applyPromoList === 'function' && ${q("#promoCol")}.classList.contains('hide')), 1500))`],
   ], false, { w: 1920, h: 1080 });
   check("promos switched off for this counter", (await settings({ displayPromos: false, wifiOn: false })).ok);
   await page("display with promos switched off", Q + "/display", "", [
