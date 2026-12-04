@@ -124,8 +124,22 @@ try {
     ["broken photo shows the message", `MENU[0].url = '/menu/x'; openMenu(); 0`,
       `new Promise(r => setTimeout(() => r(!${q("#menuFailed")}.classList.contains('hide') && ${q("#menuImg")}.classList.contains('hide')), 1500))`],
     ["the menu's Take a number closes it", `${q("#menuTake")}.click()`, `${q("#menuView")}.classList.contains('hide') && document.activeElement === ${q("#joinBtn")}`],
+    ["promo card shows the small copy", "0", `!${q("#promoBox")}.classList.contains('hide') && ${q("#promoThumb")}.src.endsWith(PROMOS[0].thumbUrl) && !${q("#promoThumb")}.src.endsWith(PROMOS[0].url)`],
+    ["tapping the promo opens it full size", `${q("#promoCard")}.click()`, `!${q("#promoView")}.classList.contains('hide') && ${q("#promoCount")}.textContent.includes('Promo 1 of 1') && ${q("#promoImg")}.src.endsWith(PROMOS[0].url)`],
+    ["Escape closes the promo", `document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); 0`,
+      `${q("#promoView")}.classList.contains('hide') && document.activeElement === ${q("#promoCard")}`],
+    ["broken promo shows the message", `window.__pu = PROMOS[0].url; PROMOS[0].url = '/promo/x'; openPromo(); 0`,
+      `new Promise(r => setTimeout(() => r(!${q("#promoFailed")}.classList.contains('hide') && ${q("#promoImg")}.classList.contains('hide')), 1500))`],
+    ["Close closes the promo", `${q("#promoClose")}.click(); PROMOS[0].url = window.__pu; 0`, `${q("#promoView")}.classList.contains('hide')`],
     // (A click from here isn't a real tap, so only check that the button started taking a number.)
     ["Take a number starts", `${q("#joinBtn")}.click()`, `${q("#joinBtn")}.textContent === 'Taking a number…'`],
+  ]);
+  await page("ticket page: promos", Q + "/t/" + ticket.id, "", [
+    ["the promo card comes after the alert setup", "0", `!${q("#promoBox")}.classList.contains('hide') && !!(${q("#extras")}.compareDocumentPosition(${q("#promoBox")}) & Node.DOCUMENT_POSITION_FOLLOWING)`],
+    ["with promos the place number is smaller", "0", `parseFloat(getComputedStyle(${q("#placeN")}).fontSize) <= 150`],
+    ["Next promo moves on", `PROMOS.push(Object.assign({}, PROMOS[0])); ${q("#promoCard")}.click(); ${q("#promoNextBtn")}.click(); 0`, `${q("#promoCount")}.textContent.includes('Promo 2 of 2')`],
+    ["called while a promo is open closes it", `applyView({ status: 'buzzing', place: null, waitMin: null, claimLeftMs: 300000 }); 0`,
+      `new Promise(r => setTimeout(() => r(${q("#promoView")}.classList.contains('hide') && !${q("#readyView")}.classList.contains('hide') && ${q("#promoBox")}.classList.contains('hide')), 1500))`],
   ]);
   await page("ticket page", Q + "/t/" + ticket.id, "", [
     ["See the menu opens from the ticket", `${q("#menuBtnWait")}.click()`, `!${q("#menuView")}.classList.contains('hide') && !${q("#menuBar")}.classList.contains('hide') && ${q("#menuTake")}.classList.contains('hide')`],
@@ -134,7 +148,8 @@ try {
     ["called while the menu is open closes it", `applyView({ status: 'buzzing', place: null, waitMin: null, claimLeftMs: 300000 }); 0`,
       `new Promise(r => setTimeout(() => r(${q("#menuView")}.classList.contains('hide') && !${q("#readyView")}.classList.contains('hide')), 1500))`],
   ]);
-  await page("join page, no menu", "/q/" + bare.slug, "", [["no menu, no button", "0", `${q("#menuBtnJoin")}.classList.contains('hide') && !!${q("#joinBtn")}`]]);
+  await page("join page, no menu", "/q/" + bare.slug, "", [["no menu, no button", "0", `${q("#menuBtnJoin")}.classList.contains('hide') && !!${q("#joinBtn")}`],
+    ["no promos, no card, full-size ticket", "0", `${q("#promoBox")}.classList.contains('hide') && !document.body.classList.contains('hasPromos')`]]);
   await page("display", Q + "/display");
   await page("report form", Q + "/report", "", [["send without a reason says what's missing", `${q("#send")}.click()`, `${q("#err")}.textContent.includes("Pick")`]]);
   await page("counter page", Q + "/staff", owner, [

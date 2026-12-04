@@ -81,6 +81,30 @@
   .tip{font-size:13px;line-height:1.45;color:var(--soft);padding:0 4px}
   .tip b{color:var(--ink)}
 
+  /* promo card (join and waiting screens) and the shop's promos full size */
+  #promoBox{margin-top:10px}
+  .promoCard{font:inherit;color:var(--ink);text-align:left;width:100%;min-height:168px;padding:8px;border:3px solid var(--ink);border-radius:6px;background:#fff;display:flex;gap:14px;align-items:stretch;cursor:pointer}
+  .pcThumb{width:146px;height:146px;flex:none;border-radius:4px;overflow:hidden;position:relative;background:var(--ink)}
+  .pcThumb img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+  .pcThumb img.bg{inset:-14px;width:calc(100% + 28px);height:calc(100% + 28px);object-fit:cover;filter:blur(10px) brightness(.85)}
+  .pcText{flex:1;min-width:0;display:flex;flex-direction:column;justify-content:center;gap:8px}
+  .pcTag{align-self:flex-start;font-size:11px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;padding:4px 8px;background:#FFE58A;border:2px solid var(--ink);border-radius:4px}
+  .pcText b{font-size:15px;line-height:1.3}
+  .pcText .soft{font-size:13px;color:var(--soft)}
+  .pcDots{display:flex;gap:6px}.pcDots span{width:7px;height:7px;border-radius:4px;background:rgba(10,42,74,.35)}.pcDots span.on{width:18px;background:var(--ink)}
+  #promoImg{display:block;max-width:100%;max-height:calc(100dvh - 260px);width:auto;height:auto;object-fit:contain;border-radius:4px}
+  .pvNav{flex:none;display:flex;gap:10px;padding:10px 12px 0}
+  .pvNav button{flex:1;font:inherit;font-size:16px;font-weight:800;min-height:52px;border-radius:4px;cursor:pointer}
+  .pvNav .prev{border:2px solid #CFE4F5;background:transparent;color:#fff}.pvNav .next{border:0;background:#fff;color:var(--ink)}
+  .pvNav button:disabled{opacity:.4;cursor:default}
+  /* with promos the waiting ticket is smaller, so the card shows without scrolling */
+  .hasPromos .placebox .anton:not(.place){font-size:34px!important}
+  .hasPromos .place .n{font-size:150px}
+  .hasPromos .place .o{font-size:40px;margin-top:10px}
+  .hasPromos #waitView .chip{margin-top:14px}
+  .hasPromos #waitView .stub{height:132px}
+  .hasPromos #waitView .stubno{font-size:50px!important}
+
   /* ready to claim */
   #readyView{flex:1;display:flex;flex-direction:column;animation:aqIn .45s ease-out both}
   .strip{position:relative;z-index:1;height:58px;flex:none;background:var(--paper);color:var(--ink);padding:12px 22px 0;display:flex;justify-content:space-between;gap:12px;font-size:13px;font-weight:800;border-radius:4px 4px 0 0;
@@ -100,6 +124,7 @@
   #endView .primary{margin-top:auto}
 
   @media (prefers-reduced-motion:reduce){*{animation:none!important}}
+  @media (max-height:700px){.hasPromos .place .n{font-size:120px!important}}
   @media (max-height:700px){.place .n{font-size:180px!important}.readybox h1{font-size:56px}.clock{font-size:84px}}
   .shoplogo{height:20px;width:auto;max-width:64px;object-fit:contain;vertical-align:-5px;margin-right:8px;border-radius:3px;background:#fff}
   .langbar{display:flex;justify-content:flex-end;gap:0;margin:0 0 8px auto;width:max-content}
@@ -261,6 +286,13 @@
     <div class="tip hide" id="iosTip"><b>iPhone:</b> <span data-t="iosTap">for alerts while your phone is locked, tap</span> <b>Share</b><span data-t="iosThen"> then</span> <b>Add to Home Screen</b><span data-t="iosOpen">, and open</span> <b>Aqona</b> <span data-t="iosHome">from your home screen.</span></div>
     <div class="tip" id="warn"></div>
   </div>
+  <!-- The shop's promos: on the Take a number and waiting screens only, one at a time (small copies; full size on tap) -->
+  <div id="promoBox" class="hide">
+    <button type="button" class="promoCard" id="promoCard" data-click="openPromo">
+      <span class="pcThumb"><img class="bg" id="promoBg" alt="" aria-hidden="true"><img id="promoThumb" alt=""></span>
+      <span class="pcText"><span class="pcTag" data-t="promoTag">Promo</span><b id="promoToday"></b><span class="soft" data-t="promoTap">Tap to see it bigger</span><span class="pcDots" id="promoDots" aria-hidden="true"></span></span>
+    </button>
+  </div>
 </div>
 
 <!-- ===== Menu photos (full screen, over the page; closes by itself when the ticket is called) ===== -->
@@ -286,6 +318,21 @@
   <button type="button" class="primary hide" id="menuTake" data-click="menuTake" data-t="takeBtn">Take a number</button>
 </div>
 
+<!-- ===== A promo full size (over the page; closes by itself when the ticket is called) ===== -->
+<div id="promoView" class="menuView hide" role="dialog" aria-modal="true" aria-labelledby="promoTitle">
+  <div class="mvHead">
+    <div><b id="promoTitle" data-t="promoTag">Promo</b><span id="promoCount"></span></div>
+    <button type="button" class="mvRound" id="promoClose" data-click="closePromo"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12"/><path d="M18 6L6 18"/></svg></button>
+  </div>
+  <div class="mvStage">
+    <img id="promoImg" alt="">
+    <div class="mvFailed hide" id="promoFailed" role="status" data-t="promoFailed">Couldn't load this promo.</div>
+  </div>
+  <div class="pvNav"><button type="button" class="prev" id="promoPrevBtn" data-click="promoPrev" data-t="promoPrev">Previous</button><button type="button" class="next" id="promoNextBtn" data-click="promoNext" data-t="promoNext">Next promo</button></div>
+  <div class="mvPay" role="note"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#FFE58A" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z"/><path d="M9 12l2 2 4-4"/></svg><span><b data-t="menuPayB">Pay at the counter only</b><span data-t="menuPay">, in cash or the shop's GCash there. Never send money from this page.</span></span></div>
+  <div style="height:14px;flex:none"></div>
+</div>
+
 <script nonce="__NONCE__">
 const ACTIONS = {
   join,
@@ -295,6 +342,10 @@ const ACTIONS = {
   setLang: el => setLang(el.dataset.lang),
   openMenu: el => openMenu(el),
   closeMenu: () => closeMenu(),
+  openPromo: el => openPromo(el),
+  closePromo: () => closePromo(),
+  promoPrev: () => promoGo(-1),
+  promoNext: () => promoGo(1),
   menuPrev: () => menuGo(-1),
   menuNext: () => menuGo(1),
   menuZoom: () => menuZoom(),
@@ -396,6 +447,15 @@ const WORDS = {
     menuMine: 'My ticket',
     menuPlace: '{n}{o} in line',
     menuFailed: "Couldn't load this photo.",
+    promoTag: 'Promo',
+    promoToday: 'Today at {shop}',
+    promoTap: 'Tap to see it bigger',
+    promoOf: 'Promo {i} of {n}',
+    promoAlt: 'Promo {i} of {n} from the shop',
+    promoPrev: 'Previous',
+    promoNext: 'Next promo',
+    promoClose: 'Close promo',
+    promoFailed: "Couldn't load this promo.",
   },
   fil: {
     inAppTitle: 'Nasa Google o Facebook app ka ba?',
@@ -483,6 +543,15 @@ const WORDS = {
     menuMine: 'Ticket ko',
     menuPlace: 'Ika-{n} sa pila',
     menuFailed: 'Hindi ma-load ang litratong ito.',
+    promoTag: 'Promo',
+    promoToday: 'Ngayon sa {shop}',
+    promoTap: 'I-tap para lumaki',
+    promoOf: 'Promo {i} sa {n}',
+    promoAlt: 'Promo {i} sa {n} ng shop',
+    promoPrev: 'Nakaraan',
+    promoNext: 'Susunod na promo',
+    promoClose: 'Isara ang promo',
+    promoFailed: 'Hindi ma-load ang promo na ito.',
   },
 };
 // The phone's own choice (EN | FIL), else the ticket's (an iPhone Home Screen app starts with empty storage, and the
@@ -697,14 +766,14 @@ function setBtn(text, fn){ const b=$('btn'); b.textContent=text; b.onclick=fn; s
 // ---------- what the phone shows, from the server's view of the ticket ----------
 let lastWaiting = null, finished = null, liveOn = null, joinErrKey = null;
 let state = null, ended = false, claimEnd = null, clockTimer = null, tearTimer = null, needsTap = false;
-function showOnly(id){ for (const v of ['joinView','waitView','readyView','endView']) show(v, v === id); }
+function showOnly(id){ for (const v of ['joinView','waitView','readyView','endView']) show(v, v === id); promoScreen(id === 'joinView' || id === 'waitView'); }
 
 function applyView(v){
   if (ended) return;
   const prev = state;
   state = v.status;
   if (v.status === 'waiting') { showWaiting(v); if (menuOpen()) menuTexts(); return; }
-  closeMenu(); // called (or finished) while browsing the menu: the ready screen takes over
+  closeMenu(); closePromo(); // called (or finished) while browsing the menu or a promo: the ready screen takes over
   if (v.status === 'buzzing' || v.status === 'coming' || v.status === 'noshow') {
     // A new deadline means staff tapped Notify (again): ring.
     const newEnd = v.claimLeftMs == null ? null : Date.now() + v.claimLeftMs;
@@ -767,7 +836,7 @@ function ack(){
 }
 
 function finish(status){
-  closeMenu();
+  closeMenu(); closePromo();
   ended = true; finished = status; stopPolling(); stopRing(); clearInterval(clockTimer);
   if (ws) { try { ws.close(); } catch(e){} ws = null; }
   try{localStorage.removeItem(KEY)}catch(e){}
@@ -884,11 +953,86 @@ $('menuStage').addEventListener('pointerup', e => {
   if (Math.abs(dx) > 40) { menuSwiped = true; setTimeout(() => { menuSwiped = false; }, 400); menuGo(dx < 0 ? 1 : -1); }
 });
 document.addEventListener('keydown', e => {
+  if (promoOpen()) {
+    if (e.key === 'Escape') closePromo();
+    else if (e.key === 'ArrowRight') promoGo(1);
+    else if (e.key === 'ArrowLeft') promoGo(-1);
+    return;
+  }
   if (!menuOpen()) return;
   if (e.key === 'Escape') closeMenu();
   else if (e.key === 'ArrowRight') menuGo(1);
   else if (e.key === 'ArrowLeft') menuGo(-1);
 });
+
+// ---------- promos: the shop's posters, one at a time under the ticket; full size on tap ----------
+let promoAt = 0, promoFrom = null, promoTimer = null, promoNextLoad = null, promoOn = false;
+const PROMO_EVERY = 8000;
+const promoOpen = () => !$('promoView').classList.contains('hide');
+// The card shows on the Take a number and waiting screens only; with promos, the waiting ticket is made smaller.
+function promoScreen(on){
+  promoOn = on && PROMOS.length > 0;
+  document.body.classList.toggle('hasPromos', PROMOS.length > 0);
+  show('promoBox', promoOn);
+  clearInterval(promoTimer); clearTimeout(promoNextLoad); promoTimer = null;
+  if (!promoOn) { closePromo(); return; }
+  promoCard();
+  if (PROMOS.length > 1) promoTimer = setInterval(() => { if (!promoOpen()) { promoAt = (promoAt + 1) % PROMOS.length; promoCard(); } }, PROMO_EVERY);
+}
+// Only the small copy of the promo on show is loaded, and the next one shortly before it comes round.
+function promoCard(){
+  const p = PROMOS[promoAt % PROMOS.length];
+  $('promoThumb').classList.remove('hide'); $('promoBg').classList.remove('hide');
+  $('promoThumb').src = p.thumbUrl; $('promoBg').src = p.thumbUrl;
+  $('promoDots').replaceChildren(...(PROMOS.length > 1 ? PROMOS.map((_, i) => { const d = document.createElement('span'); if (i === promoAt) d.className = 'on'; return d; }) : []));
+  clearTimeout(promoNextLoad);
+  if (PROMOS.length > 1) promoNextLoad = setTimeout(() => { new Image().src = PROMOS[(promoAt + 1) % PROMOS.length].thumbUrl; }, PROMO_EVERY - 1500);
+  promoTexts();
+}
+// A broken small copy: an empty dark square, never a broken-image icon.
+$('promoThumb').addEventListener('error', () => { $('promoThumb').classList.add('hide'); $('promoBg').classList.add('hide'); });
+function openPromo(from){
+  if (!PROMOS.length) return;
+  promoFrom = from || document.activeElement;
+  show('promoView', true);
+  document.querySelector('.page').inert = true;
+  promoShow();
+  $('promoClose').focus();
+}
+function closePromo(){
+  if (!promoOpen()) return;
+  show('promoView', false);
+  document.querySelector('.page').inert = false;
+  const back = promoFrom; promoFrom = null;
+  if (back && back.focus) back.focus();
+  if (promoOn) promoCard();
+}
+function promoShow(){
+  const p = PROMOS[promoAt % PROMOS.length], img = $('promoImg');
+  show('promoFailed', false); show('promoImg', true);
+  img.width = p.width; img.height = p.height; img.src = p.url;
+  $('promoPrevBtn').disabled = promoAt === 0;
+  $('promoNextBtn').disabled = promoAt >= PROMOS.length - 1;
+  promoTexts();
+}
+function promoGo(step){
+  const next = promoAt + step;
+  if (!promoOpen() || next < 0 || next >= PROMOS.length) return;
+  promoAt = next;
+  promoShow();
+}
+$('promoImg').addEventListener('error', () => { if (!promoOpen()) return; show('promoImg', false); show('promoFailed', true); });
+// Words the script writes, again when the language changes.
+function promoTexts(){
+  if (!PROMOS.length) return;
+  const n = PROMOS.length, i = (promoAt % n) + 1;
+  $('promoToday').textContent = SHOP ? t('promoToday', { shop: SHOP }) : t('promoTag');
+  $('promoCard').setAttribute('aria-label', t('promoOf', { i, n }) + '. ' + t('promoTap'));
+  $('promoThumb').alt = t('promoAlt', { i, n });
+  $('promoImg').alt = t('promoAlt', { i, n });
+  $('promoCount').textContent = (SHOP ? SHOP + ' · ' : '') + t('promoOf', { i, n });
+  $('promoClose').setAttribute('aria-label', t('promoClose'));
+}
 
 // ---------- language ----------
 // Text that depends on the ticket or the queue, written again when the language changes.
@@ -914,6 +1058,7 @@ function relabel(){
   document.querySelectorAll('[data-t]').forEach(el => { el.textContent = t(el.dataset.t); });
   menuButtons();
   if (menuOpen()) menuTexts();
+  promoTexts();
   document.querySelectorAll('.langbar [data-lang]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.lang === LANG)));
 }
 function setLang(lang){
