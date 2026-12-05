@@ -28,7 +28,7 @@ test("customers get addresses and sizes only", () => {
 });
 
 test("the limit and the server cap", () => {
-  assert.equal(MENU_MAX_PHOTOS, 10);
+  assert.equal(MENU_MAX_PHOTOS, 5);
   assert.equal(MENU_MAX_BYTES, 716_800);
 });
 

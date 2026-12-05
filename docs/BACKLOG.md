@@ -67,7 +67,7 @@ Status: `[ ]` to do · `[~]` in progress · `[x]` done · `(owner)` = a task onl
 - [x] **D2. Filipino/Taglish wording** on the customer pages, the lock-screen alert and the TV display (#58).
   Each counter picks English or Taglish; customers can switch with EN | FIL. Staff pages stay in English.
 - [ ] **D3. Sign-in and email screens** from the design canvas (after email sending exists).
-- [x] **D4. Menu photos.** Owners add up to 10 menu photos (every plan); customers browse them from Take a number
+- [x] **D4. Menu photos.** Owners add up to 5 menu photos (every plan; was 10 until 2026-12-06); customers browse them from Take a number
   and their ticket, with a "Pay at the counter only" warning. Photos with a QR code are refused. Needs migration 0011.
 - [ ] **D5. Admin removes one menu photo** from `/admin` without turning the shop off. Worth it once there are paying
   shops, where a switch-off stops a real queue.

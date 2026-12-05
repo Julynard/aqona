@@ -249,8 +249,8 @@ try {
     ["Done on a ticket works", `window.__done = document.querySelector('#list [data-a=done]').dataset.id; document.querySelector('#list [data-a=done]').click()`,
       `new Promise(r => setTimeout(() => r(!document.querySelector('#list [data-a=done][data-id="' + window.__done + '"]')), 1500))`],
   ]);
-  // Menu tab (owner): 9 photos stored, so adding 3 more fits only 1.
-  for (let i = 0; i < 8; i++) await fetch(B + "/api/app/menu/photo?workspaceId=" + shop.workspaceId + "&w=1&h=1", { method: "PUT", headers: { "Content-Type": "image/png", Origin: B, Cookie: owner }, body: PNG });
+  // Menu tab (owner): 4 photos stored, so adding 3 more fits only 1.
+  for (let i = 0; i < 3; i++) await fetch(B + "/api/app/menu/photo?workspaceId=" + shop.workspaceId + "&w=1&h=1", { method: "PUT", headers: { "Content-Type": "image/png", Origin: B, Cookie: owner }, body: PNG });
   const tiles = `[...document.querySelectorAll('#menuGrid .mtile')]`;
   const later = (ms: number, cond: string) => `new Promise(r => setTimeout(() => r(${cond}), ${ms}))`;
   // A QR (drawn by the page's own QR library) on a white margin, as a printed sign would have.
@@ -259,16 +259,16 @@ try {
     return new Promise(r => c.toBlob(r, 'image/png')); })()`;
   const plainFile = (name: string, colour: string) => `new Promise(r => { const c = document.createElement('canvas'); c.width = 120; c.height = 80; const x = c.getContext('2d'); x.fillStyle = '${colour}'; x.fillRect(0, 0, 120, 80); c.toBlob(b => r(new File([b], '${name}', { type: 'image/png' })), 'image/png'); })`;
   await page("counter page: menu", Q + "/staff", owner, [
-    ["the sidebar opens Menu", `${q("[data-click=go][data-key=menu]")}.click()`, later(2000, `location.hash === '#menu' && ${tiles}.length === 9 && ${q("#menuCountOwner")}.textContent === '9 of 10'`)],
+    ["the sidebar opens Menu", `${q("[data-click=go][data-key=menu]")}.click()`, later(2000, `location.hash === '#menu' && ${tiles}.length === 4 && ${q("#menuCountOwner")}.textContent === '4 of 5'`)],
     ["a photo with a QR code is found", `window.__qr = null; ${qrBlob}.then(b => hasQr(b)).then(v => { window.__qr = v; }); 0`, later(9000, "window.__qr === true")],
     ["a plain photo has no QR code", `window.__plain = null; ${plainFile("a.png", "#c33")}.then(f => hasQr(f)).then(v => { window.__plain = v; }); 0`, later(6000, "window.__plain === false")],
     // The backup reader (no BarcodeDetector) looks for QR codes only: a barcode or misread text must not block a photo.
     ["the backup reader looks for QR codes only", `window.__fmt = null; loadQrLib().then(L => { window.__fmt = JSON.stringify(qrScanConfig(L).formatsToSupport) === JSON.stringify([L.Html5QrcodeSupportedFormats.QR_CODE]); }); 0`,
       later(6000, "window.__fmt === true")],
     ["unreadable file is refused with a message", `addMenuFiles([new File(['not an image'], 'x.jpg', { type: 'image/jpeg' })]); 0`,
-      later(3000, `/Couldn't read x\.jpg/.test(${q("#menuMsg")}.textContent) && ${tiles}.length === 9`)],
+      later(3000, `/Couldn't read x\.jpg/.test(${q("#menuMsg")}.textContent) && ${tiles}.length === 4`)],
     ["only the photos that fit are sent", `Promise.all([${plainFile("a.png", "#c33")}, ${plainFile("b.png", "#3c3")}, ${plainFile("c.png", "#33c")}]).then(fs => addMenuFiles(fs)); 0`,
-      later(12000, `${tiles}.length === 10 && /2 photos were left out/.test(${q("#menuMsg")}.textContent) && ${q("#menuFile")}.disabled`)],
+      later(12000, `${tiles}.length === 5 && /2 photos were left out/.test(${q("#menuMsg")}.textContent) && ${q("#menuFile")}.disabled`)],
     ["reorder with the arrows saves", `window.__ids = ${tiles}.map(t => t.dataset.id); ${q("#menuGrid .mtile [data-click=menuLater]")}.click(); 0`,
       later(2500, `${tiles}[0].dataset.id === window.__ids[1] && ${tiles}[1].dataset.id === window.__ids[0]`)],
     ["photos keep the phone's rotation (EXIF)", `window.__orient = null; const cib = window.createImageBitmap; window.createImageBitmap = (f, o) => { window.__orient = o && o.imageOrientation; return cib(f, o); };
@@ -279,7 +279,7 @@ try {
       const ev = (type, x, y, el) => el.dispatchEvent(new PointerEvent(type, { bubbles: true, clientX: x, clientY: y, pointerId: 7, isPrimary: true, pointerType: 'mouse', button: 0 }));
       ev('pointerdown', a.left + 30, a.top + 30, ts[0]); ev('pointermove', b.left + 20, b.top + 20, document); ev('pointermove', b.left + b.width / 2, b.top + b.height / 2, document); ev('pointerup', b.left + b.width / 2, b.top + b.height / 2, document); return 0; })()`,
       later(2500, `${tiles}[2].dataset.id === window.__ids[0] && ${tiles}[0].dataset.id === window.__ids[1]`)],
-    ["delete asks, then removes the photo", `window.confirm = () => true; ${q("#menuGrid .mtile [data-click=menuDelete]")}.click(); 0`, later(2500, `${tiles}.length === 9 && ${q("#menuCountOwner")}.textContent === '9 of 10'`)],
+    ["delete asks, then removes the photo", `window.confirm = () => true; ${q("#menuGrid .mtile [data-click=menuDelete]")}.click(); 0`, later(2500, `${tiles}.length === 4 && ${q("#menuCountOwner")}.textContent === '4 of 5'`)],
   ]);
   // Promos tab (owner, Free shop with 1 promo): full, with the Pro upsell.
   const ptiles = `[...document.querySelectorAll('#promoGrid .mtile')]`;
