@@ -101,6 +101,10 @@ const llms = await site("/llms.txt");
 check("llms.txt -> 200, starts with # Aqona", llms.status === 200 && (await llms.text()).startsWith("# Aqona"));
 const og = await site("/og.png");
 check("og.png -> 200 image/png", og.status === 200 && og.headers.get("Content-Type") === "image/png");
+for (const p of ["/badge.png", "/icon-192.png"]) {
+  const r = await site(p);
+  check(`${p} -> 200 image/png (lock-screen alert picture)`, r.status === 200 && r.headers.get("Content-Type") === "image/png");
+}
 const homePage = await (await site("/")).text();
 check("home page: canonical URL filled", homePage.includes(`<link rel="canonical" href="${B}/">`));
 check("home page: no unfilled placeholders", !homePage.includes("__ORIGIN__") && !homePage.includes("__JSONLD__"));
