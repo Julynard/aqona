@@ -11,6 +11,7 @@ import { MENU_KEY, listMenu, publicMenu, workspaceOfMenuKey } from "./menu.ts";
 import { PROMO_KEY, promosForPage } from "./promos.ts";
 import type { MenuPhoto } from "./menu.ts";
 import SW_JS from "./pages/sw.txt";
+import MODAL_JS from "./pages/modal.txt";
 import ICON_SVG from "./pages/icon.svg";
 import OG_PNG from "./pages/og.png";
 // The lock-screen alert's pictures: Android Chrome draws no SVG there. The badge is a white bell on a clear
@@ -168,6 +169,8 @@ async function handle(request: Request, env: Env, ctx: ExecutionContext): Promis
   }
 
   if (p === "/healthz") return healthResponse(await checkHealth({ db: env.DB, queue: env.QUEUE }));
+  // Aqona's pop-up (replaces alert/confirm/prompt) for the counter page, the owner app and the admin page.
+  if (p === "/modal.js") return send(MODAL_JS, "application/javascript", { "Cache-Control": "public, max-age=300" });
   if (p === "/sw.js") return send(SW_JS, "application/javascript", { "Service-Worker-Allowed": "/", "Cache-Control": "no-cache" });
   if (p === "/icon.svg") return send(ICON_SVG, "image/svg+xml");
   if (p === "/og.png") return send(OG_PNG, "image/png", { "Cache-Control": "public, max-age=86400" });

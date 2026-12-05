@@ -104,6 +104,8 @@ async function page(name: string, path: string, cookie = "", clicks: [string, st
 }
 
 const q = (sel: string) => `document.querySelector(${JSON.stringify(sel)})`;
+const shown = (sel: string) => `!${q(sel)}.classList.contains('hide')`;
+const later = (ms: number, cond: string) => `new Promise(r => setTimeout(() => r(${cond}), ${ms}))`;
 try {
   await page("home", "/");
   await page("about", "/about");
@@ -181,7 +183,7 @@ try {
   const tvView = `render({ type: 'display', queueName: '', calling: [7, 6, 5, 4], preparing: [8, 9, 10, 11, 12, 13, 14, 15, 16], waitMin: 12, off: false, qr: true, promos: true, language: 'en', wifi: { ssid: 'Browser Shop Guest', pass: 'milktea123', qr: 'WIFI:T:WPA;S:Browser Shop Guest;P:milktea123;;' } }); 0`;
   for (const [w, h] of [[1920, 1080], [1280, 720]] as const) {
     await page(`display with promos ${w}×${h}`, Q + "/display", "", [
-      ["three columns with the full poster", tvView, `document.querySelector('.screen').classList.contains('promos') && !${q("#promoCol")}.classList.contains('hide') && ${q("#promoImg")}.src.endsWith(PROMOS[0].url) && getComputedStyle(document.querySelector('.screen')).gridTemplateColumns.split(' ').length === 3`],
+      ["three columns with the full poster", tvView, `${shown("#comeCounter")} && ${shown("#notYet")} && document.querySelector('.screen').classList.contains('promos') && !${q("#promoCol")}.classList.contains('hide') && ${q("#promoImg")}.src.endsWith(PROMOS[0].url) && getComputedStyle(document.querySelector('.screen')).gridTemplateColumns.split(' ').length === 3`],
       ["Now calling numbers stay at least 5.8vw", "0", `parseFloat(getComputedStyle(document.querySelector('.tk .n')).fontSize) >= innerWidth * 0.058 - 0.5`],
       ["nothing spills over", "0", `new Promise(r => setTimeout(() => r(${fits}), 800))`],
     ], false, { w, h });
@@ -199,11 +201,10 @@ try {
   ], false, { w: 1920, h: 1080 });
   // Nothing to show: an empty ticket under Now calling, a ticket stack under Preparing pointing at the QR.
   const emptyView = (preparing: number[], qr = true) => `render({ type: 'display', queueName: '', calling: [], preparing: [${preparing.join(",")}], waitMin: null, off: false, qr: ${qr}, promos: true, language: 'en', wifi: { ssid: 'Browser Shop Guest', pass: 'milktea123', qr: 'WIFI:T:WPA;S:Browser Shop Guest;P:milktea123;;' } }); 0`;
-  const shown = (id: string) => `!${q(id)}.classList.contains('hide')`;
   for (const [w, h] of [[1920, 1080], [1280, 720]] as const) {
     await page(`display, nothing to show ${w}×${h}`, Q + "/display", "", [
       ["all empty: the empty ticket and the stack, pointing at the QR", emptyView([]),
-        `${shown("#noCalls")} && !!${q("#noCalls svg")} && ${shown("#noLine")} && !!${q("#noLine svg")} && ${shown("#noLineHint")} && ${q("#noCallsHint")}.textContent === 'Take a number and we’ll call you here.'`],
+        `${shown("#noCalls")} && !!${q("#noCalls svg")} && ${shown("#noLine")} && !!${q("#noLine svg")} && ${shown("#noLineHint")} && ${q("#noCallsHint")}.textContent === 'Take a number and we’ll call you here.' && ${q("#comeCounter")}.classList.contains('hide') && ${q("#notYet")}.classList.contains('hide')`],
       ["nothing spills over", "0", fits],
       ["people in line, no one called: the stack goes", emptyView([8, 9]),
         `${shown("#noCalls")} && ${q("#noLine")}.classList.contains('hide') && ${q("#noCallsHint")}.textContent === 'Numbers show here when staff call them.'`],
@@ -230,6 +231,12 @@ try {
   ], false, { w: 1920, h: 1080 });
   await page("report form", Q + "/report", "", [["send without a reason says what's missing", `${q("#send")}.click()`, `${q("#err")}.textContent.includes("Pick")`]]);
   await page("counter page", Q + "/staff", owner, [
+    // Aqona's own pop-up, never the browser's: Start a new day asks, Cancel and Esc close it without resetting.
+    ["Start a new day asks in Aqona's pop-up, starting on Cancel", `window.__native = 0; window.confirm = window.prompt = window.alert = () => { window.__native = 1; }; ${q("[data-click=startNewDay]")}.click(); 0`,
+      later(500, `${q("dialog.aqm")}.open && ${q("#aqmTitle")}.textContent === 'Start a new day now?' && ${q(".aqm .aqm-1")}.textContent === 'Start new day' && document.activeElement === ${q(".aqm .aqm-2")} && window.__native === 0`)],
+    ["Cancel closes it", `${q(".aqm .aqm-2")}.click(); 0`, later(300, `!${q("dialog.aqm")}.open`)],
+    ["Esc closes it too", `${q("[data-click=startNewDay]")}.click(); setTimeout(() => ${q("dialog.aqm")}.dispatchEvent(new Event('cancel', { cancelable: true })), 300); 0`, later(700, `!${q("dialog.aqm")}.open && window.__native === 0`)],
+    ["dropdowns use Aqona's look where the browser allows it", "0", `!CSS.supports('appearance', 'base-select') || getComputedStyle(${q("#language")}).appearance === 'base-select'`],
     ["Kiosk mode button works", `${q("[data-click=go][data-key=kiosk]")}.click()`, "location.hash === '#kiosk'"],
     ["Exit kiosk works", `${q(".kioskbar button")}.click()`, "location.hash !== '#kiosk'"],
     ["near 300 a day: staff see the count", "state.ticketsToday = 260; renderUsage(); 0", `!${q("#ticketBar")}.classList.contains('hide') && ${q("#ticketBarText")}.textContent === '260 of 300 tickets today.' && ${q("#ticketBarBtn")}.classList.contains('hide')`],
@@ -252,7 +259,6 @@ try {
   // Menu tab (owner): 4 photos stored, so adding 3 more fits only 1.
   for (let i = 0; i < 3; i++) await fetch(B + "/api/app/menu/photo?workspaceId=" + shop.workspaceId + "&w=1&h=1", { method: "PUT", headers: { "Content-Type": "image/png", Origin: B, Cookie: owner }, body: PNG });
   const tiles = `[...document.querySelectorAll('#menuGrid .mtile')]`;
-  const later = (ms: number, cond: string) => `new Promise(r => setTimeout(() => r(${cond}), ${ms}))`;
   // A QR (drawn by the page's own QR library) on a white margin, as a printed sign would have.
   const qrBlob = `(async () => { const d = document.createElement('div'); new QRCode(d, { text: 'https://example.com/pay', width: 240, height: 240 }); await new Promise(r => setTimeout(r, 300));
     const src = d.querySelector('canvas'); const c = document.createElement('canvas'); c.width = c.height = 400; const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, 400, 400); x.drawImage(src, 80, 80);
@@ -279,7 +285,7 @@ try {
       const ev = (type, x, y, el) => el.dispatchEvent(new PointerEvent(type, { bubbles: true, clientX: x, clientY: y, pointerId: 7, isPrimary: true, pointerType: 'mouse', button: 0 }));
       ev('pointerdown', a.left + 30, a.top + 30, ts[0]); ev('pointermove', b.left + 20, b.top + 20, document); ev('pointermove', b.left + b.width / 2, b.top + b.height / 2, document); ev('pointerup', b.left + b.width / 2, b.top + b.height / 2, document); return 0; })()`,
       later(2500, `${tiles}[2].dataset.id === window.__ids[0] && ${tiles}[0].dataset.id === window.__ids[1]`)],
-    ["delete asks, then removes the photo", `window.confirm = () => true; ${q("#menuGrid .mtile [data-click=menuDelete]")}.click(); 0`, later(2500, `${tiles}.length === 4 && ${q("#menuCountOwner")}.textContent === '4 of 5'`)],
+    ["delete asks in Aqona's pop-up, then removes the photo", `${q("#menuGrid .mtile [data-click=menuDelete]")}.click(); setTimeout(() => { window.__aqm = ${q("dialog.aqm.danger")}?.open && ${q("#aqmTitle")}.textContent === 'Delete this photo?'; ${q(".aqm .aqm-1")}.click(); }, 400); 0`, later(2500, `window.__aqm === true && ${tiles}.length === 4 && ${q("#menuCountOwner")}.textContent === '4 of 5'`)],
   ]);
   // Promos tab (owner, Free shop with 1 promo): full, with the Pro upsell.
   const ptiles = `[...document.querySelectorAll('#promoGrid .mtile')]`;

@@ -224,6 +224,20 @@
   /* Reports (paid shops) */
   .rephead{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-end;gap:14px}
   .repsel{font:inherit;font-size:14px;font-weight:700;min-height:44px;padding:0 12px;border:2px solid var(--ink);border-radius:6px;background:#fff;color:var(--ink)}
+  /* Dropdowns: Aqona's look for the open list too, where the browser can style it (Chrome/Edge 135+, Safari 27);
+     other browsers keep their own list. Options stay plain text so the fallback reads the same. */
+  @supports (appearance: base-select){
+  select.repsel,select.field,select.repsel::picker(select),select.field::picker(select){appearance:base-select}
+  select.repsel,select.field{display:inline-flex;align-items:center;justify-content:space-between;gap:10px;cursor:pointer}
+  select.repsel:hover,select.field:hover{background:#F6F7F9}
+  select.repsel::picker-icon,select.field::picker-icon{color:var(--ink);transition:rotate .2s}
+  select.repsel:open::picker-icon,select.field:open::picker-icon{rotate:180deg}
+  select.repsel::picker(select),select.field::picker(select){margin-top:6px;padding:6px;border:2px solid var(--ink);border-radius:8px;background:#fff;color:var(--ink);box-shadow:0 16px 36px rgba(10,42,74,.2)}
+  select.repsel option,select.field option{min-height:40px;padding:8px 12px;border-radius:6px;font-weight:600;cursor:pointer}
+  select.repsel option:hover,select.field option:hover,select.repsel option:focus-visible,select.field option:focus-visible{background:#E9EDF1}
+  select.repsel option:checked,select.field option:checked{background:var(--ink);color:#fff}
+  select.repsel option::checkmark,select.field option::checkmark{color:currentColor}
+  }
   .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));margin-top:20px}
   .stat{padding:18px 20px;border-right:1px dashed #CBD0D6}.stat:last-child{border-right:0}
   .stat .k{font-size:12px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--mute)}
@@ -640,6 +654,7 @@
   </div>
 </dialog>
 
+<script nonce="__NONCE__" src="/modal.js"></script>
 <script nonce="__NONCE__">
 const ACTIONS = {
   go: el => go(el.dataset.key),
@@ -701,7 +716,7 @@ function setMenuEmail(email){
   const el = $('menuEmail');
   el.textContent = email; el.title = email + ' (click to copy)'; el.setAttribute('aria-label', 'Copy email ' + email);
   el.onclick = async () => {
-    try { await navigator.clipboard.writeText(email); } catch(e) { prompt('Copy your email:', email); return; }
+    try { await navigator.clipboard.writeText(email); } catch(e) { aqCopy('Your email', email); return; }
     el.textContent = 'Copied'; el.classList.add('copied');
     clearTimeout(el._t); el._t = setTimeout(() => { el.textContent = email; el.classList.remove('copied'); }, 1500);
   };
@@ -974,7 +989,7 @@ async function moveMenu(id, to){
   await loadMenu();
 }
 async function deleteMenu(id){
-  if (menuBusy || !confirm("Delete this menu photo? Customers won't see it any more.")) return;
+  if (menuBusy || !(await aqConfirm({ tone: 'danger', icon: 'trash', kicker: 'Menu', title: 'Delete this photo?', body: "Customers won't see it any more.", primary: 'Delete photo' }))) return;
   menuBusy = true; renderMenu();
   try { await teamApi('/menu/photo/' + encodeURIComponent(id) + '?workspaceId=' + encodeURIComponent(TEAM_WS), { method: 'DELETE' }); menuSay('Photo deleted.', 'good'); }
   catch(err) { menuSay(err.message, 'bad'); }
@@ -1078,7 +1093,7 @@ async function movePromo(id, to){
   await loadPromos();
 }
 async function deletePromo(id){
-  if (promoBusy || !confirm("Delete this promo? Customers won't see it any more.")) return;
+  if (promoBusy || !(await aqConfirm({ tone: 'danger', icon: 'trash', kicker: 'Promos', title: 'Delete this promo?', body: "Customers and the display screen won't show it any more.", primary: 'Delete promo' }))) return;
   promoBusy = true; renderPromos();
   try { await teamApi('/promos/photo/' + encodeURIComponent(id) + '?workspaceId=' + encodeURIComponent(TEAM_WS), { method: 'DELETE' }); promoSay('Promo deleted.', 'good'); }
   catch(err) { promoSay(err.message, 'bad'); }
@@ -1184,13 +1199,11 @@ function counterRow(btn, open){
 }
 async function addCounterHere(){
   const qs = ME_HERE.queues, cap = ME_HERE.limits ? ME_HERE.limits.queues : 1;
-  if (qs.length >= cap) { if (PLAN === 'max') alert('Max has up to ' + cap + ' counters. Message Aqona if you need more.'); else openUpgrade(PLAN === 'free' ? 'morecounters' : 'counters'); return; }
-  const name = (prompt('Name of the new counter (for example: Drive-thru, Counter 2):') || '').trim();
-  if (!name) return;
-  try {
-    const d = await teamApi('/queues', { method: 'POST', body: JSON.stringify({ workspaceId: TEAM_WS, name: ME_HERE.name + ' · ' + name }) });
-    location.href = '/q/' + d.slug + '/staff#settings';
-  } catch(e) { alert(e.message); }
+  if (qs.length >= cap) { if (PLAN === 'max') aqNotice({ kicker: 'Counters', title: 'All ' + cap + ' counters used', body: 'Max has up to ' + cap + ' counters. Message Aqona if you need more.' }); else openUpgrade(PLAN === 'free' ? 'morecounters' : 'counters'); return; }
+  let slug = '';
+  const name = await aqAsk({ icon: 'plus', kicker: 'New counter', title: 'Name the new counter', label: 'Counter name', placeholder: 'Drive-thru', hint: 'For example: Drive-thru, Counter 2.', maxLength: 40, primary: 'Add counter', busyLabel: 'Adding…',
+    action: async (n) => { slug = (await teamApi('/queues', { method: 'POST', body: JSON.stringify({ workspaceId: TEAM_WS, name: ME_HERE.name + ' · ' + n }) })).slug; } });
+  if (name && slug) location.href = '/q/' + slug + '/staff#settings';
 }
 
 // ---------- Your plan (paid shops) ----------
@@ -1223,7 +1236,7 @@ async function renderPlan(){
 }
 async function copyDisplayLink(){
   const link = JOIN + '/display';
-  try { await navigator.clipboard.writeText(link); $('copyDisplay').textContent = 'Copied'; } catch(e) { prompt('Copy this link:', link); return; }
+  try { await navigator.clipboard.writeText(link); $('copyDisplay').textContent = 'Copied'; } catch(e) { aqCopy('Display screen link', link); return; }
   setTimeout(() => { $('copyDisplay').textContent = 'Copy link'; }, 2000);
 }
 
@@ -1284,20 +1297,20 @@ async function teamInvite(e){
 }
 async function setHome(kind, id, counterId){
   try { await teamApi('/home-counter', { method: 'POST', body: JSON.stringify({ workspaceId: TEAM_WS, [kind === 'user' ? 'userId' : 'inviteId']: id, counterId }) }); }
-  catch(e) { alert(e.message); loadTeam(); }
+  catch(e) { aqError(e.message); loadTeam(); }
 }
 async function copyInvite(id, link){
   const el = $('inv-' + id); const back = el.textContent;
-  try { await navigator.clipboard.writeText(link); } catch(e) { prompt('Copy this link:', link); return; }
+  try { await navigator.clipboard.writeText(link); } catch(e) { aqCopy('Invite link', link); return; }
   el.textContent = 'Link copied'; setTimeout(() => { el.textContent = back; }, 1500);
 }
 async function cancelInvite(id){
-  try { await teamApi('/invites/' + id + '/cancel', { method: 'POST', body: '{}' }); } catch(e) { alert(e.message); }
+  try { await teamApi('/invites/' + id + '/cancel', { method: 'POST', body: '{}' }); } catch(e) { aqError(e.message); }
   loadTeam();
 }
 async function removeStaff(userId, name){
-  if (!confirm('Remove ' + name + ' from the team?\n\nThey can no longer run this counter. You can invite them again later.')) return;
-  try { await teamApi('/members/remove', { method: 'POST', body: JSON.stringify({ workspaceId: TEAM_WS, userId }) }); } catch(e) { alert(e.message); }
+  await aqConfirm({ tone: 'danger', icon: 'userMinus', kicker: 'Team', title: 'Remove ' + name + ' from the team?', body: 'They can no longer run this counter. You can invite them again later.', primary: 'Remove', busyLabel: 'Removing…',
+    action: () => teamApi('/members/remove', { method: 'POST', body: JSON.stringify({ workspaceId: TEAM_WS, userId }) }) });
   loadTeam();
 }
 
@@ -1412,7 +1425,7 @@ function downloadQr(){
 }
 async function copyLink(btn){
   try { await navigator.clipboard.writeText(JOIN); btn.textContent = 'Copied'; }
-  catch(e) { prompt('Copy this link:', JOIN); }
+  catch(e) { aqCopy('Join link', JOIN); }
   setTimeout(() => { btn.textContent = 'Copy link'; }, 2000);
 }
 
@@ -1654,21 +1667,21 @@ async function saveSettings(e){
 // Clear waiting (staff and owner): remove every ticket not called yet, e.g. after someone flooded the queue.
 async function clearWaiting(){
   const n = state ? (state.tickets || []).filter(t => t.status === 'waiting').length : 0;
-  if (!n || !confirm('Remove all ' + n + ' waiting customer' + (n === 1 ? '' : 's') + '? Their tickets end. Numbers keep counting.')) return;
+  if (!n || !(await aqConfirm({ tone: 'danger', icon: 'userMinus', kicker: 'Clear waiting', title: 'Remove all ' + n + ' waiting customer' + (n === 1 ? '' : 's') + '?', body: 'Their tickets end. Numbers keep counting.', primary: 'Remove ' + n }))) return;
   $('clearWaitingBtn').disabled = true;
   try {
     const r = await fetch(BASE + '/api/clear-waiting', { method: 'POST' });
-    if (!r.ok) alert((await r.json().catch(() => ({}))).error || 'Something went wrong. Please try again.');
-  } catch (e) { alert('No connection. Check your internet and try again.'); }
+    if (!r.ok) aqError((await r.json().catch(() => ({}))).error || 'Something went wrong. Please try again.');
+  } catch (e) { aqError('No connection. Check your internet and try again.'); }
   poll();
 }
 async function startNewDay(){
   const rows = (state && state.tickets) || [];
   const open = rows.filter(t => t.status !== 'done' && t.status !== 'noshow').length;
-  const msg = 'Start a new day now?\n\nThis clears all ' + rows.length + ' tickets' +
+  const body = 'This clears all ' + rows.length + ' tickets' +
     (open ? ' (' + open + ' still waiting or called; their phones will be told to join again)' : '') +
     ' and numbering starts again at 001.';
-  if (!confirm(msg)) return;
+  if (!(await aqConfirm({ tone: 'danger', icon: 'newDay', kicker: 'Settings', title: 'Start a new day now?', body, primary: 'Start new day' }))) return;
   try { await fetch(BASE+'/api/reset', {method:'POST'}); $('settingsMsg').textContent = 'New day started'; }
   catch(e) { $('settingsMsg').textContent = 'Could not reset. Check the connection.'; }
   if (!ws || ws.readyState !== 1) poll();

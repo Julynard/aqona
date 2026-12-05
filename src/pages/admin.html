@@ -32,6 +32,20 @@
   .chip{border:1px solid #CBD0D6;border-radius:999px;background:var(--ground);padding:5px 12px;font-size:13px;font-weight:700;color:var(--ink)}
   .chip[aria-pressed=true]{background:var(--paper);border-color:var(--ink)}
   input,select{border:2px solid var(--ink);border-radius:6px;padding:8px 10px;background:#fff;color:var(--ink);min-width:0}
+  /* Dropdowns: Aqona's look for the open list too, where the browser can style it (Chrome/Edge 135+, Safari 27);
+     other browsers keep their own list. Options stay plain text so the fallback reads the same. */
+  @supports (appearance: base-select){
+  select,select::picker(select){appearance:base-select}
+  select{display:inline-flex;align-items:center;justify-content:space-between;gap:10px;cursor:pointer}
+  select:hover{background:#F6F7F9}
+  select::picker-icon{color:var(--ink);transition:rotate .2s}
+  select:open::picker-icon{rotate:180deg}
+  select::picker(select){margin-top:6px;padding:6px;border:2px solid var(--ink);border-radius:8px;background:#fff;color:var(--ink);box-shadow:0 16px 36px rgba(10,42,74,.2)}
+  select option{min-height:40px;padding:8px 12px;border-radius:6px;font-weight:600;cursor:pointer}
+  select option:hover,select option:focus-visible{background:#E9EDF1}
+  select option:checked{background:var(--ink);color:#fff}
+  select option::checkmark{color:currentColor}
+  }
   input[type=search]{flex:1 1 240px}
   .tablewrap{overflow-x:auto}
   table{width:100%;border-collapse:collapse;font-size:14px}
@@ -161,6 +175,7 @@
     <div class="card pad"><h2 style="margin-bottom:12px">New shops per day (last 30 days, Manila time)</h2><div class="bars" id="signupList"></div></div>
   </section>
 </main>
+<script nonce="__NONCE__" src="/modal.js"></script>
 <script nonce="__NONCE__">
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -236,10 +251,9 @@ function renderOff(d){
   $('offHistory').innerHTML = (d.blockHistory || []).map(e => (e.action === 'off' ? 'Turned off' : 'Turned back on') + ' ' + fmt(e.at) + ' by ' + esc(e.by) + (e.reason ? ': ' + esc(e.reason) : '')).join('<br>');
 }
 async function setOff(id, off){
-  let reason = '';
-  if (off) { reason = prompt('Why turn this shop off? (kept with the switch, up to 200 characters)') || ''; if (!reason.trim()) return false; }
-  else if (!confirm('Turn this shop back on? Its queue pages work again.')) return false;
-  try { await api('/shops/' + encodeURIComponent(id) + (off ? '/block' : '/unblock'), { reason }); return true; } catch (err) { alert(err.message); return false; }
+  const send = (r) => api('/shops/' + encodeURIComponent(id) + (off ? '/block' : '/unblock'), { reason: r });
+  if (off) return !!(await aqAsk({ tone: 'danger', icon: 'alert', kicker: 'Turn shop off', title: 'Why turn this shop off?', label: 'Reason', hint: 'Kept with the switch, up to 200 characters.', maxLength: 200, primary: 'Turn off', busyLabel: 'Turning off…', action: (r) => send(r) }));
+  return await aqConfirm({ icon: 'info', kicker: 'Turn shop on', title: 'Turn this shop back on?', body: 'Its queue pages work again.', primary: 'Turn on', busyLabel: 'Turning on…', action: () => send('') });
 }
 $('offBtn').onclick = async () => { if (await setOff(SHOP.shop.id, !SHOP.shop.off)) await loadShop(SHOP.shop.id); };
 
@@ -256,16 +270,16 @@ async function loadReports(){
     '<tr><td colspan="5" class="small">' + (REP === 'open' ? 'No open reports.' : 'No handled reports yet.') + '</td></tr>';
 }
 $('repFilters').onclick = e => { const b = e.target.closest('[data-r]'); if (!b) return; REP = b.dataset.r;
-  document.querySelectorAll('#repFilters [data-r]').forEach(x => x.setAttribute('aria-pressed', String(x === b))); loadReports().catch(err => alert(err.message)); };
+  document.querySelectorAll('#repFilters [data-r]').forEach(x => x.setAttribute('aria-pressed', String(x === b))); loadReports().catch(err => aqError(err.message)); };
 $('repList').onclick = async e => {
   const off = e.target.closest('[data-off]'), done = e.target.closest('[data-handled]');
   if (off && await setOff(off.dataset.off, true)) await loadReports();
-  if (done) { try { await api('/reports/' + done.dataset.handled + '/handled', {}); await loadReports(); } catch (err) { alert(err.message); } }
+  if (done) { try { await api('/reports/' + done.dataset.handled + '/handled', {}); await loadReports(); } catch (err) { aqError(err.message); } }
 };
 $('subs').onclick = async e => {
   const b = e.target.closest('[data-sim]'); if (!b) return;
   b.disabled = true;
-  try { await api('/simulate', { subscriptionId: b.dataset.sub, action: b.dataset.sim }); await loadShop(SHOP.shop.id); } catch (err) { alert(err.message); b.disabled = false; }
+  try { await api('/simulate', { subscriptionId: b.dataset.sub, action: b.dataset.sim }); await loadShop(SHOP.shop.id); } catch (err) { aqError(err.message); b.disabled = false; }
 };
 function fillPay(){
   const f = $('payForm'), cyc = f.cycle.value === 'year' ? 'year' : 'month';
@@ -277,8 +291,7 @@ $('payForm').plan.onchange = fillPay;
 $('payForm').cycle.onchange = fillPay;
 $('periods').onclick = async e => {
   const b = e.target.closest('[data-void]'); if (!b) return;
-  if (!confirm("Void this record? The shop's plan is worked out again right away.")) return;
-  try { await api('/periods/' + b.dataset.void + '/void', {}); await loadShop(SHOP.shop.id); } catch (err) { alert(err.message); }
+  if (await aqConfirm({ tone: 'danger', icon: 'trash', kicker: 'Payments', title: 'Void this record?', body: "The shop's plan is worked out again right away.", primary: 'Void record', busyLabel: 'Voiding…', action: () => api('/periods/' + b.dataset.void + '/void', {}) })) await loadShop(SHOP.shop.id);
 };
 async function submit(form, body){
   const err = form.querySelector('.err'); err.textContent = '';
@@ -314,7 +327,7 @@ async function go(){
     if (tab === 'shop') await loadShop(decodeURIComponent(h.slice(5)));
     if (tab === 'reports') await loadReports();
     if (tab === 'payments' || tab === 'signups') await loadOverview();
-  } catch (e) { alert(e.message); }
+  } catch (e) { aqError(e.message); }
 }
 window.addEventListener('hashchange', go);
 go();
