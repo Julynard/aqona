@@ -155,6 +155,22 @@ try {
     ["called while the menu is open closes it", `applyView({ status: 'buzzing', place: null, waitMin: null, claimLeftMs: 300000 }); 0`,
       `new Promise(r => setTimeout(() => r(${q("#menuView")}.classList.contains('hide') && !${q("#readyView")}.classList.contains('hide')), 1500))`],
   ]);
+  // A reopened ticket page can't make sound until a tap (browser rule). Staff ringing it again must still reach the
+  // customer: the Ringing screen asks for a tap, and a tap anywhere turns sound on and starts ringing.
+  await page("ticket page reopened while ringing", Q + "/t/" + ticket.id, "", [
+    ["the Ringing screen asks for a tap", `applyView({ status: 'buzzing', place: null, waitMin: null, claimLeftMs: 300000 }); 0`,
+      `new Promise(r => setTimeout(() => r(!${q("#readyView")}.classList.contains('hide') && !${q("#hearBtn")}.classList.contains('hide') && !soundOn), 1000))`],
+    ["a tap anywhere turns sound on and rings", `${q("#readyHead")}.click(); 0`, `soundOn && beepTimer != null && ${q("#hearBtn")}.classList.contains('hide')`],
+    ["I'm on my way still stops the ringing", `${q("#claimBtn")}.click(); 0`, `beepTimer == null`],
+    ["Time's up turns the ticket the no-show colour", `applyView({ status: 'noshow', place: null, waitMin: null, claimLeftMs: 0 }); 0`,
+      `new Promise(r => setTimeout(() => r(${q("#readyHead")}.textContent === "Time's up." && getComputedStyle(${q(".readybox")}).backgroundColor === 'rgb(154, 52, 18)'), 800))`],
+  ]);
+  await page("ticket page reopened while waiting", Q + "/t/" + ticket.id, "", [
+    ["a tap anywhere turns sound on", `applyView({ status: 'waiting', place: 2, waitMin: 3, claimLeftMs: null }); ${q("#placeN")}.click(); 0`,
+      `soundOn && ${q("#btn")}.classList.contains('hide') && beepTimer == null`],
+    ["a later Notify rings", `applyView({ status: 'buzzing', place: null, waitMin: null, claimLeftMs: 300000 }); 0`,
+      `new Promise(r => setTimeout(() => r(beepTimer != null && ${q("#hearBtn")}.classList.contains('hide')), 1000))`],
+  ]);
   await page("join page, no menu", "/q/" + bare.slug, "", [["no menu, no button", "0", `${q("#menuBtnJoin")}.classList.contains('hide') && !!${q("#joinBtn")}`],
     ["no promos, no card, full-size ticket", "0", `${q("#promoBox")}.classList.contains('hide') && !document.body.classList.contains('hasPromos')`]]);
   await page("display", Q + "/display");

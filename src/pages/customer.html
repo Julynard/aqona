@@ -113,6 +113,10 @@
   .readybox h1{margin:0;font-size:68px;line-height:.95}
   .clock{font-size:104px;line-height:1}
   .claim{margin-top:22px;font:inherit;font-size:17px;font-weight:800;min-height:56px;border:0;border-radius:2px;background:#fff;color:var(--ink);cursor:pointer;animation:aqPulse 1.6s ease-in-out infinite}
+  /* Reopened page while called: sound needs a tap first (browser rule). */
+  .hear{margin-top:22px;font:inherit;font-size:17px;font-weight:800;min-height:56px;border:2px solid #fff;border-radius:2px;background:transparent;color:#fff;cursor:pointer}
+  /* Time's up (no-show): the staff page's no-show colour, so it doesn't look like "ready". */
+  #readyView.timesup .readybox{background:#9A3412}
   .thanks{margin-top:22px;min-height:56px;display:flex;align-items:center;font-size:17px;font-weight:800;border-top:2px dashed rgba(255,255,255,.6)}
   @keyframes aqIn{0%{opacity:0;transform:scale(.98)}100%{opacity:1;transform:scale(1)}}
   @keyframes aqPulse{0%,100%{box-shadow:0 0 0 0 rgba(255,255,255,0)}50%{box-shadow:0 0 0 10px rgba(255,255,255,.18)}}
@@ -260,6 +264,7 @@
         <div class="clock anton" id="clock"></div>
         <div style="font-size:15px;font-weight:700" id="clockLabel"></div>
       </div>
+      <button class="hear hide" id="hearBtn" data-click="hearAlert" data-t="tapToHear">Tap to hear the alert</button>
       <button class="claim" id="claimBtn" data-click="ack" data-t="onMyWay">I'm on my way</button>
       <div class="thanks hide" id="thanks" data-t="seeYou">Thanks! See you at the counter.</div>
     </div>
@@ -337,6 +342,7 @@
 const ACTIONS = {
   join,
   ack,
+  hearAlert: () => turnOnSound(),
   newNumber: () => { location.href = BASE; },
   enablePush: () => enablePush(true),
   setLang: el => setLang(el.dataset.lang),
@@ -415,6 +421,7 @@ const WORDS = {
     comeCounter: 'Come to the counter.',
     leftToClaim: 'left to claim it',
     onMyWay: "I'm on my way",
+    tapToHear: 'Tap to hear the alert',
     seeYou: 'Thanks! See you at the counter.',
     timesUp: "Time's up.",
     talkStaff: 'Please talk to the staff, they can still serve you.',
@@ -511,6 +518,7 @@ const WORDS = {
     comeCounter: 'Pumunta na sa counter.',
     leftToClaim: 'para kunin ito',
     onMyWay: 'Papunta na ako',
+    tapToHear: 'I-tap para marinig ang alert',
     seeYou: 'Salamat! Kita tayo sa counter.',
     timesUp: 'Ubos na ang oras.',
     talkStaff: 'Kausapin ang staff, puwede ka pa rin nilang asikasuhin.',
@@ -623,6 +631,15 @@ function ring(){
   const r=()=>{ tone(0.25); setTimeout(()=>tone(0.25),350); if(navigator.vibrate) navigator.vibrate([400,150,400]); };
   r(); beepTimer=setInterval(r,1200);
 }
+// A reopened ticket page can't make sound until the customer taps it. Any tap (or key) turns sound on; if staff
+// are calling this ticket, it starts ringing at once. "I'm on my way" stops the ringing itself.
+function turnOnSound(e){
+  if (!needsTap) return;
+  needsTap = false; unlockSound(); show('btn', false); show('hearBtn', false); keepAwake(); renderAlerts();
+  if (state === 'buzzing' && !(e && e.target && e.target.closest && e.target.closest('#claimBtn'))) ring();
+}
+document.addEventListener('click', turnOnSound, true);
+document.addEventListener('keydown', turnOnSound, true);
 function stopRing(){ clearInterval(beepTimer); beepTimer=null; if(navigator.vibrate) navigator.vibrate(0); }
 
 // ---------- keep screen awake ----------
@@ -809,6 +826,7 @@ function showReady(v){
   showOnly('readyView');
   show('pushBtn', false);
   show('btn', false); // "I'm on my way" unlocks sound itself
+  show('hearBtn', needsTap && v.status === 'buzzing');
   const coming = v.status === 'coming';
   show('claimBtn', v.status === 'buzzing');
   show('thanks', coming);
@@ -822,6 +840,7 @@ function tick(){
   show('clockBox', left != null);
   // Claim time over: the headline changes too, so it no longer says the order is ready.
   $('readyHead').textContent = left === 0 ? t('timesUp') : t('ready');
+  $('readyView').classList.toggle('timesup', left === 0);
   $('readySub').textContent = left === 0 ? t('talkStaff') : t('comeCounter');
   if (left == null) return;
   $('clock').textContent = Math.floor(left / 60) + ':' + String(left % 60).padStart(2, '0');
@@ -1085,7 +1104,7 @@ relabel();
 if (ticket) {
   // Re-opened ticket (refresh, rescan, or opened from iPhone home screen): sound needs a tap again.
   needsTap = true;
-  setBtn(t('turnOnAlerts'), () => { needsTap = false; unlockSound(); show('btn', false); keepAwake(); enablePush(true); renderAlerts(); });
+  setBtn(t('turnOnAlerts'), () => { turnOnSound(); enablePush(true); });
   showTicket();
   if (pushSupported && Notification.permission==='granted') enablePush(false);
 } else {
