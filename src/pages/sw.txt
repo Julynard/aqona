@@ -6,7 +6,7 @@ self.addEventListener('push', e => {
   e.waitUntil(self.registration.showNotification(d.title || 'Your order is ready!', {
     body: d.body || 'Please come to the counter.',
     tag: d.tag, renotify: true, requireInteraction: true,
-    vibrate: [500, 200, 500, 200, 800], icon: '/icon.svg', badge: '/icon.svg',
+    vibrate: [500, 200, 500, 200, 800], icon: '/icon-192.png', badge: '/badge.png',
     data: { url: d.url || '/' }
   }));
 });
