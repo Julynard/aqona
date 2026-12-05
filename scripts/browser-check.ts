@@ -162,8 +162,8 @@ try {
       `new Promise(r => setTimeout(() => r(!${q("#readyView")}.classList.contains('hide') && !${q("#hearBtn")}.classList.contains('hide') && !soundOn), 1000))`],
     ["a tap anywhere turns sound on and rings", `${q("#readyHead")}.click(); 0`, `soundOn && beepTimer != null && ${q("#hearBtn")}.classList.contains('hide')`],
     ["I'm on my way still stops the ringing", `${q("#claimBtn")}.click(); 0`, `beepTimer == null`],
-    ["Time's up turns the ticket the no-show colour", `applyView({ status: 'noshow', place: null, waitMin: null, claimLeftMs: 0 }); 0`,
-      `new Promise(r => setTimeout(() => r(${q("#readyHead")}.textContent === "Time's up." && getComputedStyle(${q(".readybox")}).backgroundColor === 'rgb(154, 52, 18)'), 800))`],
+    ["Time's up turns the ticket yellow with ink text", `applyView({ status: 'noshow', place: null, waitMin: null, claimLeftMs: 0 }); 0`,
+      `new Promise(r => setTimeout(() => r(${q("#readyHead")}.textContent === "Time's up." && getComputedStyle(${q(".readybox")}).backgroundColor === 'rgb(255, 229, 138)' && getComputedStyle(${q("#readyHead")}).color === 'rgb(10, 42, 74)'), 800))`],
   ]);
   await page("ticket page reopened while waiting", Q + "/t/" + ticket.id, "", [
     ["a tap anywhere turns sound on", `applyView({ status: 'waiting', place: 2, waitMin: 3, claimLeftMs: null }); ${q("#placeN")}.click(); 0`,
@@ -212,6 +212,11 @@ try {
     ["near 300 a day: staff see the count", "state.ticketsToday = 260; renderUsage(); 0", `!${q("#ticketBar")}.classList.contains('hide') && ${q("#ticketBarText")}.textContent === '260 of 300 tickets today.' && ${q("#ticketBarBtn")}.classList.contains('hide')`],
     ["past 300: the owner gets the nudge and an Upgrade button", "state.ticketsToday = 301; renderUsage(); 0", `${q("#ticketBarText")}.textContent.startsWith('You passed 300 tickets today. Pro has no daily limit.') && !${q("#ticketBarBtn")}.classList.contains('hide')`],
     ["under 250: no bar", "state.ticketsToday = 10; renderUsage(); 0", `${q("#ticketBar")}.classList.contains('hide')`],
+    ["a repeat call shows which call it is", `render(Object.assign({}, state, { tickets: [
+      { id: 'c1', num: 7, name: '', status: 'buzzing', createdAt: Date.now(), online: true, push: true, alert: 'sent', calls: 3 },
+      { id: 'c2', num: 8, name: '', status: 'buzzing', createdAt: Date.now(), online: true, push: true, alert: 'sent', calls: 1 },
+      { id: 'c3', num: 9, name: '', status: 'done', createdAt: Date.now(), online: false, push: true, alert: 'sent', calls: 2 }] })); 0`,
+      `[...document.querySelectorAll('#list .callN')].map(e => e.textContent).join() === '3rd call'`],
     ["the sidebar opens Settings", `${q("[data-click=go][data-key=settings]")}.click()`, "location.hash === '#settings'"],
     ["a settings box saves when ticked (change event)", `${q("#dispOn")}.click()`, `new Promise(r => setTimeout(() => r(/Saved/.test(${q("#dispMsg")}.textContent)), 1500))`],
     ["Wi-Fi password Show/Hide works", `${q("#wifiShow")}.click()`, `${q("#wifiPass")}.type === 'text' && ${q("#wifiShow")}.textContent === 'Hide'`],
