@@ -236,6 +236,13 @@ try {
       later(500, `${q("dialog.aqm")}.open && ${q("#aqmTitle")}.textContent === 'Start a new day now?' && ${q(".aqm .aqm-1")}.textContent === 'Start new day' && document.activeElement === ${q(".aqm .aqm-2")} && window.__native === 0`)],
     ["Cancel closes it", `${q(".aqm .aqm-2")}.click(); 0`, later(300, `!${q("dialog.aqm")}.open`)],
     ["Esc closes it too", `${q("[data-click=startNewDay]")}.click(); setTimeout(() => ${q("dialog.aqm")}.dispatchEvent(new Event('cancel', { cancelable: true })), 300); 0`, later(700, `!${q("dialog.aqm")}.open && window.__native === 0`)],
+    // Sidebar (owner, 2026-12-06): Home · Setup · Insights · Settings; locked items carry a "Pro" tag; staff see Home and part of Setup.
+    ["the sidebar groups: Home, Setup, Insights, Settings", "0", `JSON.stringify([...document.querySelectorAll('#groups .gtitle')].map(e => e.textContent)) === '["Home","Setup","Insights","Settings"]'`],
+    ["locked items say Pro; the counter's settings are named so", "0", `${q("[data-key=branding] .protag")}?.textContent === 'Pro' && ${q("[data-key=log] .protag")}?.textContent === 'Pro' && ${q("[data-key=settings] .lbl")}.textContent === 'Counter settings'`],
+    ["Free owners see Billing; it opens the upgrade pop-up", `${q("[data-click=go][data-key=plan]")}.click()`, later(400, `${q("#upg")}.open && ${q("[data-key=plan] .lbl")}.textContent === 'Billing'`)],
+    ["paid owners: Billing goes to the billing page", `${q("#upg")}.close(); PLAN = 'pro'; renderNav(); window.__bill = ${q("#groups a[data-key=billing]")}?.getAttribute('href') || ''; PLAN = 'free'; renderNav(); 0`,
+      `window.__bill.startsWith('/app?shop=') && window.__bill.endsWith('#billing')`],
+    ["staff see only Home and part of Setup", `${q("#upg")}.close(); 0`, `JSON.stringify(navGroups(false, 'pro').map(([t, items]) => [t, items.map(i => i[0])])) === JSON.stringify([["Home", ["home", "queue"]], ["Setup", ["display", "qr"]]])`],
     ["dropdowns use Aqona's look where the browser allows it", "0", `!CSS.supports('appearance', 'base-select') || getComputedStyle(${q("#language")}).appearance === 'base-select'`],
     ["Kiosk mode button works", `${q("[data-click=go][data-key=kiosk]")}.click()`, "location.hash === '#kiosk'"],
     ["Exit kiosk works", `${q(".kioskbar button")}.click()`, "location.hash !== '#kiosk'"],
@@ -319,7 +326,8 @@ try {
     ["the Wi-Fi box opens when ticked (change event)", `${q("#obWifiOn")}.click()`, `!${q("#obWifiBox")}.classList.contains('hide')`],
     ["Wi-Fi password Show/Hide works", `${q("#obPassShow")}.click()`, `${q("#obPass")}.type === 'text'`],
   ]);
-  await page("dashboard", "/app", owner, [["Billing tab opens", "location.hash = '#billing'", `!${q("#tab-billing")}.classList.contains('hide')`]]);
+  await page("dashboard", "/app", owner, [["Billing tab opens", "location.hash = '#billing'", `!${q("#tab-billing")}.classList.contains('hide')`],
+    ["the sidebar groups match the counter page", "0", `JSON.stringify([...document.querySelectorAll('#groups .gtitle')].map(e => e.textContent)) === '["Home","Setup","Insights","Settings"]' && !!${q("#groups [data-key=menu]")} && !!${q("#groups [data-key=promos]")}`]]);
   await page("admin", "/admin", admin, [["Reports tab opens", "location.hash = '#reports'", `!${q("#tab-reports")}.classList.contains('hide')`]]);
   // Taglish (D2): the owner sets the counter to Taglish; customers see it first and can switch to English.
   const setCounterLang = (language: string) => site(Q + "/api/settings", owner, { method: "POST", body: JSON.stringify({ language }) });

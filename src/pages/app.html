@@ -46,6 +46,7 @@
   nav.side{flex:1 1 240px;max-width:280px;background:#fff;border-right:1px solid var(--line);padding:20px 14px;display:flex;flex-direction:column;gap:18px}
   .groups{display:flex;flex-direction:column;gap:18px}
   .group{display:flex;flex-direction:column;gap:2px}
+  .item .protag{margin-left:6px;padding:1px 6px;border-radius:4px;background:var(--hi);color:var(--ink);font-size:10px;font-weight:800;letter-spacing:.04em}
   .gtitle{padding:0 10px 6px;font-size:11px;font-weight:800;letter-spacing:.1em;text-transform:uppercase;color:var(--mute)}
   .item{font-size:15px;font-weight:600;min-height:44px;padding:0 10px;border:0;border-radius:8px;background:transparent;color:var(--ink);display:flex;align-items:center;gap:10px;text-align:left;text-decoration:none}
   .item:hover{color:var(--ink);background:var(--ground)}
@@ -393,14 +394,17 @@ function renderShell(){
   const lock = (shop.plan || 'free') === 'free' ? LOCK : '';
   const link = (key, label, href, extra = '') =>
     '<a class="item" href="' + href + '" data-key="' + key + '"><span class="bar"></span><span class="lbl">' + label + '</span>' + extra + '</a>';
+  const pro = lock ? lock + '<span class="protag">Pro</span>' : '';
+  const group = (title, items) => '<div class="group"><div class="gtitle">' + title + '</div>' + items.join('') + '</div>';
+  // Same groups as the counter page's sidebar (src/pages/staff.html navGroups): Home · Setup · Insights · Settings.
   $('groups').innerHTML =
-    '<div class="group"><div class="gtitle">Your counter</div>' +
-      link('home', 'Home', '#home') + link('counter', 'Counter', staffUrl + '#queue', '<span class="count" id="navCount">0</span>') +
-      link('qr', 'QR &amp; poster', staffUrl + '#qr') + link('display', 'Display screen', staffUrl + '#display') + '</div>' +
-    (owner ? '<div class="group"><div class="gtitle">Manage</div>' + link('team', 'Team', staffUrl + '#team') + link('settings', 'Settings', staffUrl + '#settings') +
-      link('billing', 'Billing', '#billing') + '</div>' : '') +
-    '<div class="group"><div class="gtitle">Pro</div>' + link('branding', 'Branding', staffUrl + '#branding', lock) +
-      link('reports', 'Reports', staffUrl + '#reports', lock) + link('log', 'Activity log', staffUrl + '#log', lock) + '</div>';
+    group('Home', [link('home', 'Home', '#home'), link('counter', 'Counter', staffUrl + '#queue', '<span class="count" id="navCount">0</span>')]) +
+    group('Setup', owner
+      ? [link('team', 'Team', staffUrl + '#team'), link('display', 'Display screen', staffUrl + '#display'), link('qr', 'QR &amp; poster', staffUrl + '#qr'),
+         link('menu', 'Menu', staffUrl + '#menu'), link('promos', 'Promos', staffUrl + '#promos'), link('branding', 'Branding', staffUrl + '#branding', pro)]
+      : [link('display', 'Display screen', staffUrl + '#display'), link('qr', 'QR &amp; poster', staffUrl + '#qr')]) +
+    (owner ? group('Insights', [link('reports', 'Reports', staffUrl + '#reports', pro), link('log', 'Activity log', staffUrl + '#log', pro)]) +
+      group('Settings', [link('settings', 'Counter settings', staffUrl + '#settings'), link('billing', 'Billing', '#billing')]) : '');
   $('planChip').href = owner && shop.canPay ? '#billing' : q ? staffUrl + '#plan' : '/#pricing';
   $('billingLink').classList.toggle('hide', !owner);
   $('swShop').textContent = shop.name;

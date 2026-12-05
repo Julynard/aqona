@@ -62,6 +62,7 @@
   nav{flex:1 1 240px;max-width:280px;background:#fff;border-right:1px solid var(--line);padding:20px 14px;display:flex;flex-direction:column;gap:18px}
   .groups{display:flex;flex-direction:column;gap:18px}
   .group{display:flex;flex-direction:column;gap:2px}
+  .item .protag{margin-left:6px;padding:1px 6px;border-radius:4px;background:var(--hi);color:var(--ink);font-size:10px;font-weight:800;letter-spacing:.04em}
   .gtitle{padding:0 10px 6px;font-size:11px;font-weight:800;letter-spacing:.1em;text-transform:uppercase;color:var(--mute)}
   .item{font-size:15px;font-weight:600;min-height:44px;padding:0 10px;border:0;border-radius:8px;background:transparent;color:var(--ink);display:flex;align-items:center;gap:10px;text-align:left}
   .item .bar{width:4px;height:20px;border-radius:2px;background:transparent}
@@ -442,7 +443,7 @@
 
     <!-- Settings -->
     <section data-tab="settings" class="hide">
-      <h1>Settings</h1>
+      <h1>Counter settings</h1>
       <form class="card" style="max-width:820px;margin-top:20px" data-submit="saveSettings">
         <div class="sec">
           <h2>Counter</h2>
@@ -756,11 +757,15 @@ const LOCKED = {
   log:      ['Activity log', 'Know who did what.', 'Every notify, done, removal and new day, with the staff member and the time. Useful when a customer says they were skipped.'],
 };
 // Sidebar. "Your plan" shows for owners of paid shops; Free shops get the upgrade modal from the plan chip.
-const groups = () => [
-  ['Your counter', [['home','Home'], ['queue','Counter'], ['qr','QR & poster'], ['display','Display screen']]],
-  ...(CAN_MANAGE ? [['Manage', [['team','Team'], ['menu','Menu'], ['promos','Promos'], ['settings','Settings'], ...(PLAN !== 'free' ? [['plan','Your plan']] : [])]]] : []),
-  ['Pro', [['branding','Branding',1], ['reports','Reports',1], ['log','Activity log',1]]],
+// Grouped by job (owner, 2026-12-06): Home = daily work; Setup = the people and what customers see; Insights;
+// Settings = how the counter behaves, and Billing. A third value of 1 = Pro only (padlock + "Pro" tag on Free).
+// Staff see Home and the Setup pages they use (display screen, QR); the rest is the owner's.
+const navGroups = (canManage, plan) => [
+  ['Home', [['home','Home'], ['queue','Counter']]],
+  ['Setup', canManage ? [['team','Team'], ['display','Display screen'], ['qr','QR & poster'], ['menu','Menu'], ['promos','Promos'], ['branding','Branding',1]] : [['display','Display screen'], ['qr','QR & poster']]],
+  ...(canManage ? [['Insights', [['reports','Reports',1], ['log','Activity log',1]]], ['Settings', [['settings','Counter settings'], ['plan','Billing']]]] : []),
 ];
+const groups = () => navGroups(CAN_MANAGE, PLAN);
 // PLAN_KNOWN: /api/app/me has answered. Until then a locked tab can't be told apart from a paid one.
 let state = null, settingsShown = false, tab = 'queue', PLAN = 'free', PLAN_KNOWN = false, ME_HERE = null, PENDING = '';
 let KIOSK = false, kioskLock = null, kioskTimer = null; // kiosk mode (#kiosk)
@@ -1348,9 +1353,11 @@ function renderNav(){
   const many = !!ME_HERE && ME_HERE.queues.length > 1;
   const item = ([key, label, locked]) => {
     if (key === 'home') return '<a class="item" href="/app#home"><span class="bar"></span><span class="lbl">' + label + '</span></a>';
+    // Billing: paid owners go to the owner app's billing page (renew, cancel); Free owners get the upgrade pop-up.
+    if (key === 'plan' && PLAN_KNOWN && PLAN !== 'free') return '<a class="item" data-key="billing" href="/app' + (TEAM_WS ? '?shop=' + encodeURIComponent(TEAM_WS) : '') + '#billing"><span class="bar"></span><span class="lbl">' + label + '</span></a>';
     const btn = '<button class="item" data-click="go" data-key="' + key + '"' + (tab === key ? ' aria-current="page"' : '') + '>' +
       '<span class="bar"></span><span class="lbl">' + (key === 'queue' && many ? 'Counters' : label) + '</span>' +
-      (locked && PLAN === 'free' ? LOCK : '') + (key === 'queue' && !many ? '<span class="count">' + open + '</span>' : '') + '</button>';
+      (locked && PLAN === 'free' ? LOCK + '<span class="protag">Pro</span>' : '') + (key === 'queue' && !many ? '<span class="count">' + open + '</span>' : '') + '</button>';
     return key === 'queue' ? counterRow(btn, open) : btn;
   };
   $('groups').innerHTML = groups().map(([title, items]) =>
@@ -1368,7 +1375,7 @@ function go(key){
     else if (key === 'plan' && !CAN_MANAGE) key = tab === key ? 'queue' : tab; // staff: only the owner manages the plan
     else if (PLAN === 'free') { openUpgrade(key); key = tab === key ? 'queue' : tab; }
   }
-  tab = LOCKED[key] || SOON[key] || ['queue','qr','display'].includes(key) || (CAN_MANAGE && ['team','menu','promos','settings','plan'].includes(key)) ? key : 'queue';
+  tab = SOON[key] || ['queue','qr','display'].includes(key) || (CAN_MANAGE && (LOCKED[key] || ['team','menu','promos','settings','plan'].includes(key))) ? key : 'queue';
   if (location.hash.slice(1) !== tab) history.replaceState(null, '', '#' + tab);
   if (tab === 'team') loadTeam();
   if (tab === 'menu') loadMenu();
