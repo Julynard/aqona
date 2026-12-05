@@ -404,7 +404,7 @@ function renderShell(){
          link('menu', 'Menu', staffUrl + '#menu'), link('promos', 'Promos', staffUrl + '#promos'), link('branding', 'Branding', staffUrl + '#branding', pro)]
       : [link('display', 'Display screen', staffUrl + '#display'), link('qr', 'QR &amp; poster', staffUrl + '#qr')]) +
     (owner ? group('Insights', [link('reports', 'Reports', staffUrl + '#reports', pro), link('log', 'Activity log', staffUrl + '#log', pro)]) +
-      group('Settings', [link('settings', 'Counter settings', staffUrl + '#settings'), link('billing', 'Billing', '#billing')]) : '');
+      group('Settings', [link('settings', 'Settings', staffUrl + '#settings'), link('billing', 'Billing', '#billing')]) : '');
   $('planChip').href = owner && shop.canPay ? '#billing' : q ? staffUrl + '#plan' : '/#pricing';
   $('billingLink').classList.toggle('hide', !owner);
   $('swShop').textContent = shop.name;

@@ -238,7 +238,7 @@ try {
     ["Esc closes it too", `${q("[data-click=startNewDay]")}.click(); setTimeout(() => ${q("dialog.aqm")}.dispatchEvent(new Event('cancel', { cancelable: true })), 300); 0`, later(700, `!${q("dialog.aqm")}.open && window.__native === 0`)],
     // Sidebar (owner, 2026-12-06): Home · Setup · Insights · Settings; locked items carry a "Pro" tag; staff see Home and part of Setup.
     ["the sidebar groups: Home, Setup, Insights, Settings", "0", `JSON.stringify([...document.querySelectorAll('#groups .gtitle')].map(e => e.textContent)) === '["Home","Setup","Insights","Settings"]'`],
-    ["locked items say Pro; the counter's settings are named so", "0", `${q("[data-key=branding] .protag")}?.textContent === 'Pro' && ${q("[data-key=log] .protag")}?.textContent === 'Pro' && ${q("[data-key=settings] .lbl")}.textContent === 'Counter settings'`],
+    ["locked items say Pro; Settings keeps its name", "0", `${q("[data-key=branding] .protag")}?.textContent === 'Pro' && ${q("[data-key=log] .protag")}?.textContent === 'Pro' && ${q("[data-key=settings] .lbl")}.textContent === 'Settings'`],
     ["Free owners see Billing; it opens the upgrade pop-up", `${q("[data-click=go][data-key=plan]")}.click()`, later(400, `${q("#upg")}.open && ${q("[data-key=plan] .lbl")}.textContent === 'Billing'`)],
     ["paid owners: Billing goes to the billing page", `${q("#upg")}.close(); PLAN = 'pro'; renderNav(); window.__bill = ${q("#groups a[data-key=billing]")}?.getAttribute('href') || ''; PLAN = 'free'; renderNav(); 0`,
       `window.__bill.startsWith('/app?shop=') && window.__bill.endsWith('#billing')`],

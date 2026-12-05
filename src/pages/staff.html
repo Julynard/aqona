@@ -443,7 +443,7 @@
 
     <!-- Settings -->
     <section data-tab="settings" class="hide">
-      <h1>Counter settings</h1>
+      <h1>Settings</h1>
       <form class="card" style="max-width:820px;margin-top:20px" data-submit="saveSettings">
         <div class="sec">
           <h2>Counter</h2>
@@ -763,7 +763,7 @@ const LOCKED = {
 const navGroups = (canManage, plan) => [
   ['Home', [['home','Home'], ['queue','Counter']]],
   ['Setup', canManage ? [['team','Team'], ['display','Display screen'], ['qr','QR & poster'], ['menu','Menu'], ['promos','Promos'], ['branding','Branding',1]] : [['display','Display screen'], ['qr','QR & poster']]],
-  ...(canManage ? [['Insights', [['reports','Reports',1], ['log','Activity log',1]]], ['Settings', [['settings','Counter settings'], ['plan','Billing']]]] : []),
+  ...(canManage ? [['Insights', [['reports','Reports',1], ['log','Activity log',1]]], ['Settings', [['settings','Settings'], ['plan','Billing']]]] : []),
 ];
 const groups = () => navGroups(CAN_MANAGE, PLAN);
 // PLAN_KNOWN: /api/app/me has answered. Until then a locked tab can't be told apart from a paid one.
