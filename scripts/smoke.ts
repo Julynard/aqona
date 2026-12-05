@@ -492,12 +492,12 @@ check("SVG menu photo refused (415)", (await putMenu(new TextEncoder().encode("<
 check("menu photo over 700 KB refused (413)", (await putMenu(new Uint8Array(700 * 1024 + 1))).status === 413);
 check("menu photo with a bad size refused (400)", (await putMenu(PNG, "image/png", "w=0&h=1")).status === 400);
 check("empty menu photo refused (400)", (await putMenu(new Uint8Array(0))).status === 400);
-for (let i = 0; i < 8; i++) await putMenu(PNG);
-const eleventh = await putMenu(PNG);
-check("11th menu photo -> 409", eleventh.status === 409 && ((await eleventh.json()) as { error: string }).error === "Up to 10 photos.", String(eleventh.status));
-const menu10 = await menuOf();
-check("still 10 photos after the refused one", menu10.length === 10);
-for (const p of menu10.slice(2)) await menuDelete(p.id);
+for (let i = 0; i < 3; i++) await putMenu(PNG);
+const sixth = await putMenu(PNG);
+check("6th menu photo -> 409", sixth.status === 409 && ((await sixth.json()) as { error: string }).error === "Up to 5 photos.", String(sixth.status));
+const menu5 = await menuOf();
+check("still 5 photos after the refused one", menu5.length === 5);
+for (const p of menu5.slice(2)) await menuDelete(p.id);
 check("owner deletes photos back to 2", (await menuOf()).length === 2);
 check("owner reorders the menu", (await menuOrder([menu1[1]!.id, menu1[0]!.id])).ok && (await menuOf())[0]!.id === menu1[1]!.id);
 check("stale order -> 409", (await menuOrder([menu1[0]!.id])).status === 409);
