@@ -704,3 +704,21 @@ test("the ticket's language goes to its page, and a repeated join can change it"
   const none = join(q).ticket;
   assert.equal(q.publicTicket(none).lang, null);
 });
+
+test("staff see how many times a ticket was notified", () => {
+  const q = new QueueCore();
+  const { id } = join(q).ticket;
+  const calls = () => q.list().find((t) => t.id === id)?.calls;
+  assert.equal(calls(), 0);
+  q.act("buzz", id, NOW);
+  assert.equal(calls(), 1);
+  q.act("buzz", id, NOW + 60_000);
+  q.act("ack", id, NOW + 70_000);
+  q.act("buzz", id, NOW + 80_000); // "On the way", then called again
+  assert.equal(calls(), 3);
+  q.act("done", id, NOW + 90_000);
+  assert.equal(calls(), 3, "Done doesn't count as a call");
+  // A ticket saved before this count existed reads as 0.
+  delete (q.tickets.get(id) as { calls?: number }).calls;
+  assert.equal(calls(), 0);
+});

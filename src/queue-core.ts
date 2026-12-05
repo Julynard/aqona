@@ -35,6 +35,8 @@ export interface Ticket {
   alert: AlertResult;
   /** The customer's chosen language (EN | FIL on their phone); null = the counter's language. */
   lang?: Lang | null;
+  /** How many times staff tapped Notify (staff screen only). Missing on tickets saved before it existed. */
+  calls?: number;
 }
 
 /** "sent" = the push service accepted it (it doesn't prove the phone showed it). */
@@ -101,6 +103,8 @@ export interface ListedTicket {
   online: boolean;
   push: boolean;
   alert: AlertResult;
+  /** Times notified, so staff can tell a first call from a third. */
+  calls: number;
 }
 
 /** What a "Now calling" TV shows: ticket numbers only, never names. */
@@ -374,6 +378,7 @@ export class QueueCore {
     // Every Notify (including a repeat) restarts the claim timer; Done stops it.
     if (action === "buzz") {
       t.claimBy = now + this.meta.settings.claimMinutes * MIN_MS;
+      t.calls = (t.calls ?? 0) + 1;
       t.alert = t.subs.length ? "sending" : null; // the DO sends the push after saving, then calls alertResult
       changed = true;
     }
@@ -627,7 +632,7 @@ export class QueueCore {
   /** Tickets newest first, in the shape the staff screen uses. `isOnline(id)` comes from the DO. */
   list(isOnline: (id: string) => boolean = () => false): ListedTicket[] {
     return [...this.tickets.values()].sort((a, b) => b.num - a.num).map((t) => ({
-      id: t.id, num: t.num, name: t.name, status: t.status, createdAt: t.createdAt, online: isOnline(t.id), push: t.subs.length > 0, alert: t.alert,
+      id: t.id, num: t.num, name: t.name, status: t.status, createdAt: t.createdAt, online: isOnline(t.id), push: t.subs.length > 0, alert: t.alert, calls: t.calls ?? 0,
     }));
   }
 
