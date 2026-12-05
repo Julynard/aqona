@@ -119,7 +119,7 @@
 </style>__BRAND_CSS__</head><body>
 <div class="screen">
   <section class="calling" aria-live="polite">
-    <div class="head"><h1 class="anton" data-t="nowCalling">Now calling</h1><span data-t="comeCounter">Please come to the counter</span></div>
+    <div class="head"><h1 class="anton" data-t="nowCalling">Now calling</h1><span id="comeCounter" data-t="comeCounter">Please come to the counter</span></div>
     <div class="grid2" id="calling"></div>
     <div class="emptyCall hide" id="noCalls">
       <svg viewBox="0 0 520 300" aria-hidden="true">
@@ -136,7 +136,7 @@
       </svg>
       <div><b data-t="noCalls">No one is being called right now.</b><span id="noCallsHint"></span></div>
     </div>
-    <div class="foot" data-t="notYet">Not called yet? Your phone will buzz.</div>
+    <div class="foot" id="notYet" data-t="notYet">Not called yet? Your phone will buzz.</div>
   </section>
   <div class="side">
     <section class="prep">
@@ -354,6 +354,8 @@ function render(v){
   const fresh = calling.filter(n => !shown.includes(n));
   $('calling').innerHTML = calling.map(n => '<div class="tk' + (fresh.includes(n) && shown.length ? ' fresh' : '') + '"><div class="bell">' + BELL + '</div><div class="n">' + pad(n) + nm(n) + '</div></div>').join('');
   $('noCalls').classList.toggle('hide', calling.length > 0);
+  // "Please come to the counter" and "Not called yet?" only while a number is being called (owner, 2026-12-06).
+  $('comeCounter').classList.toggle('hide', !calling.length); $('notYet').classList.toggle('hide', !calling.length);
   $('noCallsHint').textContent = t(v.preparing.length ? 'hintSoon' : 'hintJoin');
   if (fresh.length && shown.length) chime();
   shown = v.calling.slice();

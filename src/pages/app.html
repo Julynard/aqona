@@ -292,6 +292,7 @@
   </main>
 </div>
 
+<script nonce="__NONCE__" src="/modal.js"></script>
 <script nonce="__NONCE__">
 const ACTIONS = {
   signOut,
@@ -321,7 +322,7 @@ function setMenuEmail(email){
   const el = $('menuEmail');
   el.textContent = email; el.title = email + ' (click to copy)'; el.setAttribute('aria-label', 'Copy email ' + email);
   el.onclick = async () => {
-    try { await navigator.clipboard.writeText(email); } catch(e) { prompt('Copy your email:', email); return; }
+    try { await navigator.clipboard.writeText(email); } catch(e) { aqCopy('Your email', email); return; }
     el.textContent = 'Copied'; el.classList.add('copied');
     clearTimeout(el._t); el._t = setTimeout(() => { el.textContent = email; el.classList.remove('copied'); }, 1500);
   };
@@ -502,7 +503,7 @@ async function startCheckout(){
   try {
     let d = await send(false);
     // A plan change that needs no payment (PayMongo switches at the next renewal): ask first.
-    if (d.confirm) { if (!window.confirm(d.confirm)) { $('payBtn').disabled = false; return; } d = await send(true); }
+    if (d.confirm) { if (!(await aqConfirm({ icon: 'info', kicker: 'Change plan', title: 'Change your plan?', body: d.confirm, primary: 'Change plan' }))) { $('payBtn').disabled = false; return; } d = await send(true); }
     if (d.url) location.href = d.url; else location.reload();
   }
   catch (e) { $('payErr').textContent = e.message; $('payBtn').disabled = false; }
@@ -511,7 +512,8 @@ async function payNow(){ PICK = { plan: BILL.current.plan, cycle: BILL.current.c
 async function setRenew(on){
   const end = BILL.state.endsAt ? bdate(BILL.state.endsAt) : 'the end of your paid time';
   const pastDue = BILL.current && BILL.current.status === 'past_due';
-  if (!on && !confirm(pastDue ? "Stop auto-renew? We won't try to charge you again." : 'Turn off auto-renew? You keep ' + NAME[BILL.state.plan] + ' until ' + end + '.')) return;
+  if (!on && !(await aqConfirm(pastDue ? { tone: 'danger', icon: 'alert', kicker: 'Billing', title: 'Stop auto-renew?', body: "We won't try to charge you again.", primary: 'Stop auto-renew', secondary: 'Keep it' }
+    : { tone: 'danger', icon: 'alert', kicker: 'Billing', title: 'Turn off auto-renew?', body: 'You keep ' + NAME[BILL.state.plan] + ' until ' + end + '.', primary: 'Turn off', secondary: 'Keep it' }))) return;
   try { await api('/billing/' + (on ? 'resume' : 'cancel'), { method: 'POST', body: JSON.stringify({ workspaceId: shop.id }) }); location.reload(); }
   catch (e) { $('billErr').textContent = e.message; }
 }
@@ -623,7 +625,7 @@ function addInvite(d){
   lastInvite = d;
 }
 async function copyText(text, note, back){
-  try { await navigator.clipboard.writeText(text); } catch(e) { prompt('Copy this link:', text); return; }
+  try { await navigator.clipboard.writeText(text); } catch(e) { aqCopy('Invite link', text); return; }
   note.textContent = 'Link copied'; setTimeout(() => { note.textContent = back; }, 1500);
 }
 // Invites waiting for this email (staff who signed in without the link).
@@ -699,13 +701,10 @@ async function loadKpis(){
   } catch(e) { box.classList.add('hide'); }
 }
 async function addCounter(){
-  const name = (prompt('Name of the new counter (for example: Drive-thru, Counter 2):') || '').trim();
-  if (!name) return;
-  try {
-    // The counter's full name customers see: "<shop> · <counter>".
-    await api('/queues', { method: 'POST', body: JSON.stringify({ workspaceId: shop.id, name: shop.name + ' · ' + name }) });
-    await load();
-  } catch(err) { alert(err.message); }
+  // The counter's full name customers see: "<shop> · <counter>".
+  const name = await aqAsk({ icon: 'plus', kicker: 'New counter', title: 'Name the new counter', label: 'Counter name', placeholder: 'Drive-thru', hint: 'For example: Drive-thru, Counter 2.', maxLength: 40, primary: 'Add counter', busyLabel: 'Adding…',
+    action: (n) => api('/queues', { method: 'POST', body: JSON.stringify({ workspaceId: shop.id, name: shop.name + ' · ' + n }) }) });
+  if (name) await load();
 }
 
 function render(){
@@ -767,7 +766,7 @@ function render(){
   if (q) {
     window.QRCode && new QRCode($('homeQr'), { text: link, width: 400, height: 400, colorDark: '#0A2A4A', colorLight: '#FFFFFF' });
     $('copyLink').onclick = async () => {
-      try { await navigator.clipboard.writeText(link); $('copyLink').textContent = 'Copied'; } catch(e) { prompt('Copy this link:', link); }
+      try { await navigator.clipboard.writeText(link); $('copyLink').textContent = 'Copied'; } catch(e) { aqCopy('Join link', link); }
       setTimeout(() => { $('copyLink').textContent = 'Copy link'; }, 2000);
     };
   }
@@ -778,8 +777,8 @@ function render(){
 }
 
 async function deleteQueue(id, name){
-  if (!confirm('Delete "' + name + '"?\n\nIts QR address, every ticket and all its settings are removed. Printed QR codes stop working. This cannot be undone.')) return;
-  try { await api('/queues/' + id, { method: 'DELETE' }); await load(); } catch(err) { alert(err.message); }
+  if (await aqConfirm({ tone: 'danger', icon: 'trash', kicker: 'Delete a counter', title: 'Delete "' + name + '"?', body: 'Its QR address, every ticket and all its settings are removed. Printed QR codes stop working.', strong: 'This cannot be undone.', primary: 'Delete counter', busyLabel: 'Deleting…',
+    action: () => api('/queues/' + id, { method: 'DELETE' }) })) await load();
 }
 async function deleteAccount(e){
   e.preventDefault();
