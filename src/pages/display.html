@@ -371,12 +371,17 @@ function render(v){
 
 // Live updates over a socket; while it's down, check every 10 s and keep trying to reconnect.
 let ws = null, tries = 0, poller = null;
+// After a deploy every connection drops at once. Each screen waits a random, growing time before reconnecting (about
+// 0.5-3.5 s at first, up to about 24 s), and only starts checking by hand a few seconds later.
+const retryDelay = n => Math.min(1000 * 2 ** n, 15000) * (0.5 + Math.random()) + Math.random() * 2000;
+let pollSoon = null;
+function startPollingSoon(){ if (!pollSoon) pollSoon = setTimeout(() => { pollSoon = null; if (!ws || ws.readyState !== 1) startPolling(); }, 3000 + Math.random() * 10000); }
 function connect(){
   try { ws = new WebSocket((location.protocol === 'https:' ? 'wss:' : 'ws:') + '//' + location.host + BASE + '/ws/display'); }
-  catch(e) { ws = null; startPolling(); return; }
+  catch(e) { ws = null; startPollingSoon(); return; }
   ws.onopen = () => { tries = 0; $('status').classList.add('hide'); stopPolling(); };
   ws.onmessage = e => { try { render(JSON.parse(e.data)); } catch(_){} };
-  ws.onclose = () => { ws = null; $('status').classList.remove('hide'); startPolling(); setTimeout(connect, Math.min(1000 * 2 ** tries++, 15000)); };
+  ws.onclose = () => { ws = null; $('status').classList.remove('hide'); startPollingSoon(); setTimeout(connect, retryDelay(tries++)); };
 }
 async function poll(){
   try {
@@ -388,7 +393,7 @@ async function poll(){
   } catch(e){}
 }
 function startPolling(){ if (!poller) { poll(); poller = setInterval(poll, 10000); } }
-function stopPolling(){ clearInterval(poller); poller = null; }
+function stopPolling(){ clearInterval(poller); poller = null; clearTimeout(pollSoon); pollSoon = null; }
 setInterval(() => { if (ws && ws.readyState === 1) ws.send('ping'); }, 30000);
 connect();
 </script>

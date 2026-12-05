@@ -137,10 +137,14 @@ export class QueueDO extends DurableObject<Env> {
    * current view. (Outgoing WebSocket messages are free; phones never need to poll while connected.)
    */
   #notifyCustomers(): void {
+    const phones: [WebSocket, string][] = [];
     for (const ws of this.ctx.getWebSockets()) {
       const tag = this.ctx.getTags(ws).find((t) => t.startsWith("t:"));
-      if (tag) this.#send(ws, this.#customerMsg(tag.slice(2)));
+      if (tag) phones.push([ws, tag.slice(2)]);
     }
+    // Everyone's place and wait in one pass (see QueueCore.customerViews), not one scan of the line per phone.
+    const views = this.core.customerViews(phones.map(([, id]) => id), Date.now());
+    for (const [ws, id] of phones) this.#send(ws, { type: "status", ...views.get(id)! });
   }
 
   /** After claim timers ran out: save, then tell the phones and staff screens. */

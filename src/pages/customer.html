@@ -868,17 +868,23 @@ function finish(status){
 
 // ---------- live connection (WebSocket), with slow polling while it is down ----------
 let ws = null, tries = 0, pollTimer = null;
+// After a deploy every connection drops at once. Each page waits a random, growing time before reconnecting (about
+// 0.5-3.5 s at first, up to about 24 s), and only starts checking by hand a few seconds later, so thousands of
+// phones don't all come back in the same second.
+const retryDelay = n => Math.min(1000 * 2 ** n, 15000) * (0.5 + Math.random()) + Math.random() * 2000;
+let pollSoon = null;
+function startPollingSoon(){ if (!pollSoon) pollSoon = setTimeout(() => { pollSoon = null; if (!ws || ws.readyState !== 1) startPolling(); }, 3000 + Math.random() * 10000); }
 function setLive(on){ liveOn = on; $('live').classList.toggle('off', !on); $('liveText').textContent = on ? t('live') : t('reconnecting'); }
 function connect(){
   if (ended) return;
   try { ws = new WebSocket((location.protocol==='https:'?'wss:':'ws:')+'//'+location.host+BASE+'/ws/t/'+ticket.id); }
-  catch(e){ ws = null; startPolling(); return; }
+  catch(e){ ws = null; startPollingSoon(); return; }
   ws.onopen = () => { tries = 0; stopPolling(); setLive(true); };
   ws.onmessage = e => { try { const d = JSON.parse(e.data); if (d.type === 'status') applyView(d); } catch(_){} };
   ws.onclose = () => {
     ws = null; if (ended) return;
-    setLive(false); startPolling();
-    setTimeout(connect, Math.min(1000 * 2 ** tries++, 15000));
+    setLive(false); startPollingSoon();
+    setTimeout(connect, retryDelay(tries++));
   };
 }
 async function poll(){
@@ -893,7 +899,7 @@ async function poll(){
   catch(e){ setLive(false); }
 }
 function startPolling(){ if (!pollTimer && !ended) { poll(); pollTimer = setInterval(poll, 10000); } }
-function stopPolling(){ clearInterval(pollTimer); pollTimer = null; }
+function stopPolling(){ clearInterval(pollTimer); pollTimer = null; clearTimeout(pollSoon); pollSoon = null; }
 setInterval(() => { if (ws && ws.readyState === 1) ws.send('ping'); }, 30000);
 // Phones pause connections in the background; reconnect as soon as the page is visible again.
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && ticket && !ended && !ws) connect(); });
