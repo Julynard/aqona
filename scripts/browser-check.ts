@@ -3,7 +3,7 @@
 //   node scripts/browser-check.ts [http://127.0.0.1:8787]
 // Uses Chrome's DevTools protocol over Node's built-in WebSocket (no extra packages).
 
-import { spawn } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -28,6 +28,10 @@ const admin = await devLogin("smoke-admin@aqona.test", B);
 // One menu photo (a 1×1 PNG) on the shop; a second shop with no menu.
 const PNG = Uint8Array.from(atob("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="), (c) => c.charCodeAt(0));
 const menuUp = await fetch(B + "/api/app/menu/photo?workspaceId=" + shop.workspaceId + "&w=1&h=1", { method: "PUT", headers: { "Content-Type": "image/png", Origin: B, Cookie: owner }, body: PNG });
+// One promo on the (Free) shop: the poster and its small copy.
+const promoForm = () => { const fd = new FormData(); fd.append("full", new Blob([PNG], { type: "image/png" }), "full"); fd.append("thumb", new Blob([PNG], { type: "image/png" }), "thumb"); return fd; };
+const promoUp = await fetch(B + "/api/app/promos/photo?workspaceId=" + shop.workspaceId + "&w=1&h=1", { method: "PUT", headers: { Origin: B, Cookie: owner }, body: promoForm() });
+const localSql = (sql: string) => execFileSync("npx", ["wrangler", "d1", "execute", "aqona", "--local", "--command", sql], { stdio: "ignore" });
 const bareOwner = await devLogin(`browser-bare-${run}@example.com`, B);
 const bare = (await (await site("/api/app/onboard", bareOwner, { method: "POST", body: JSON.stringify({ businessName: `Bare Shop ${run}` }) })).json()) as { slug: string };
 const newcomer = await devLogin(`browser-new-${run}@example.com`, B); // signed up, no shop yet: sees onboarding
@@ -58,7 +62,7 @@ const send = (method: string, params: Record<string, unknown> = {}, sessionId?: 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /** Opens `path` (with `cookie`), waits, and returns the problems seen plus a function to run JS in the page. */
-async function open(path: string, cookie = "") {
+async function open(path: string, cookie = "", size?: { w: number; h: number }) {
   const { targetId } = (await send("Target.createTarget", { url: "about:blank" })) as { targetId: string };
   const { sessionId } = (await send("Target.attachToTarget", { targetId, flatten: true })) as { sessionId: string };
   for (const d of ["Page", "Runtime", "Log", "Network"]) await send(d + ".enable", {}, sessionId);
@@ -69,6 +73,7 @@ async function open(path: string, cookie = "") {
   }
   // Blocked scripts and handlers show up as "securitypolicyviolation" events; collect them in the page.
   await send("Page.addScriptToEvaluateOnNewDocument", { source: "window.__csp=[];document.addEventListener('securitypolicyviolation',e=>window.__csp.push(e.violatedDirective+' '+(e.blockedURI||'inline')+' '+(e.sample||'')))" }, sessionId);
+  if (size) await send("Emulation.setDeviceMetricsOverride", { width: size.w, height: size.h, deviceScaleFactor: 1, mobile: false }, sessionId);
   const start = events.length;
   await send("Page.navigate", { url: B + path }, sessionId);
   await sleep(2500);
@@ -83,8 +88,8 @@ async function open(path: string, cookie = "") {
   return { evalIn, problems, close };
 }
 
-async function page(name: string, path: string, cookie = "", clicks: [string, string, string][] = [], attack = false) {
-  const p = await open(path, cookie);
+async function page(name: string, path: string, cookie = "", clicks: [string, string, string][] = [], attack = false, size?: { w: number; h: number }) {
+  const p = await open(path, cookie, size);
   for (const [what, action, proof] of clicks) {
     await p.evalIn(action);
     await sleep(700);
@@ -120,9 +125,29 @@ try {
     ["broken photo shows the message", `MENU[0].url = '/menu/x'; openMenu(); 0`,
       `new Promise(r => setTimeout(() => r(!${q("#menuFailed")}.classList.contains('hide') && ${q("#menuImg")}.classList.contains('hide')), 1500))`],
     ["the menu's Take a number closes it", `${q("#menuTake")}.click()`, `${q("#menuView")}.classList.contains('hide') && document.activeElement === ${q("#joinBtn")}`],
+    ["promo card shows the small copy", "0", `!${q("#promoBox")}.classList.contains('hide') && ${q("#promoThumb")}.src.endsWith(PROMOS[0].thumbUrl) && !${q("#promoThumb")}.src.endsWith(PROMOS[0].url)`],
+    ["tapping the promo opens it full size", `${q("#promoCard")}.click()`, `!${q("#promoView")}.classList.contains('hide') && ${q("#promoCount")}.textContent.includes('Promo 1 of 1') && ${q("#promoImg")}.src.endsWith(PROMOS[0].url)`],
+    ["Escape closes the promo", `document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); 0`,
+      `${q("#promoView")}.classList.contains('hide') && document.activeElement === ${q("#promoCard")}`],
+    ["broken promo shows the message", `window.__pu = PROMOS[0].url; PROMOS[0].url = '/promo/x'; openPromo(); 0`,
+      `new Promise(r => setTimeout(() => r(!${q("#promoFailed")}.classList.contains('hide') && ${q("#promoImg")}.classList.contains('hide')), 1500))`],
+    ["Close closes the promo", `${q("#promoClose")}.click(); PROMOS[0].url = window.__pu; 0`, `${q("#promoView")}.classList.contains('hide')`],
     // (A click from here isn't a real tap, so only check that the button started taking a number.)
     ["Take a number starts", `${q("#joinBtn")}.click()`, `${q("#joinBtn")}.textContent === 'Taking a number…'`],
   ]);
+  await page("ticket page: promos", Q + "/t/" + ticket.id, "", [
+    ["the promo card comes after the alert setup", "0", `!${q("#promoBox")}.classList.contains('hide') && !!(${q("#extras")}.compareDocumentPosition(${q("#promoBox")}) & Node.DOCUMENT_POSITION_FOLLOWING)`],
+    ["with promos the place number is smaller", "0", `parseFloat(getComputedStyle(${q("#placeN")}).fontSize) <= 150`],
+    ["Next promo moves on", `PROMOS.push(Object.assign({}, PROMOS[0])); ${q("#promoCard")}.click(); ${q("#promoNextBtn")}.click(); 0`, `${q("#promoCount")}.textContent.includes('Promo 2 of 2')`],
+    ["called while a promo is open closes it", `applyView({ status: 'buzzing', place: null, waitMin: null, claimLeftMs: 300000 }); 0`,
+      `new Promise(r => setTimeout(() => r(${q("#promoView")}.classList.contains('hide') && !${q("#readyView")}.classList.contains('hide') && ${q("#promoBox")}.classList.contains('hide')), 1500))`],
+  ], false, { w: 390, h: 844 });
+  // 2: queue updates (someone joins, Notify, Done) every second must not hold the card on promo 1.
+  await page("ticket page: promos keep turning in a rush", Q + "/t/" + ticket.id, "", [
+    ["the card moves on while updates arrive", `PROMOS.push(Object.assign({}, PROMOS[0])); promoScreen(false); promoScreen(true); window.__a = promoAt;
+      const iv = setInterval(() => applyView({ status: 'waiting', place: 2, waitMin: 3, claimLeftMs: null }), 1000); setTimeout(() => clearInterval(iv), 9500); 0`,
+      `new Promise(r => setTimeout(() => r(promoAt !== window.__a), 10000))`],
+  ], false, { w: 390, h: 844 });
   await page("ticket page", Q + "/t/" + ticket.id, "", [
     ["See the menu opens from the ticket", `${q("#menuBtnWait")}.click()`, `!${q("#menuView")}.classList.contains('hide') && !${q("#menuBar")}.classList.contains('hide') && ${q("#menuTake")}.classList.contains('hide')`],
     ["next and previous stay on the only photo", `${q("#menuNextBtn")}.click(); ${q("#menuPrevBtn")}.click(); 0`, `${q("#menuCount")}.textContent.includes('photo 1 of 1')`],
@@ -130,8 +155,40 @@ try {
     ["called while the menu is open closes it", `applyView({ status: 'buzzing', place: null, waitMin: null, claimLeftMs: 300000 }); 0`,
       `new Promise(r => setTimeout(() => r(${q("#menuView")}.classList.contains('hide') && !${q("#readyView")}.classList.contains('hide')), 1500))`],
   ]);
-  await page("join page, no menu", "/q/" + bare.slug, "", [["no menu, no button", "0", `${q("#menuBtnJoin")}.classList.contains('hide') && !!${q("#joinBtn")}`]]);
+  await page("join page, no menu", "/q/" + bare.slug, "", [["no menu, no button", "0", `${q("#menuBtnJoin")}.classList.contains('hide') && !!${q("#joinBtn")}`],
+    ["no promos, no card, full-size ticket", "0", `${q("#promoBox")}.classList.contains('hide') && !document.body.classList.contains('hasPromos')`]]);
   await page("display", Q + "/display");
+  // TV with the shop's promo (Free: 1), Wi-Fi and the join QR on: three columns, nothing spills over.
+  const settings = (body: Record<string, unknown>) => site(Q + "/api/settings", owner, { method: "POST", body: JSON.stringify(body) });
+  check("Wi-Fi on for the TV checks", (await settings({ wifiOn: true, wifiSsid: "Browser Shop Guest", wifiPass: "milktea123", wifiOpen: false })).ok);
+  const fits = `[...document.querySelectorAll('.screen > section, .side > section')].filter(e => !e.classList.contains('hide')).every(e => e.scrollHeight <= e.clientHeight + 1 && e.scrollWidth <= e.clientWidth + 1)`;
+  const tvView = `render({ type: 'display', queueName: '', calling: [7, 6, 5, 4], preparing: [8, 9, 10, 11, 12, 13, 14, 15, 16], waitMin: 12, off: false, qr: true, promos: true, language: 'en', wifi: { ssid: 'Browser Shop Guest', pass: 'milktea123', qr: 'WIFI:T:WPA;S:Browser Shop Guest;P:milktea123;;' } }); 0`;
+  for (const [w, h] of [[1920, 1080], [1280, 720]] as const) {
+    await page(`display with promos ${w}×${h}`, Q + "/display", "", [
+      ["three columns with the full poster", tvView, `document.querySelector('.screen').classList.contains('promos') && !${q("#promoCol")}.classList.contains('hide') && ${q("#promoImg")}.src.endsWith(PROMOS[0].url) && getComputedStyle(document.querySelector('.screen')).gridTemplateColumns.split(' ').length === 3`],
+      ["Now calling numbers stay at least 5.8vw", "0", `parseFloat(getComputedStyle(document.querySelector('.tk .n')).fontSize) >= innerWidth * 0.058 - 0.5`],
+      ["nothing spills over", "0", `new Promise(r => setTimeout(() => r(${fits}), 800))`],
+    ], false, { w, h });
+  }
+  await page("display with promos, screen upright", Q + "/display", "", [
+    ["stacks in one column with big numbers", tvView, `getComputedStyle(document.querySelector('.screen')).gridTemplateColumns.split(' ').length === 1 && parseFloat(getComputedStyle(document.querySelector('.tk .n')).fontSize) >= innerWidth * 0.15`],
+  ], false, { w: 768, h: 1024 });
+  await page("display: a broken promo is skipped", Q + "/display", "", [
+    ["the next promo shows, no broken image", `window.__pu = promoList[0].url; promoList = [Object.assign({}, promoList[0], { url: '/promo/x' }), promoList[0]]; promoIdx = 0; showPromo(); 0`,
+      `new Promise(r => setTimeout(() => r(${q("#promoImg")}.src.endsWith(window.__pu) && !${q("#promoCol")}.classList.contains('hide')), 1500))`],
+    ["all broken: the column goes", `promoList = [Object.assign({}, promoList[0], { url: '/promo/y' })]; promoIdx = 0; showPromo(); 0`,
+      `new Promise(r => setTimeout(() => r(${q("#promoCol")}.classList.contains('hide') && !document.querySelector('.screen').classList.contains('promos')), 1500))`],
+    ["the 15-minute refresh tries a failed poster again, never a broken image", `applyPromoList([Object.assign({}, PROMOS[0], { url: '/promo/y' })]); 0`,
+      `new Promise(r => setTimeout(() => r(typeof applyPromoList === 'function' && ${q("#promoCol")}.classList.contains('hide')), 1500))`],
+  ], false, { w: 1920, h: 1080 });
+  check("promos switched off for this counter", (await settings({ displayPromos: false, wifiOn: false })).ok);
+  await page("display with promos switched off", Q + "/display", "", [
+    ["two columns, no promo", "0", `!document.querySelector('.screen').classList.contains('promos') && ${q("#promoCol")}.classList.contains('hide')`],
+  ], false, { w: 1920, h: 1080 });
+  check("promos switched back on", (await settings({ displayPromos: true })).ok);
+  await page("display, shop without promos", "/q/" + bare.slug + "/display", "", [
+    ["two columns, no promo", "0", `!document.querySelector('.screen').classList.contains('promos') && ${q("#promoCol")}.classList.contains('hide')`],
+  ], false, { w: 1920, h: 1080 });
   await page("report form", Q + "/report", "", [["send without a reason says what's missing", `${q("#send")}.click()`, `${q("#err")}.textContent.includes("Pick")`]]);
   await page("counter page", Q + "/staff", owner, [
     ["Kiosk mode button works", `${q("[data-click=go][data-key=kiosk]")}.click()`, "location.hash === '#kiosk'"],
@@ -180,6 +237,26 @@ try {
       later(2500, `${tiles}[2].dataset.id === window.__ids[0] && ${tiles}[0].dataset.id === window.__ids[1]`)],
     ["delete asks, then removes the photo", `window.confirm = () => true; ${q("#menuGrid .mtile [data-click=menuDelete]")}.click(); 0`, later(2500, `${tiles}.length === 9 && ${q("#menuCountOwner")}.textContent === '9 of 10'`)],
   ]);
+  // Promos tab (owner, Free shop with 1 promo): full, with the Pro upsell.
+  const ptiles = `[...document.querySelectorAll('#promoGrid .mtile')]`;
+  check("promo added for the checks", promoUp.ok, String(promoUp.status));
+  await page("counter page: promos on Free", Q + "/staff", owner, [
+    ["the sidebar opens Promos", `${q("[data-click=go][data-key=promos]")}.click()`, later(2000, `location.hash === '#promos' && ${ptiles}.length === 1 && ${q("#promoCountOwner")}.textContent === '1 of 1'`)],
+    ["Free at the limit: the upsell tile, no adding", "0", `/Up to 3 promos with Pro/.test(${q("#promoGrid")}.textContent) && ${q("#promoFile")}.disabled`],
+    ["the upsell opens the upgrade modal", `${q("#promoGrid [data-click=openUpgrade]")}.click()`, `${q("#upg")}.open && ${q("#upgKick")}.textContent === 'Promos'`],
+    ["a promo with a QR code is refused", `${q("#upg")}.close(); PROMO_LIMIT = 2; ${qrBlob}.then(b => addPromoFiles([new File([b], 'qr.png', { type: 'image/png' })])); 0`,
+      later(9000, `/Promo photos can't have QR codes/.test(${q("#promoMsg")}.textContent) && ${ptiles}.length === 1`)],
+  ]);
+  // A downgrade: 3 promos stored, Free shows 1.
+  const keys = execFileSync("npx", ["wrangler", "d1", "execute", "aqona", "--local", "--json", "--command", `select key, thumb_key from promo_photo where workspace_id = '${shop.workspaceId.replace(/'/g, "")}'`], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
+  const k0 = (JSON.parse(keys) as { results: { key: string; thumb_key: string }[] }[])[0]!.results[0]!;
+  for (const n of [1, 2]) localSql(`insert into promo_photo (id, workspace_id, key, thumb_key, position, width, height, created_at) values ('${"b".repeat(11)}${n}', '${shop.workspaceId.replace(/'/g, "")}', '${k0.key}', '${k0.thumb_key}', ${n}, 1, 1, ${Date.now()})`);
+  await page("counter page: promos paused after a downgrade", Q + "/staff#promos", owner, [
+    ["the owner sees all 3, 2 paused", "0", later(2500, `${ptiles}.length === 3 && ${q("#promoPaused")}.textContent === '2 promos are paused. Free shows up to 1.' && !${q("#promoPaused")}.classList.contains('hide')`)],
+    ["paused promos are marked, delete and arrows still work", "0", `${ptiles}.filter(t => t.classList.contains('paused')).length === 2 && !${q("#promoGrid .mtile [data-click=promoDelete]")}.disabled && !${q("#promoGrid .mtile [data-click=promoLater]")}.disabled`],
+    ["no adding while over the limit", "0", `${q("#promoFile")}.disabled`],
+  ]);
+  localSql(`delete from promo_photo where id like '${"b".repeat(11)}%'`);
   await page("poster", Q + "/qr", owner);
   if (invite.link) await page("staff invite", new URL(invite.link).pathname);
   else check("staff invite made", false, JSON.stringify(invite));

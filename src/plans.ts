@@ -6,12 +6,13 @@ export type Plan = "free" | "pro" | "max";
 export const PLANS: readonly Plan[] = ["free", "pro", "max"];
 export const isPlan = (v: unknown): v is Plan => typeof v === "string" && (PLANS as readonly string[]).includes(v);
 
-export interface Limits { queues: number; people: number | null; softTicketsPerDay: number | null }
+/** promos: how many promo posters customers and the TV see (extra ones stay saved, paused). */
+export interface Limits { queues: number; people: number | null; softTicketsPerDay: number | null; promos: number }
 
-export const FREE_LIMITS: Readonly<Limits> = Object.freeze({ queues: 1, people: 3, softTicketsPerDay: 300 });
+export const FREE_LIMITS: Readonly<Limits> = Object.freeze({ queues: 1, people: 3, softTicketsPerDay: 300, promos: 1 });
 // Pro: up to 5 counters, owner + 5 staff, up to 999 tickets a day per counter (MAX_TICKETS_PER_DAY, every plan). Max: up to 10 counters, unlimited staff.
-export const PRO_LIMITS: Readonly<Limits> = Object.freeze({ queues: 5, people: 6, softTicketsPerDay: null });
-export const MAX_LIMITS: Readonly<Limits> = Object.freeze({ queues: 10, people: null, softTicketsPerDay: null });
+export const PRO_LIMITS: Readonly<Limits> = Object.freeze({ queues: 5, people: 6, softTicketsPerDay: null, promos: 3 });
+export const MAX_LIMITS: Readonly<Limits> = Object.freeze({ queues: 10, people: null, softTicketsPerDay: null, promos: 3 });
 
 /** Prices in pesos (PHP), monthly and yearly. Pages that print prices are checked against these by test/seo.test.ts. */
 export const PRICES: Readonly<Record<Plan, { month: number; year: number }>> = Object.freeze({

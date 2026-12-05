@@ -64,6 +64,22 @@
   .wifibox b{font-size:1.3vw}.wifibox div{font-size:1vw;line-height:1.35;color:#33506E}.wifibox div span{color:#0A2A4A;font-weight:800}
   .offnote{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1vw;background:#0A2A4A;color:#fff;text-align:center;font-size:2vw;z-index:30}
   .offnote b{font-family:Anton,Impact,sans-serif;font-weight:400;font-size:6vw}
+  /* the shop's promos: a third column (only with promos and the counter's switch on); numbers a little smaller */
+  @media (min-aspect-ratio:1/1){
+  .screen.promos{grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) minmax(0,.8fr)}
+  .screen.promos .tk .n{font-size:5.8vw}.screen.promos .head h1{font-size:4.2vw}.screen.promos .tk .bell{width:4.4vw}
+  .screen.promos .tk::before,.screen.promos .tk::after{left:3.9vw}
+  .screen.promos .prep h2{font-size:3.1vw}.screen.promos .grid3 div{font-size:2.8vw}
+  .screen.promos .qr{width:7vw;height:7vw}.screen.promos .join .t{font-size:2vw}
+  .screen.promos .wifibox #wqr{width:5vw;height:5vw}.screen.promos .wifibox b{font-size:1.1vw}.screen.promos .wifibox div{font-size:.85vw}
+  }
+  .promoCol{background:#fff;border-radius:12px;box-shadow:0 24px 60px rgba(0,0,0,.35);padding:1vw;display:flex;flex-direction:column;gap:.8vw;min-height:0}
+  .promoCol .ptop{display:flex;justify-content:space-between;align-items:center}
+  .promoCol .tag{font-size:1vw;font-weight:800;letter-spacing:.08em;text-transform:uppercase;padding:.3vw .6vw;background:var(--hi);border:3px solid var(--ink);border-radius:6px}
+  .pdots{display:flex;gap:.4vw}.pdots span{width:.5vw;height:.5vw;border-radius:.3vw;background:rgba(10,42,74,.3)}.pdots span.on{width:1.5vw;background:var(--ink)}
+  .pframe{flex:1;min-height:0;position:relative;overflow:hidden;border-radius:8px;background:var(--ink);display:flex;align-items:center;justify-content:center;padding:.8vw}
+  .pframe .bg{position:absolute;inset:-40px;width:calc(100% + 80px);height:calc(100% + 80px);object-fit:cover;filter:blur(28px) brightness(.8)}
+  #promoImg{position:relative;max-width:100%;max-height:100%;object-fit:contain;border-radius:6px;box-shadow:0 12px 30px rgba(0,0,0,.3);transition:opacity .4s}
   .join .logo{height:2.4vw;width:auto;max-width:8vw;object-fit:contain;align-self:center;border-radius:4px;background:#fff}
 </style>__BRAND_CSS__</head><body>
 <div class="screen">
@@ -89,6 +105,10 @@
         <div class="shop"><img class="logo hide" id="logo" src="" alt=""><span id="shop">__QUEUE_NAME__</span><small>by <span class="wm"><b>aqo</b>na</span></small></div></div>
     </section>
   </div>
+  <section class="promoCol hide" id="promoCol" aria-label="Promo">
+    <div class="ptop"><span class="tag" data-t="promoTag">Promo</span><div class="pdots" id="promoDots" aria-hidden="true"></div></div>
+    <div class="pframe"><img class="bg" id="promoBg" alt="" aria-hidden="true"><img id="promoImg" alt=""></div>
+  </section>
 </div>
 <div class="offnote hide" id="offNote" role="status"><b data-t="offTitle">Screen turned off</b><span data-t="offBody">The shop turned this screen off. Your phone will still buzz.</span></div>
 <div class="status hide" id="status" data-t="reconnecting">Reconnecting…</div>
@@ -98,6 +118,7 @@
 const WORDS = {
   en: {
     nowCalling: 'Now calling',
+    promoTag: 'Promo',
     comeCounter: 'Please come to the counter',
     noCalls: 'No one is being called right now.',
     notYet: 'Not called yet? Your phone will buzz.',
@@ -120,6 +141,7 @@ const WORDS = {
     sound: 'Tap to turn on sound',
   },
   fil: {
+    promoTag: 'Promo',
     nowCalling: 'Tinatawag na',
     comeCounter: 'Pumunta na sa counter',
     noCalls: 'Wala pang tinatawag.',
@@ -161,6 +183,7 @@ const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>'
 const BELL = '<svg viewBox="0 0 24 24" fill="none" stroke="#0A2A4A" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>';
 // Paused (the shop is over its plan's counter limit): no QR, so nobody new tries to join. Picked up on reload.
 const PAUSED = __PAUSED__;
+const PROMOS = __PROMOS__;
 if (PAUSED) {
   $('qr').remove();
   for (const [sel, key] of [['.join .t', 'paused'], ['.join .s', 'askStaff']]) { const el = document.querySelector(sel); el.dataset.t = key; el.textContent = t(key); }
@@ -185,6 +208,40 @@ async function keepAwake(){ try { if ('wakeLock' in navigator && document.visibi
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && !lock) keepAwake(); });
 keepAwake();
 
+// The shop's promos, one at a time (about every 10 s); the list is read again every 15 minutes.
+let promoList = PROMOS.slice(), promoIdx = 0, promosAllowed = false, promoTimer = null, promoRetry = false;
+const promoFailed = new Set();
+const promosToShow = () => promoList.filter(p => !promoFailed.has(p.url));
+function promoLayout(){
+  const on = promosAllowed && promosToShow().length > 0;
+  document.querySelector('.screen').classList.toggle('promos', on);
+  $('promoCol').classList.toggle('hide', !on);
+  if (on && !promoTimer) { showPromo(); promoTimer = setInterval(() => { promoIdx++; showPromo(); }, 10000); }
+  if (!on && promoTimer) { clearInterval(promoTimer); promoTimer = null; }
+}
+function showPromo(){
+  const list = promosToShow();
+  if (!list.length) { promoLayout(); return; }
+  const p = list[promoIdx % list.length];
+  if ($('promoImg').getAttribute('src') !== p.url || promoRetry) { promoRetry = false; $('promoImg').src = p.url; $('promoBg').src = p.url; }
+  $('promoImg').alt = t('promoTag') + ' ' + ((promoIdx % list.length) + 1);
+  $('promoDots').innerHTML = list.length > 1 ? list.map((_, i) => '<span' + (i === promoIdx % list.length ? ' class="on"' : '') + '></span>').join('') : '';
+}
+// A fresh list (the 15-minute refresh): posters that failed before get another try.
+function applyPromoList(list){
+  promoList = list; promoFailed.clear(); promoIdx = 0; promoRetry = true;
+  promoLayout();
+  if (promoTimer) showPromo();
+}
+// A poster that won't load is skipped (and the column goes when none is left): never a broken-image icon.
+$('promoImg').addEventListener('error', () => { const u = $('promoImg').getAttribute('src'); if (u) promoFailed.add(u); showPromo(); });
+setInterval(async () => {
+  try {
+    const r = await fetch(BASE + '/api/promos', { cache: 'no-store' });
+    if (r.ok) applyPromoList((await r.json()).promos || []);
+  } catch(e) {}
+}, 15 * 60 * 1000);
+
 let shown = [], wifiShown = '';
 function render(v){
   if (!v || v.type !== 'display') return;
@@ -202,6 +259,8 @@ function render(v){
     $('wPassRow').innerHTML = v.wifi.pass ? '<span data-t="password">' + esc(t('password')) + '</span> <span>' + esc(v.wifi.pass) + '</span>' : '<span data-t="openNetwork">' + esc(t('openNetwork')) + '</span>';
     $('wqr').innerHTML = ''; window.QRCode && new QRCode($('wqr'), { text: v.wifi.qr, width: 240, height: 240, colorDark: '#0A2A4A', colorLight: '#FFFFFF' });
   }
+  promosAllowed = v.promos !== false && !v.off;
+  promoLayout();
   const nm = n => v.names && v.names[n] ? '<small>' + esc(v.names[n]) + '</small>' : '';
   const calling = v.calling.slice(0, 4);
   const fresh = calling.filter(n => !shown.includes(n));
