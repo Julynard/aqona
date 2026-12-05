@@ -482,6 +482,11 @@ export class QueueCore {
    * spells with nobody waiting. The median of the last few is the typical time per ticket.
    */
   waitMinutes(place: number): number | null {
+    return this.#waitFor(place, this.#waitMedian());
+  }
+
+  /** Median time at the front of the line (ms) over the last called tickets; null until there are enough. */
+  #waitMedian(): number | null {
     const called = [...this.tickets.values()].filter((t) => t.calledAt != null).sort((a, b) => a.calledAt! - b.calledAt!);
     const gaps: number[] = [];
     let prev = -Infinity;
@@ -493,7 +498,11 @@ export class QueueCore {
     if (recent.length < WAIT_MIN_SAMPLES) return null;
     const mid = recent.length >> 1;
     const median = recent.length % 2 ? recent[mid]! : (recent[mid - 1]! + recent[mid]!) / 2;
-    return Math.max(1, Math.round((place * median) / MIN_MS));
+    return median;
+  }
+
+  #waitFor(place: number, median: number | null): number | null {
+    return median == null ? null : Math.max(1, Math.round((place * median) / MIN_MS));
   }
 
   /** Everything a customer's phone shows about its ticket. */
@@ -506,6 +515,26 @@ export class QueueCore {
       waitMin: place == null ? null : this.waitMinutes(place),
       claimLeftMs: t && t.claimBy != null && CLAIMING.includes(t.status) ? Math.max(0, t.claimBy - now) : null,
     };
+  }
+
+  /** Every connected phone's view in one go, for a broadcast. Places and the wait estimate are worked out once
+   * (a full counter of 999 phones would otherwise scan the whole line once per phone, on every change). */
+  customerViews(ids: readonly string[], now: number): Map<string, CustomerView> {
+    const places = new Map<string, number>();
+    [...this.tickets.values()].filter((t) => t.status === "waiting").sort((a, b) => a.num - b.num).forEach((t, i) => places.set(t.id, i + 1));
+    const median = this.#waitMedian();
+    const out = new Map<string, CustomerView>();
+    for (const id of ids) {
+      const t = this.tickets.get(id);
+      const place = places.get(id) ?? null;
+      out.set(id, {
+        status: this.status(id),
+        place,
+        waitMin: place == null ? null : this.#waitFor(place, median),
+        claimLeftMs: t && t.claimBy != null && CLAIMING.includes(t.status) ? Math.max(0, t.claimBy - now) : null,
+      });
+    }
+    return out;
   }
 
   /** What the customer page should show for a ticket ID. */

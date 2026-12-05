@@ -105,6 +105,7 @@ async function page(name: string, path: string, cookie = "", clicks: [string, st
 
 const q = (sel: string) => `document.querySelector(${JSON.stringify(sel)})`;
 const shown = (sel: string) => `!${q(sel)}.classList.contains('hide')`;
+const spreadOut = `typeof retryDelay === 'function' && typeof startPollingSoon === 'function' && (() => { const d = [...Array(300)].map(() => retryDelay(0)), big = [...Array(300)].map(() => retryDelay(9)); return Math.min(...d) >= 500 && Math.max(...d) <= 3500 && Math.max(...d) - Math.min(...d) > 1500 && Math.max(...big) <= 24500 && Math.min(...big) >= 7500; })()`;
 const later = (ms: number, cond: string) => `new Promise(r => setTimeout(() => r(${cond}), ${ms}))`;
 try {
   await page("home", "/");
@@ -151,6 +152,8 @@ try {
       `new Promise(r => setTimeout(() => r(promoAt !== window.__a), 10000))`],
   ], false, { w: 390, h: 844 });
   await page("ticket page", Q + "/t/" + ticket.id, "", [
+    // After a deploy every connection drops at once: retries are spread out at random, and checking starts a few seconds later.
+    ["reconnects are spread out", "0", spreadOut],
     ["See the menu opens from the ticket", `${q("#menuBtnWait")}.click()`, `!${q("#menuView")}.classList.contains('hide') && !${q("#menuBar")}.classList.contains('hide') && ${q("#menuTake")}.classList.contains('hide')`],
     ["next and previous stay on the only photo", `${q("#menuNextBtn")}.click(); ${q("#menuPrevBtn")}.click(); 0`, `${q("#menuCount")}.textContent.includes('photo 1 of 1')`],
     ["tap to zoom", `${q("#menuImg")}.click()`, `${q("#menuView")}.classList.contains('zoomed')`],
@@ -175,7 +178,7 @@ try {
   ]);
   await page("join page, no menu", "/q/" + bare.slug, "", [["no menu, no button", "0", `${q("#menuBtnJoin")}.classList.contains('hide') && !!${q("#joinBtn")}`],
     ["no promos, no card, full-size ticket", "0", `${q("#promoBox")}.classList.contains('hide') && !document.body.classList.contains('hasPromos')`]]);
-  await page("display", Q + "/display");
+  await page("display", Q + "/display", "", [["reconnects are spread out", "0", spreadOut]]);
   // TV with the shop's promo (Free: 1), Wi-Fi and the join QR on: three columns, nothing spills over.
   const settings = (body: Record<string, unknown>) => site(Q + "/api/settings", owner, { method: "POST", body: JSON.stringify(body) });
   check("Wi-Fi on for the TV checks", (await settings({ wifiOn: true, wifiSsid: "Browser Shop Guest", wifiPass: "milktea123", wifiOpen: false })).ok);
@@ -243,6 +246,8 @@ try {
     ["paid owners: Billing goes to the billing page", `${q("#upg")}.close(); PLAN = 'pro'; renderNav(); window.__bill = ${q("#groups a[data-key=billing]")}?.getAttribute('href') || ''; PLAN = 'free'; renderNav(); 0`,
       `window.__bill.startsWith('/app?shop=') && window.__bill.endsWith('#billing')`],
     ["staff see only Home and part of Setup", `${q("#upg")}.close(); 0`, `JSON.stringify(navGroups(false, 'pro').map(([t, items]) => [t, items.map(i => i[0])])) === JSON.stringify([["Home", ["home", "queue"]], ["Setup", ["display", "qr"]]])`],
+    // After a deploy every connection drops at once: retries are spread out at random, and checking starts a few seconds later.
+    ["reconnects are spread out", "0", spreadOut],
     ["dropdowns use Aqona's look where the browser allows it", "0", `!CSS.supports('appearance', 'base-select') || getComputedStyle(${q("#language")}).appearance === 'base-select'`],
     ["Kiosk mode button works", `${q("[data-click=go][data-key=kiosk]")}.click()`, "location.hash === '#kiosk'"],
     ["Exit kiosk works", `${q(".kioskbar button")}.click()`, "location.hash !== '#kiosk'"],

@@ -1445,17 +1445,22 @@ function stopWith(text){
   setConn(false, 'Stopped');
   $('list').innerHTML = '<tr><td colspan="5" class="empty" role="alert">' + esc(text) + ' <a href="/app">Back to your queues</a></td></tr>';
 }
+// After a deploy every connection drops at once. Each counter page waits a random, growing time before reconnecting (about
+// 0.5-3.5 s at first, up to about 24 s), and only starts checking by hand a few seconds later.
+const retryDelay = n => Math.min(1000 * 2 ** n, 15000) * (0.5 + Math.random()) + Math.random() * 2000;
+let pollSoon = null;
+function startPollingSoon(){ if (!pollSoon) pollSoon = setTimeout(() => { pollSoon = null; if (!ws || ws.readyState !== 1) startPolling(); }, 3000 + Math.random() * 10000); }
 function setConn(on, text){ $('conn').classList.toggle('off', !on); $('connText').textContent = text; }
 function connect(){
   if (stopped) return;
   try { ws = new WebSocket((location.protocol==='https:'?'wss:':'ws:')+'//'+location.host+BASE+'/ws/staff'); }
-  catch(e){ ws = null; startPolling(); return; }
+  catch(e){ ws = null; startPollingSoon(); return; }
   ws.onopen = () => { tries = 0; stopPolling(); setConn(true, 'Live'); };
   ws.onmessage = e => { try { const d = JSON.parse(e.data); if (d.type === 'state') render(d); } catch(_){} };
   ws.onclose = () => {
     ws = null; if (stopped) return;
-    setConn(false, 'Reconnecting…'); startPolling();
-    setTimeout(connect, Math.min(1000 * 2 ** tries++, 15000));
+    setConn(false, 'Reconnecting…'); startPollingSoon();
+    setTimeout(connect, retryDelay(tries++));
   };
 }
 async function poll(){
@@ -1472,7 +1477,7 @@ async function poll(){
   } catch(e){}
 }
 function startPolling(){ if (!pollTimer && !stopped) { poll(); pollTimer = setInterval(poll, 10000); } }
-function stopPolling(){ clearInterval(pollTimer); pollTimer = null; }
+function stopPolling(){ clearInterval(pollTimer); pollTimer = null; clearTimeout(pollSoon); pollSoon = null; }
 setInterval(() => { if (ws && ws.readyState === 1) ws.send('ping'); }, 30000);
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && !ws && !stopped) connect(); });
 connect();

@@ -722,3 +722,28 @@ test("staff see how many times a ticket was notified", () => {
   delete (q.tickets.get(id) as { calls?: number }).calls;
   assert.equal(calls(), 0);
 });
+
+test("every phone's view at once matches each phone's own view (places and wait worked out once)", () => {
+  const q = new QueueCore();
+  const ids = Array.from({ length: 12 }, () => join(q).ticket.id);
+  // Three called and done, so the wait estimate is on.
+  ids.slice(0, 3).forEach((id, i) => { q.act("buzz", id, NOW + (i + 1) * MIN); q.act("done", id, NOW + (i + 1) * MIN + 1000); });
+  q.act("buzz", ids[3]!, NOW + 5 * MIN);
+  const all = [...ids, "ffffffffffff"];
+  const views = q.customerViews(all, NOW + 6 * MIN);
+  for (const id of all) assert.deepEqual(views.get(id), q.customerView(id, NOW + 6 * MIN), id);
+  assert.equal(views.get(ids[4]!)?.place, 1);
+  assert.equal(views.get(ids[11]!)?.place, 8);
+  assert.ok((views.get(ids[11]!)?.waitMin ?? 0) > 0);
+});
+
+test("a full counter's update stays quick (999 phones)", () => {
+  const q = new QueueCore();
+  const ids = Array.from({ length: 999 }, () => join(q).ticket.id);
+  ids.slice(0, 10).forEach((id, i) => { q.act("buzz", id, NOW + (i + 1) * MIN); q.act("done", id, NOW + (i + 1) * MIN + 1); });
+  const t0 = performance.now();
+  const views = q.customerViews(ids, NOW + 20 * MIN);
+  const ms = performance.now() - t0;
+  assert.equal(views.size, 999);
+  assert.ok(ms < 50, `took ${ms.toFixed(1)} ms`);
+});
