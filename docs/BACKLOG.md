@@ -1,6 +1,6 @@
 # Aqona backlog
 
-Last updated: 2026-12-01.
+Last updated: 2026-12-05.
 
 Rule for now: **no new costs until Aqona earns money.** No domain and no paid services yet. Use free tiers and
 free options first. PayMongo (no monthly fee, a fee on each payment) comes in section B.
@@ -16,6 +16,8 @@ Status: `[ ]` to do · `[~]` in progress · `[x]` done · `(owner)` = a task onl
   - iPhone (Safari): take a number → Share → Add to Home Screen → open it from the Home Screen → allow
     notifications → lock the phone → staff tap Notify → the alert shows.
   - Also try: the screen left on (the page flashes and beeps), and the phone on mobile data instead of Wi-Fi.
+  - 2026-12-06, Android 16 (Xiaomi, Chrome): the alert arrives with the tab closed and Chrome closed; one sound
+    per Notify (a closed page can't keep ringing). The blank alert icon was fixed in #63. iPhone not tested yet.
   - After the test, check the Worker logs for "push address refused" and add any missing push hosts.
   - Menu photos (D4): upload one phone photo on the live site (Manage › Menu), then open the shop's page on a phone
     and tap See the menu. A photo of a printed QR code must be refused on an iPhone and on an Android phone. A portrait
@@ -69,10 +71,18 @@ Status: `[ ]` to do · `[~]` in progress · `[x]` done · `(owner)` = a task onl
   and their ticket, with a "Pay at the counter only" warning. Photos with a QR code are refused. Needs migration 0011.
 - [ ] **D5. Admin removes one menu photo** from `/admin` without turning the shop off. Worth it once there are paying
   shops, where a switch-off stops a real queue.
-- [ ] **D6. Promos.** The shop's promo posters under the ticket and on the TV: 1 on Free, up to 3 on Pro and Max;
+- [x] **D6. Promos.** The shop's promo posters under the ticket and on the TV: 1 on Free, up to 3 on Pro and Max;
   extra ones are kept but paused after a downgrade. Promos with a QR code are refused. Needs migration 0012.
-  Mark done when shipped. Spec: `docs/superpowers/specs/2026-12-05-promos-design.md`.
+  Shipped (#62). Spec: `docs/superpowers/specs/2026-12-05-promos-design.md`.
 - [ ] **D7. Admin removes one promo** from `/admin` without turning the shop off (same reason as D5).
+- [ ] **D8. QR kit for government offices** (city hall, barangay hall, LTO, registrars). Today a counter already has
+  "Download PNG" (the QR only) and "Print poster" (an A4 page). Offices need more:
+  - A downloadable poster file (PNG or PDF) worded for offices, e.g. "Kumuha ng numero para sa Barangay Clearance",
+    so they can print it anywhere or send it to their printer.
+  - One QR for each service (Cedula, Barangay Clearance, Business Permit), each with its own line; or one QR where
+    the customer picks the service first. Owner to decide which.
+  - Priority lanes for seniors, PWDs and pregnant women (the law requires them; check the exact rules).
+  - Still no names, phone numbers or ID numbers asked of the public: offices may expect them, and the answer is no.
 
 ## Later, once there's money
 
