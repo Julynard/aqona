@@ -85,7 +85,24 @@
   .screen.promos .prep h2{font-size:3.1vw}.screen.promos .grid3 div{font-size:2.8vw}
   .screen.promos .qr{width:7vw;height:7vw}.screen.promos .join .t{font-size:2vw}
   .screen.promos .wifibox #wqr{width:5vw;height:5vw}.screen.promos .wifibox b{font-size:1.1vw}.screen.promos .wifibox div{font-size:.85vw}
+  /* Landscape TV: the promo runs edge to edge down the right side (owner, 2026-12-06), dots over the bottom. */
+  .screen.promos .promoCol{position:relative;overflow:hidden;margin:-2.2vw -2.2vw -2.2vw 0;padding:0;border-radius:0;box-shadow:none;background:var(--ink)}
+  .screen.promos .promoCol .tag{display:none}
+  .screen.promos .promoCol .ptop{position:absolute;left:0;right:0;bottom:1.6vw;z-index:3;justify-content:center}
+  .screen.promos .pdots{gap:.8vw}
+  .screen.promos .pdots span,.screen.promos .pdots span.on{width:1vw;height:1vw;border-radius:50%;border:2px solid #fff;background:transparent;box-shadow:0 1px 6px rgba(0,0,0,.5)}
+  .screen.promos .pdots span.on{background:#fff}
+  .screen.promos .pframe{position:absolute;inset:0;padding:0;border-radius:0}
+  .screen.promos #promoImg,.screen.promos #promoOld{position:absolute;inset:0;width:100%;height:100%;max-width:none;max-height:none;object-fit:cover;border-radius:0;box-shadow:none}
+  /* A poster much wider than the column is shown whole (its text stays readable), on a blurred copy of itself. */
+  .screen.promos #promoImg.whole,.screen.promos #promoOld.whole{object-fit:contain}
   }
+  #promoOld{display:none}
+  .screen.promos #promoOld.going{display:block;animation:slideOut .8s ease-in-out forwards}
+  .screen.promos #promoImg.coming{animation:slideIn .8s ease-in-out}
+  @keyframes slideIn{from{transform:translateX(100%)}to{transform:translateX(0)}}
+  @keyframes slideOut{from{transform:translateX(0)}to{transform:translateX(-100%)}}
+  @media (prefers-reduced-motion:reduce){.screen.promos #promoImg.coming,.screen.promos #promoOld.going{animation:none}.screen.promos #promoOld.going{display:none}}
   .promoCol{background:#fff;border-radius:12px;box-shadow:0 24px 60px rgba(0,0,0,.35);padding:1vw;display:flex;flex-direction:column;gap:.8vw;min-height:0}
   .promoCol .ptop{display:flex;justify-content:space-between;align-items:center}
   .promoCol .tag{font-size:1vw;font-weight:800;letter-spacing:.08em;text-transform:uppercase;padding:.3vw .6vw;background:var(--hi);border:3px solid var(--ink);border-radius:6px}
@@ -148,7 +165,7 @@
   </div>
   <section class="promoCol hide" id="promoCol" aria-label="Promo">
     <div class="ptop"><span class="tag" data-t="promoTag">Promo</span><div class="pdots" id="promoDots" aria-hidden="true"></div></div>
-    <div class="pframe"><img class="bg" id="promoBg" alt="" aria-hidden="true"><img id="promoImg" alt=""></div>
+    <div class="pframe"><img class="bg" id="promoBg" alt="" aria-hidden="true"><img id="promoOld" alt="" aria-hidden="true"><img id="promoImg" alt=""></div>
   </section>
 </div>
 <div class="offnote hide" id="offNote" role="status"><b data-t="offTitle">Screen turned off</b><span data-t="offBody">The shop turned this screen off. Your phone will still buzz.</span></div>
@@ -272,7 +289,16 @@ function showPromo(){
   const list = promosToShow();
   if (!list.length) { promoLayout(); return; }
   const p = list[promoIdx % list.length];
-  if ($('promoImg').getAttribute('src') !== p.url || promoRetry) { promoRetry = false; $('promoImg').src = p.url; $('promoBg').src = p.url; }
+  const img = $('promoImg'), was = img.getAttribute('src');
+  if (was !== p.url || promoRetry) {
+    // The next promo slides in from the right while the last one slides out.
+    if (was && was !== p.url && !promoFailed.has(was)) {
+      const old = $('promoOld'); old.src = was; old.className = img.className.replace('coming', '').trim();
+      old.classList.remove('going'); img.classList.remove('coming'); void img.offsetWidth;
+      old.classList.add('going'); img.classList.add('coming');
+    }
+    promoRetry = false; img.src = p.url; $('promoBg').src = p.url;
+  }
   $('promoImg').alt = t('promoTag') + ' ' + ((promoIdx % list.length) + 1);
   $('promoDots').innerHTML = list.length > 1 ? list.map((_, i) => '<span' + (i === promoIdx % list.length ? ' class="on"' : '') + '></span>').join('') : '';
 }
@@ -283,6 +309,12 @@ function applyPromoList(list){
   if (promoTimer) showPromo();
 }
 // A poster that won't load is skipped (and the column goes when none is left): never a broken-image icon.
+// Fill the column, unless the poster is much wider than it (cropping would cut its text): then show it whole.
+$('promoImg').addEventListener('load', () => {
+  const img = $('promoImg'), f = img.parentElement, frame = f.clientWidth / Math.max(1, f.clientHeight), pic = img.naturalWidth / Math.max(1, img.naturalHeight);
+  img.classList.toggle('whole', pic > frame * 1.35);
+});
+$('promoOld').addEventListener('animationend', () => $('promoOld').classList.remove('going'));
 $('promoImg').addEventListener('error', () => { const u = $('promoImg').getAttribute('src'); if (u) promoFailed.add(u); showPromo(); });
 setInterval(async () => {
   try {

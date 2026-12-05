@@ -197,6 +197,29 @@ try {
     ["the 15-minute refresh tries a failed poster again, never a broken image", `applyPromoList([Object.assign({}, PROMOS[0], { url: '/promo/y' })]); 0`,
       `new Promise(r => setTimeout(() => r(typeof applyPromoList === 'function' && ${q("#promoCol")}.classList.contains('hide')), 1500))`],
   ], false, { w: 1920, h: 1080 });
+  // Nothing to show: an empty ticket under Now calling, a ticket stack under Preparing pointing at the QR.
+  const emptyView = (preparing: number[], qr = true) => `render({ type: 'display', queueName: '', calling: [], preparing: [${preparing.join(",")}], waitMin: null, off: false, qr: ${qr}, promos: true, language: 'en', wifi: { ssid: 'Browser Shop Guest', pass: 'milktea123', qr: 'WIFI:T:WPA;S:Browser Shop Guest;P:milktea123;;' } }); 0`;
+  const shown = (id: string) => `!${q(id)}.classList.contains('hide')`;
+  for (const [w, h] of [[1920, 1080], [1280, 720]] as const) {
+    await page(`display, nothing to show ${w}×${h}`, Q + "/display", "", [
+      ["all empty: the empty ticket and the stack, pointing at the QR", emptyView([]),
+        `${shown("#noCalls")} && !!${q("#noCalls svg")} && ${shown("#noLine")} && !!${q("#noLine svg")} && ${shown("#noLineHint")} && ${q("#noCallsHint")}.textContent === 'Take a number and we’ll call you here.'`],
+      ["nothing spills over", "0", fits],
+      ["people in line, no one called: the stack goes", emptyView([8, 9]),
+        `${shown("#noCalls")} && ${q("#noLine")}.classList.contains('hide') && ${q("#noCallsHint")}.textContent === 'Numbers show here when staff call them.'`],
+      ["QR hidden: no pointing at it", emptyView([], false), `${shown("#noLine")} && ${q("#noLineHint")}.classList.contains('hide')`],
+      ["Taglish", `render({ type: 'display', queueName: '', calling: [], preparing: [], waitMin: null, off: false, qr: true, promos: true, language: 'fil' }); 0`,
+        `${q("#noLine")}.textContent.includes('Wala pang nakapila.')`],
+    ], false, { w, h });
+  }
+  // The promo runs edge to edge down the right side; the next one slides in.
+  await page("display: promo edge to edge", Q + "/display", "", [
+    ["the promo touches the top, right and bottom of the screen", tvView,
+      `new Promise(r => setTimeout(() => { const b = ${q("#promoCol")}.getBoundingClientRect(); r(Math.abs(b.right - innerWidth) < 2 && Math.abs(b.top) < 2 && Math.abs(b.bottom - innerHeight) < 2); }, 800))`],
+    ["a poster much wider than the column is shown whole", "0", `${q("#promoImg")}.classList.contains('whole')`],
+    ["the next promo slides in", `promoList = [promoList[0], Object.assign({}, promoList[0], { url: promoList[0].url + '?2' })]; promoIdx = 1; showPromo(); 0`,
+      `${q("#promoOld")}.classList.contains('going') && ${q("#promoImg")}.classList.contains('coming')`],
+  ], false, { w: 1920, h: 1080 });
   check("promos switched off for this counter", (await settings({ displayPromos: false, wifiOn: false })).ok);
   await page("display with promos switched off", Q + "/display", "", [
     ["two columns, no promo", "0", `!document.querySelector('.screen').classList.contains('promos') && ${q("#promoCol")}.classList.contains('hide')`],
