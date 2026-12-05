@@ -216,7 +216,7 @@ try {
   await page("display: promo edge to edge", Q + "/display", "", [
     ["the promo touches the top, right and bottom of the screen", tvView,
       `new Promise(r => setTimeout(() => { const b = ${q("#promoCol")}.getBoundingClientRect(); r(Math.abs(b.right - innerWidth) < 2 && Math.abs(b.top) < 2 && Math.abs(b.bottom - innerHeight) < 2); }, 800))`],
-    ["a poster much wider than the column is shown whole", "0", `${q("#promoImg")}.classList.contains('whole')`],
+    ["a poster wider than the column fills it and pans across", "0", `${q("#promoImg")}.classList.contains('pan') && !${q("#promoImg")}.classList.contains('whole') && getComputedStyle(${q("#promoImg")}).animationName.includes('pan')`],
     ["the next promo slides in", `promoList = [promoList[0], Object.assign({}, promoList[0], { url: promoList[0].url + '?2' })]; promoIdx = 1; showPromo(); 0`,
       `${q("#promoOld")}.classList.contains('going') && ${q("#promoImg")}.classList.contains('coming')`],
   ], false, { w: 1920, h: 1080 });

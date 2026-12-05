@@ -94,15 +94,20 @@
   .screen.promos .pdots span.on{background:#fff}
   .screen.promos .pframe{position:absolute;inset:0;padding:0;border-radius:0}
   .screen.promos #promoImg,.screen.promos #promoOld{position:absolute;inset:0;width:100%;height:100%;max-width:none;max-height:none;object-fit:cover;border-radius:0;box-shadow:none}
-  /* A poster much wider than the column is shown whole (its text stays readable), on a blurred copy of itself. */
+  /* A poster wider than the column fills it and slowly slides from its left edge to its right, so every part is
+     seen; one far wider (over 3x) is shown whole on a blurred copy of itself. */
+  .screen.promos #promoImg.pan{animation:pan 9s ease-in-out .6s both}
+  .screen.promos #promoImg.pan.coming{animation:slideIn .8s ease-in-out,pan 8.4s ease-in-out .9s both}
+  .screen.promos #promoOld.pan{object-position:100% 50%}
   .screen.promos #promoImg.whole,.screen.promos #promoOld.whole{object-fit:contain}
   }
   #promoOld{display:none}
   .screen.promos #promoOld.going{display:block;animation:slideOut .8s ease-in-out forwards}
   .screen.promos #promoImg.coming{animation:slideIn .8s ease-in-out}
+  @keyframes pan{from{object-position:0% 50%}to{object-position:100% 50%}}
   @keyframes slideIn{from{transform:translateX(100%)}to{transform:translateX(0)}}
   @keyframes slideOut{from{transform:translateX(0)}to{transform:translateX(-100%)}}
-  @media (prefers-reduced-motion:reduce){.screen.promos #promoImg.coming,.screen.promos #promoOld.going{animation:none}.screen.promos #promoOld.going{display:none}}
+  @media (prefers-reduced-motion:reduce){.screen.promos #promoImg.pan{object-fit:contain}.screen.promos #promoImg.coming,.screen.promos #promoImg.pan,.screen.promos #promoOld.going{animation:none}.screen.promos #promoOld.going{display:none}}
   .promoCol{background:#fff;border-radius:12px;box-shadow:0 24px 60px rgba(0,0,0,.35);padding:1vw;display:flex;flex-direction:column;gap:.8vw;min-height:0}
   .promoCol .ptop{display:flex;justify-content:space-between;align-items:center}
   .promoCol .tag{font-size:1vw;font-weight:800;letter-spacing:.08em;text-transform:uppercase;padding:.3vw .6vw;background:var(--hi);border:3px solid var(--ink);border-radius:6px}
@@ -309,10 +314,12 @@ function applyPromoList(list){
   if (promoTimer) showPromo();
 }
 // A poster that won't load is skipped (and the column goes when none is left): never a broken-image icon.
-// Fill the column, unless the poster is much wider than it (cropping would cut its text): then show it whole.
+// Fill the column. A poster wider than it slowly pans across (so no part is lost); one far wider is shown whole.
 $('promoImg').addEventListener('load', () => {
   const img = $('promoImg'), f = img.parentElement, frame = f.clientWidth / Math.max(1, f.clientHeight), pic = img.naturalWidth / Math.max(1, img.naturalHeight);
-  img.classList.toggle('whole', pic > frame * 1.35);
+  img.classList.remove('pan'); void img.offsetWidth; // restart the pan for each poster
+  img.classList.toggle('whole', pic > frame * 3);
+  img.classList.toggle('pan', pic > frame * 1.1 && pic <= frame * 3);
 });
 $('promoOld').addEventListener('animationend', () => $('promoOld').classList.remove('going'));
 $('promoImg').addEventListener('error', () => { const u = $('promoImg').getAttribute('src'); if (u) promoFailed.add(u); showPromo(); });
