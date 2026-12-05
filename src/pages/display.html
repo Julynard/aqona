@@ -30,7 +30,19 @@
   .tk::before{top:-.75vw}.tk::after{bottom:-.75vw}
   .tk.fresh{animation:call 1.2s ease-out 2}
   @keyframes call{0%{transform:scale(.92);box-shadow:0 0 0 0 rgba(255,229,138,.95)}40%{transform:scale(1.04)}100%{transform:scale(1);box-shadow:0 0 0 1.2vw rgba(255,229,138,0)}}
-  .empty{font-size:1.7vw;font-weight:600;opacity:.85;padding:2vw 0}
+  /* Nothing to show: an empty ticket under Now calling; a ticket stack under Preparing that points at the join QR. */
+  .emptyCall{flex:1;min-height:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1.8vw;text-align:center}
+  .emptyCall svg{width:min(27vw,90%);height:auto;max-height:60%;animation:float 6s ease-in-out infinite}
+  .emptyCall b{display:block;font-size:2.1vw;font-weight:800}
+  .emptyCall span{display:block;margin-top:.5vw;font-size:1.35vw;font-weight:600;opacity:.85}
+  .emptyLine{flex:1;min-height:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.8vw;text-align:center}
+  .emptyLine svg.stack{width:min(17vw,70%);height:auto;max-height:45%}
+  .emptyLine b{font-size:1.8vw;font-weight:800}
+  .emptyLine span{font-size:1.25vw;font-weight:600;color:#33506E}
+  .emptyLine svg.down{width:2vw;height:2vw;animation:nudge 1.8s ease-in-out infinite}
+  @keyframes float{0%,100%{transform:translateY(0)}50%{transform:translateY(-.5vw)}}
+  @keyframes nudge{0%,100%{transform:translateY(0)}50%{transform:translateY(.4vw)}}
+  @media (prefers-reduced-motion:reduce){.emptyCall svg,.emptyLine svg.down{animation:none}}
   .calling .foot{margin-top:auto;font-size:1.3vw;font-weight:600}
   .side{display:flex;flex-direction:column;gap:1.7vw;min-height:0}
   .prep{flex:1;background:linear-gradient(180deg,rgba(255,255,255,.5),rgba(255,255,255,0) 40%),var(--paper);border-radius:12px;box-shadow:0 24px 60px rgba(0,0,0,.35);padding:2vw 2.3vw;display:flex;flex-direction:column;gap:1.3vw;min-height:0}
@@ -54,7 +66,8 @@
     body{overflow:auto}.screen{height:auto;min-height:100vh;grid-template-columns:1fr}
     .head h1{font-size:10vw}.head span{font-size:3vw}.tk .n{font-size:16vw}.tk .bell{width:12vw}.tk .bell svg{width:5vw;height:5vw}
     .tk::before,.tk::after{left:11vw;width:3vw;height:3vw}.tk::before{top:-1.5vw}.tk::after{bottom:-1.5vw}
-    .prep h2{font-size:8vw}.prep .head span{font-size:3.4vw}.grid3 div{font-size:7vw}.wait,.calling .foot,.empty,.join .s,.join .shop{font-size:3.4vw}
+    .prep h2{font-size:8vw}.prep .head span{font-size:3.4vw}.grid3 div{font-size:7vw}.wait,.calling .foot,.join .s,.join .shop{font-size:3.4vw}
+    .emptyCall{padding:6vw 0}.emptyCall svg{width:70vw}.emptyCall b{font-size:5vw}.emptyCall span,.emptyLine span{font-size:3.4vw}.emptyLine{padding:4vw 0}.emptyLine svg.stack{width:44vw}.emptyLine b{font-size:4.6vw}.emptyLine svg.down{width:5vw;height:5vw}
     .qr{width:22vw;height:22vw}.join .t{font-size:6vw}
   }
   .tk .n{flex-direction:column}.tk .n small{font-family:Inter,system-ui,sans-serif;font-weight:800;font-size:1.6vw;line-height:1.2;margin-top:.3vw;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -72,7 +85,29 @@
   .screen.promos .prep h2{font-size:3.1vw}.screen.promos .grid3 div{font-size:2.8vw}
   .screen.promos .qr{width:7vw;height:7vw}.screen.promos .join .t{font-size:2vw}
   .screen.promos .wifibox #wqr{width:5vw;height:5vw}.screen.promos .wifibox b{font-size:1.1vw}.screen.promos .wifibox div{font-size:.85vw}
+  /* Landscape TV: the promo runs edge to edge down the right side (owner, 2026-12-06), dots over the bottom. */
+  .screen.promos .promoCol{position:relative;overflow:hidden;margin:-2.2vw -2.2vw -2.2vw 0;padding:0;border-radius:0;box-shadow:none;background:var(--ink)}
+  .screen.promos .promoCol .tag{display:none}
+  .screen.promos .promoCol .ptop{position:absolute;left:0;right:0;bottom:1.6vw;z-index:3;justify-content:center}
+  .screen.promos .pdots{gap:.8vw}
+  .screen.promos .pdots span,.screen.promos .pdots span.on{width:1vw;height:1vw;border-radius:50%;border:2px solid #fff;background:transparent;box-shadow:0 1px 6px rgba(0,0,0,.5)}
+  .screen.promos .pdots span.on{background:#fff}
+  .screen.promos .pframe{position:absolute;inset:0;padding:0;border-radius:0}
+  .screen.promos #promoImg,.screen.promos #promoOld{position:absolute;inset:0;width:100%;height:100%;max-width:none;max-height:none;object-fit:cover;border-radius:0;box-shadow:none}
+  /* A poster wider than the column fills it and slowly slides from its left edge to its right, so every part is
+     seen; one far wider (over 3x) is shown whole on a blurred copy of itself. */
+  .screen.promos #promoImg.pan{animation:pan 9s ease-in-out .6s both}
+  .screen.promos #promoImg.pan.coming{animation:slideIn .8s ease-in-out,pan 8.4s ease-in-out .9s both}
+  .screen.promos #promoOld.pan{object-position:100% 50%}
+  .screen.promos #promoImg.whole,.screen.promos #promoOld.whole{object-fit:contain}
   }
+  #promoOld{display:none}
+  .screen.promos #promoOld.going{display:block;animation:slideOut .8s ease-in-out forwards}
+  .screen.promos #promoImg.coming{animation:slideIn .8s ease-in-out}
+  @keyframes pan{from{object-position:0% 50%}to{object-position:100% 50%}}
+  @keyframes slideIn{from{transform:translateX(100%)}to{transform:translateX(0)}}
+  @keyframes slideOut{from{transform:translateX(0)}to{transform:translateX(-100%)}}
+  @media (prefers-reduced-motion:reduce){.screen.promos #promoImg.pan{object-fit:contain}.screen.promos #promoImg.coming,.screen.promos #promoImg.pan,.screen.promos #promoOld.going{animation:none}.screen.promos #promoOld.going{display:none}}
   .promoCol{background:#fff;border-radius:12px;box-shadow:0 24px 60px rgba(0,0,0,.35);padding:1vw;display:flex;flex-direction:column;gap:.8vw;min-height:0}
   .promoCol .ptop{display:flex;justify-content:space-between;align-items:center}
   .promoCol .tag{font-size:1vw;font-weight:800;letter-spacing:.08em;text-transform:uppercase;padding:.3vw .6vw;background:var(--hi);border:3px solid var(--ink);border-radius:6px}
@@ -86,13 +121,41 @@
   <section class="calling" aria-live="polite">
     <div class="head"><h1 class="anton" data-t="nowCalling">Now calling</h1><span data-t="comeCounter">Please come to the counter</span></div>
     <div class="grid2" id="calling"></div>
-    <div class="empty hide" id="noCalls" data-t="noCalls">No one is being called right now.</div>
+    <div class="emptyCall hide" id="noCalls">
+      <svg viewBox="0 0 520 300" aria-hidden="true">
+        <defs><mask id="notch"><rect width="520" height="300" fill="#fff"/><circle cx="20" cy="150" r="26" fill="#000"/><circle cx="500" cy="150" r="26" fill="#000"/></mask></defs>
+        <g transform="rotate(-4 260 150)" mask="url(#notch)">
+          <rect x="30" y="34" width="480" height="260" rx="14" style="fill:rgba(10,42,74,.28)"/>
+          <rect x="20" y="20" width="480" height="260" rx="14" style="fill:var(--paper);fill-opacity:.16;stroke:#fff;stroke-opacity:.7;stroke-width:4;stroke-dasharray:14 10"/>
+        </g>
+        <g transform="rotate(-4 260 150)">
+          <line x1="380" y1="34" x2="380" y2="266" style="stroke:#fff;stroke-opacity:.55;stroke-width:4;stroke-dasharray:2 12;stroke-linecap:round"/>
+          <text x="200" y="196" text-anchor="middle" style="font-family:Anton,Impact,sans-serif;font-size:140px;fill:#fff;fill-opacity:.5;letter-spacing:8px">- - -</text>
+          <g transform="translate(416 118) scale(2.6)" style="fill:none;stroke:#fff;stroke-opacity:.75;stroke-width:2;stroke-linecap:round;stroke-linejoin:round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/><path d="M2 3l20 20"/></g>
+        </g>
+      </svg>
+      <div><b data-t="noCalls">No one is being called right now.</b><span id="noCallsHint"></span></div>
+    </div>
     <div class="foot" data-t="notYet">Not called yet? Your phone will buzz.</div>
   </section>
   <div class="side">
     <section class="prep">
       <div class="head"><h2 class="anton" data-t="preparing">Preparing</h2><span id="count"></span></div>
       <div class="grid3" id="preparing"></div>
+      <div class="emptyLine hide" id="noLine">
+        <svg class="stack" viewBox="0 0 360 230" aria-hidden="true">
+          <rect x="70" y="56" width="220" height="118" rx="10" transform="rotate(-10 180 120)" style="fill:#fff;fill-opacity:.55;stroke:var(--ink);stroke-opacity:.25;stroke-width:3"/>
+          <rect x="70" y="56" width="220" height="118" rx="10" transform="rotate(6 180 120)" style="fill:#fff;fill-opacity:.8;stroke:var(--ink);stroke-opacity:.35;stroke-width:3"/>
+          <rect x="76" y="64" width="220" height="118" rx="10" style="fill:var(--ink);fill-opacity:.12"/>
+          <rect x="70" y="56" width="220" height="118" rx="10" style="fill:#fff;stroke:var(--ink);stroke-width:3"/>
+          <circle cx="70" cy="115" r="14" style="fill:var(--paper)"/><circle cx="290" cy="115" r="14" style="fill:var(--paper)"/>
+          <line x1="232" y1="66" x2="232" y2="164" style="stroke:var(--ink);stroke-opacity:.5;stroke-width:3;stroke-dasharray:2 9;stroke-linecap:round"/>
+          <text x="148" y="138" text-anchor="middle" style="font-family:Anton,Impact,sans-serif;font-size:64px;fill:var(--accent)">001</text>
+        </svg>
+        <b data-t="noLine">No one in line.</b>
+        <span id="noLineHint" data-t="noLineHint">Scan the QR below to get the first number.</span>
+        <svg class="down" id="noLineArrow" viewBox="0 0 24 24" fill="none" stroke="#0A2A4A" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v16"/><path d="m5 13 7 7 7-7"/></svg>
+      </div>
       <div class="wait hide" id="wait"></div>
     </section>
     <section class="wifibox hide" id="wifiBox" aria-label="Free Wi-Fi">
@@ -107,7 +170,7 @@
   </div>
   <section class="promoCol hide" id="promoCol" aria-label="Promo">
     <div class="ptop"><span class="tag" data-t="promoTag">Promo</span><div class="pdots" id="promoDots" aria-hidden="true"></div></div>
-    <div class="pframe"><img class="bg" id="promoBg" alt="" aria-hidden="true"><img id="promoImg" alt=""></div>
+    <div class="pframe"><img class="bg" id="promoBg" alt="" aria-hidden="true"><img id="promoOld" alt="" aria-hidden="true"><img id="promoImg" alt=""></div>
   </section>
 </div>
 <div class="offnote hide" id="offNote" role="status"><b data-t="offTitle">Screen turned off</b><span data-t="offBody">The shop turned this screen off. Your phone will still buzz.</span></div>
@@ -121,6 +184,10 @@ const WORDS = {
     promoTag: 'Promo',
     comeCounter: 'Please come to the counter',
     noCalls: 'No one is being called right now.',
+    hintJoin: 'Take a number and we’ll call you here.',
+    hintSoon: 'Numbers show here when staff call them.',
+    noLine: 'No one in line.',
+    noLineHint: 'Scan the QR below to get the first number.',
     notYet: 'Not called yet? Your phone will buzz.',
     preparing: 'Preparing',
     inLine: '{n} in line',
@@ -145,6 +212,10 @@ const WORDS = {
     nowCalling: 'Tinatawag na',
     comeCounter: 'Pumunta na sa counter',
     noCalls: 'Wala pang tinatawag.',
+    hintJoin: 'Kumuha ng numero, dito ka namin tatawagin.',
+    hintSoon: 'Dito lalabas ang numero kapag tinawag na.',
+    noLine: 'Wala pang nakapila.',
+    noLineHint: 'I-scan ang QR sa ibaba para sa unang numero.',
     notYet: 'Hindi ka pa tinatawag? Magbu-buzz ang phone mo.',
     preparing: 'Inihahanda',
     inLine: '{n} sa pila',
@@ -223,7 +294,16 @@ function showPromo(){
   const list = promosToShow();
   if (!list.length) { promoLayout(); return; }
   const p = list[promoIdx % list.length];
-  if ($('promoImg').getAttribute('src') !== p.url || promoRetry) { promoRetry = false; $('promoImg').src = p.url; $('promoBg').src = p.url; }
+  const img = $('promoImg'), was = img.getAttribute('src');
+  if (was !== p.url || promoRetry) {
+    // The next promo slides in from the right while the last one slides out.
+    if (was && was !== p.url && !promoFailed.has(was)) {
+      const old = $('promoOld'); old.src = was; old.className = img.className.replace('coming', '').trim();
+      old.classList.remove('going'); img.classList.remove('coming'); void img.offsetWidth;
+      old.classList.add('going'); img.classList.add('coming');
+    }
+    promoRetry = false; img.src = p.url; $('promoBg').src = p.url;
+  }
   $('promoImg').alt = t('promoTag') + ' ' + ((promoIdx % list.length) + 1);
   $('promoDots').innerHTML = list.length > 1 ? list.map((_, i) => '<span' + (i === promoIdx % list.length ? ' class="on"' : '') + '></span>').join('') : '';
 }
@@ -234,6 +314,14 @@ function applyPromoList(list){
   if (promoTimer) showPromo();
 }
 // A poster that won't load is skipped (and the column goes when none is left): never a broken-image icon.
+// Fill the column. A poster wider than it slowly pans across (so no part is lost); one far wider is shown whole.
+$('promoImg').addEventListener('load', () => {
+  const img = $('promoImg'), f = img.parentElement, frame = f.clientWidth / Math.max(1, f.clientHeight), pic = img.naturalWidth / Math.max(1, img.naturalHeight);
+  img.classList.remove('pan'); void img.offsetWidth; // restart the pan for each poster
+  img.classList.toggle('whole', pic > frame * 3);
+  img.classList.toggle('pan', pic > frame * 1.1 && pic <= frame * 3);
+});
+$('promoOld').addEventListener('animationend', () => $('promoOld').classList.remove('going'));
 $('promoImg').addEventListener('error', () => { const u = $('promoImg').getAttribute('src'); if (u) promoFailed.add(u); showPromo(); });
 setInterval(async () => {
   try {
@@ -266,10 +354,15 @@ function render(v){
   const fresh = calling.filter(n => !shown.includes(n));
   $('calling').innerHTML = calling.map(n => '<div class="tk' + (fresh.includes(n) && shown.length ? ' fresh' : '') + '"><div class="bell">' + BELL + '</div><div class="n">' + pad(n) + nm(n) + '</div></div>').join('');
   $('noCalls').classList.toggle('hide', calling.length > 0);
+  $('noCallsHint').textContent = t(v.preparing.length ? 'hintSoon' : 'hintJoin');
   if (fresh.length && shown.length) chime();
   shown = v.calling.slice();
   $('preparing').innerHTML = v.preparing.slice(0, 9).map(n => '<div>' + pad(n) + nm(n) + '</div>').join('');
   $('count').textContent = t('inLine', { n: v.preparing.length });
+  $('noLine').classList.toggle('hide', v.preparing.length > 0);
+  // Point at the QR only when it's on screen (hidden by the owner, or no QR while the counter is paused).
+  const qrShown = v.qr !== false && !PAUSED;
+  $('noLineHint').classList.toggle('hide', !qrShown); $('noLineArrow').classList.toggle('hide', !qrShown);
   $('wait').textContent = v.waitMin ? t('waitNow', { n: v.waitMin }) : '';
   $('wait').classList.toggle('hide', !v.waitMin);
 }
