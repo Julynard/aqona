@@ -758,7 +758,16 @@ const meBill = async (): Promise<MeBill> => ((await (await site("/api/app/me", c
     setPlan("free"); // start the admin checks from Free
     const planOfA = async () => ((await (await site("/api/app/me", cookieA)).json()) as { workspaces: { id: string; plan: string }[] }).workspaces.find((w) => w.id === WS)!.plan;
     const signedOut = await site("/admin");
-    check("signed out: /admin -> 404, no redirect", signedOut.status === 404 && !signedOut.headers.get("location"), String(signedOut.status));
+    check("signed out: /admin -> the admin sign-in page", signedOut.status === 302 && signedOut.headers.get("location") === "/admin/login", String(signedOut.status));
+    const adminLogin = await site("/admin/login");
+    const adminLoginHtml = await adminLogin.text();
+    check("signed out: /admin/login is the sign-in page in admin mode, not indexed",
+      adminLogin.status === 200 && adminLoginHtml.includes('const MODE = {"admin":true,"signedInAs":null}') && adminLoginHtml.includes('const NEXT = "/admin/login"') && adminLogin.headers.get("X-Robots-Tag") === "noindex");
+    const ownerAdminLogin = await site("/admin/login", cookieA);
+    check("a shop owner: /admin/login says signed in, not as an admin", ownerAdminLogin.status === 200 && /"signedInAs":"smoke-a-/.test(await ownerAdminLogin.text()));
+    const adminAdminLogin = await site("/admin/login", cookieAdmin);
+    check("admin: /admin/login -> /admin", adminAdminLogin.status === 302 && adminAdminLogin.headers.get("location") === "/admin");
+    check("/login is not in admin mode", (await (await site("/login")).text()).includes('const MODE = {"admin":false,"signedInAs":null}'));
     check("signed out: admin API -> 404", (await site("/api/admin/shops")).status === 404);
     check("a shop owner: /admin -> 404", (await site("/admin", cookieA)).status === 404);
     check("a shop owner: admin API -> 404", (await site("/api/admin/shops", cookieA)).status === 404);
