@@ -118,6 +118,8 @@
   .phone .dot{width:8px;height:8px;border-radius:50%}
   .pill{font-size:13px;font-weight:700;padding:4px 12px;border-radius:999px;white-space:nowrap}
   .pill.ringing{animation:ring 1.2s ease-in-out infinite}
+  /* Called more than once: a small count inside the status pill ("Notified ×3"). */
+  .pill .callN{display:inline-flex;align-items:center;justify-content:center;min-width:20px;height:18px;margin:-2px -6px -2px 8px;padding:0 6px;border-radius:999px;background:#fff;color:#0A2A4A;font-size:11px;font-weight:800;vertical-align:1px}
   @keyframes ring{50%{opacity:.55}}
   @media (prefers-reduced-motion: reduce){.pill.ringing{animation:none}}
   .act{font-size:14px;font-weight:700;min-height:44px;padding:0 16px;border:2px solid var(--ink);border-radius:6px;background:#fff;color:var(--ink);display:inline-flex;align-items:center;gap:8px;vertical-align:middle}
@@ -727,7 +729,7 @@ const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>'
 const pad = n => String(n).padStart(3, '0');
 // A called ticket that staff notified more than once: "2nd call", "3rd call"… (staff only; customers never see it).
 const nth = n => n + ((n % 100 >= 11 && n % 100 <= 13) ? 'th' : ({ 1: 'st', 2: 'nd', 3: 'rd' }[n % 10] || 'th'));
-const callLine = t => (t.calls >= 2 && ['buzzing', 'coming', 'noshow'].includes(t.status)) ? '<div class="small callN">' + nth(t.calls) + ' call</div>' : '';
+const callLine = t => (t.calls >= 2 && ['buzzing', 'coming', 'noshow'].includes(t.status)) ? '<span class="callN" title="' + nth(t.calls) + ' call" aria-label="' + nth(t.calls) + ' call">×' + t.calls + '</span>' : '';
 const LOCK = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#6B7280" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-label="Locked, Pro plan"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>';
 const BELL = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>';
 // Lock-screen alert after Notify. "Alert sent" = the push service took it; it can't prove the phone showed it.
@@ -1588,7 +1590,7 @@ function render(d){
         (unreached(t) ? '<div class="small bad">Can\'t reach phone. Call #' + pad(t.num) + '.</div>' : '<div class="small">Joined ' + clock(t.createdAt) + '</div>') + '</td>' +
       '<td class="colphone"><div class="phone"><span class="dot" style="background:' + (t.online ? '#16A34A' : '#CBD0D6') + '"></span>' + (t.online ? 'Page open' : 'Page closed') + '</div>' +
         '<div class="small' + (t.alert === 'failed' ? ' bad' : '') + '">' + alertLine(t) + '</div></td>' +
-      '<td><span class="pill' + (p.cls || '') + '" style="background:' + p.bg + ';color:' + p.fg + '">' + p.label + '</span>' + callLine(t) + '</td>' +
+      '<td><span class="pill' + (p.cls || '') + '" style="background:' + p.bg + ';color:' + p.fg + '">' + p.label + callLine(t) + '</span></td>' +
       '<td style="white-space:nowrap">' +
         (isOpen ? notifyBtn(t.id) + '<button class="act" data-click="act" data-a="done" data-id="' + t.id + '">Done</button>' : '') +
         '</td></tr>';
