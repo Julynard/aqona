@@ -1,5 +1,5 @@
 // Aqona's one pop-up, in place of the browser's alert(), confirm() and prompt() (design: canvas row 11, "Pop-ups").
-// Served as /modal.js to the counter page, the owner app and the admin page. Built on <dialog>.showModal(): Esc closes,
+// A static file (public/modal.js) for the counter page, the owner app and the admin page. Built on <dialog>.showModal(): Esc closes,
 // focus stays inside and the page behind can't be clicked. Enter = the main button. Errors show inside the open pop-up.
 //
 //   aqAsk(o)     -> the typed text, or null (cancelled). o.label, o.value, o.placeholder, o.hint, o.maxLength

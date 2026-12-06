@@ -92,6 +92,14 @@ Status: `[ ]` to do · `[~]` in progress · `[x]` done · `(owner)` = a task onl
 - Buy `aqona.app`, then move Search Console and Bing to it, and redirect workers.dev to it. Old posters keep
   working through the redirect.
 - Workers Paid (~$5 a month) for more daily requests.
+- Scale, when there's a domain or money (review 2026-12-06; icons and scripts already moved to static files, broadcast and
+  reconnects already fixed):
+  - Cache menu and promo pictures at Cloudflare's edge (the Cache API does nothing on workers.dev).
+  - An alert near the daily request limit: the free plan has no request alert; the admin page could show today's count
+    from Cloudflare's stats with a read-only API token.
+  - A rate-limit rule on the domain (WAF), so one script can't use up the day's requests.
+  - Load test on a staging copy, not live. Local result (`npm run load-test`, 2026-12-06): a full counter of 988 phones,
+    every phone updated in a median 106 ms (worst 587 ms) after a staff action.
 - Email sending (sign-in codes, invites, receipts).
 - Landing pages for each kind of shop, an "Aqona vs disc pagers" page, and listings (Facebook, Product Hunt,
   AlternativeTo).

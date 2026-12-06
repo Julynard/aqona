@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 
 // The browser's alert(), confirm() and prompt() show the site's address and can't be styled; pages use Aqona's own
-// pop-up instead (src/pages/modal.txt, served as /modal.js).
+// pop-up instead (public/modal.js).
 const DIR = import.meta.dirname + "/../src/pages/";
 const pages = readdirSync(DIR).filter((f) => f.endsWith(".html")).map((f) => ({ f, s: readFileSync(DIR + f, "utf8") }));
 
