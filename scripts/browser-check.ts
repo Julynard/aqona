@@ -258,7 +258,7 @@ try {
       { id: 'c1', num: 7, name: '', status: 'buzzing', createdAt: Date.now(), online: true, push: true, alert: 'sent', calls: 3 },
       { id: 'c2', num: 8, name: '', status: 'buzzing', createdAt: Date.now(), online: true, push: true, alert: 'sent', calls: 1 },
       { id: 'c3', num: 9, name: '', status: 'done', createdAt: Date.now(), online: false, push: true, alert: 'sent', calls: 2 }] })); 0`,
-      `[...document.querySelectorAll('#list .callN')].map(e => e.textContent).join() === '3rd call'`],
+      `[...document.querySelectorAll('#list .pill .callN')].map(e => e.textContent + '|' + e.getAttribute('aria-label')).join() === '×3|3rd call'`],
     ["the sidebar opens Settings", `${q("[data-click=go][data-key=settings]")}.click()`, "location.hash === '#settings'"],
     ["a settings box saves when ticked (change event)", `${q("#dispOn")}.click()`, `new Promise(r => setTimeout(() => r(/Saved/.test(${q("#dispMsg")}.textContent)), 1500))`],
     ["Wi-Fi password Show/Hide works", `${q("#wifiShow")}.click()`, `${q("#wifiPass")}.type === 'text' && ${q("#wifiShow")}.textContent === 'Hide'`],
