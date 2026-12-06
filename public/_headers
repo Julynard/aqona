@@ -1,0 +1,31 @@
+# Headers for the static files in public/ (served by Cloudflare without waking the Worker; these requests don't
+# count toward the daily request limit). The same protection the Worker adds to its own answers (src/security.ts).
+/*
+  Content-Security-Policy: frame-ancestors 'none'; base-uri 'self'; object-src 'none'
+  X-Frame-Options: DENY
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
+  Strict-Transport-Security: max-age=31536000
+  Permissions-Policy: camera=(), microphone=(), payment=(), usb=()
+
+# The lock-screen alert's code: checked on every visit so a fix reaches phones quickly; it controls the whole site.
+/sw.js
+  Service-Worker-Allowed: /
+  Cache-Control: no-cache
+  X-Robots-Tag: noindex
+
+# Aqona's pop-up (counter page, owner app, admin).
+/modal.js
+  Cache-Control: public, max-age=300
+  X-Robots-Tag: noindex
+
+# The lock-screen alert's pictures.
+/badge.png
+  Cache-Control: public, max-age=86400
+  X-Robots-Tag: noindex
+/icon-192.png
+  Cache-Control: public, max-age=86400
+  X-Robots-Tag: noindex
+
+/og.png
+  Cache-Control: public, max-age=86400

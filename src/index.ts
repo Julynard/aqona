@@ -10,14 +10,6 @@ import { REPORT_REASONS, insertReport, parseReport, shopsOff } from "./moderatio
 import { MENU_KEY, listMenu, publicMenu, workspaceOfMenuKey } from "./menu.ts";
 import { PROMO_KEY, promosForPage } from "./promos.ts";
 import type { MenuPhoto } from "./menu.ts";
-import SW_JS from "./pages/sw.txt";
-import MODAL_JS from "./pages/modal.txt";
-import ICON_SVG from "./pages/icon.svg";
-import OG_PNG from "./pages/og.png";
-// The lock-screen alert's pictures: Android Chrome draws no SVG there. The badge is a white bell on a clear
-// background (Android shows only its shape, in its own colour).
-import BADGE_PNG from "./pages/badge.png";
-import ICON_192_PNG from "./pages/icon-192.png";
 import HOME_HTML from "./pages/home.html";
 import LOGIN_HTML from "./pages/login.html";
 import APP_HTML from "./pages/app.html";
@@ -169,13 +161,7 @@ async function handle(request: Request, env: Env, ctx: ExecutionContext): Promis
   }
 
   if (p === "/healthz") return healthResponse(await checkHealth({ db: env.DB, queue: env.QUEUE }));
-  // Aqona's pop-up (replaces alert/confirm/prompt) for the counter page, the owner app and the admin page.
-  if (p === "/modal.js") return send(MODAL_JS, "application/javascript", { "Cache-Control": "public, max-age=300" });
-  if (p === "/sw.js") return send(SW_JS, "application/javascript", { "Service-Worker-Allowed": "/", "Cache-Control": "no-cache" });
-  if (p === "/icon.svg") return send(ICON_SVG, "image/svg+xml");
-  if (p === "/og.png") return send(OG_PNG, "image/png", { "Cache-Control": "public, max-age=86400" });
-  if (p === "/badge.png") return send(BADGE_PNG, "image/png", { "Cache-Control": "public, max-age=86400" });
-  if (p === "/icon-192.png") return send(ICON_192_PNG, "image/png", { "Cache-Control": "public, max-age=86400" });
+  // /sw.js, /modal.js, /icon.svg, /og.png, /badge.png and /icon-192.png are static files in public/ (wrangler.jsonc "assets").
   const verify = siteVerificationFile(p);
   if (verify) return send(verify.body, verify.type);
   if (p === "/robots.txt") return send(robotsTxt(origin), "text/plain; charset=utf-8", { "Cache-Control": "public, max-age=3600" });
