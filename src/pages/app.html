@@ -361,6 +361,8 @@ async function load(){
   $('avatar').textContent = label.split(/\s+/).map(w => w[0]).join('').slice(0, 2).toUpperCase();
   // Onboarding keeps its step in the address (#setup-plan / #setup-shop / #setup-team), so a refresh stays on it.
   const step = location.hash.slice(1);
+  // An admin with no shop and no invite belongs on the admin screen, not in shop set-up (#setup-… still opens it).
+  if (!me.workspaces.length && me.superadmin && !(me.invites || []).length && !step.startsWith('setup-')) { location.replace('/admin'); return; }
   if (!me.workspaces.length) { $('loading').classList.add('hide'); return showOnboarding(step === 'setup-shop' ? 2 : 1); }
   const owned = me.workspaces.filter(w => w.role === 'owner');
   // The shop exists from step 2 on; a refresh on the team step comes back to it with the invites sent so far.

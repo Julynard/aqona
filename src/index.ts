@@ -106,7 +106,7 @@ async function handle(request: Request, env: Env, ctx: ExecutionContext): Promis
     if (p === "/login") {
       const next = safeNext(url.searchParams.get("next"), url.origin);
       if (session) return redirect(next);
-      return html(fill(LOGIN_HTML, { METHODS: safeJson(signInMethods(env)), TURNSTILE_SITE: env.TURNSTILE_SITE_KEY, NEXT: safeJson(next) }));
+      return html(fill(LOGIN_HTML, { METHODS: safeJson(signInMethods(env)), TURNSTILE_SITE: env.TURNSTILE_SITE_KEY, NEXT: safeJson(next), MODE: safeJson({ admin: false, signedInAs: null }) }));
     }
     if (p === "/app") return session ? html(fill(APP_HTML, {})) : redirect("/login?next=/app");
     // Around checkout: the test checkout page and the "checking your payment" page.
@@ -116,12 +116,23 @@ async function handle(request: Request, env: Env, ctx: ExecutionContext): Promis
     return handleAppApi(request, env, auth, session);
   }
 
-  // Aqona's admin screen. Anyone who isn't one of Aqona's own people (signed out included) gets a plain
-  // "Not found", the same as any unknown address, so the page doesn't reveal it exists.
-  if (p === "/admin" || p.startsWith("/api/admin/")) {
-    const session = hasSessionCookie(request) ? await getSession(createAuth(env, request), request) : null;
-    if (!session || !isSuperadmin(session.user.email, env.SUPERADMIN_EMAILS)) return new Response("Not found", { status: 404 });
-    if (p === "/admin") return html(fill(ADMIN_HTML, {}));
+  // Aqona's admin screen, with its own sign-in page (/admin/login). Signed out, /admin goes to that page;
+  // a signed-in person who isn't one of Aqona's own people gets a plain "Not found", and so does the admin API.
+  if (p === "/admin" || p === "/admin/login" || p.startsWith("/api/admin/")) {
+    const auth = createAuth(env, request);
+    const session = hasSessionCookie(request) ? await getSession(auth, request) : null;
+    const isAdmin = !!session && isSuperadmin(session.user.email, env.SUPERADMIN_EMAILS);
+    if (p === "/admin/login") {
+      if (isAdmin) return redirect("/admin");
+      // Signing in comes back here: an admin goes on to /admin, anyone else is told this account isn't one.
+      return html(fill(LOGIN_HTML, {
+        METHODS: safeJson(signInMethods(env)), TURNSTILE_SITE: env.TURNSTILE_SITE_KEY, NEXT: safeJson("/admin/login"),
+        MODE: safeJson({ admin: true, signedInAs: session ? session.user.email : null }),
+      }));
+    }
+    if (!session && p === "/admin") return redirect("/admin/login");
+    if (!isAdmin) return new Response("Not found", { status: 404 });
+    if (p === "/admin") return html(fill(ADMIN_HTML, { ADMIN_EMAIL: escHtml(session.user.email) }));
     if (request.method !== "GET" && !sameOrigin(request, ownOrigins)) return crossSite();
     return handleAdmin(request, env, session);
   }

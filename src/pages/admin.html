@@ -17,7 +17,9 @@
   .brand{font-family:'Space Grotesk',Inter,sans-serif;font-weight:700;font-size:26px;letter-spacing:-.03em;text-decoration:none;color:var(--ink)}.brand b{color:var(--accent);font-weight:700}
   .tag{font-size:12px;font-weight:800;padding:4px 10px;border-radius:999px;background:var(--ink);color:#fff}
   .grow{flex:1}
-  .topbar a.link{font-size:14px;font-weight:700;color:var(--ink)}
+  .topbar a.link,.topbar .linkbtn{font-size:14px;font-weight:700;color:var(--ink)}
+  .topbar .linkbtn{font-family:inherit;border:0;background:none;padding:0;cursor:pointer;text-decoration:underline}
+  .topbar .who{font-size:13px;color:var(--soft)}
   main{max-width:1180px;margin:0 auto;padding:24px 24px 60px;display:flex;flex-direction:column;gap:18px}
   h1{font-family:Anton,Impact,sans-serif;font-weight:400;font-size:44px;line-height:1;margin:0}
   h2{font-size:18px;margin:0}
@@ -68,12 +70,14 @@
   .bars{display:flex;flex-direction:column;gap:4px;font-size:13px}
   .bars div{display:grid;grid-template-columns:90px 1fr 32px;gap:10px;align-items:center}
   .bars i{display:block;height:12px;background:var(--accent);border-radius:3px;min-width:2px}
-  @media (max-width:600px){.topbar{padding:12px 16px}main{padding:18px 16px 40px}h1{font-size:34px}.two{grid-template-columns:1fr}.forms{grid-template-columns:1fr}}
+  @media (max-width:600px){.topbar{padding:12px 16px}.topbar .who{display:none}main{padding:18px 16px 40px}h1{font-size:34px}.two{grid-template-columns:1fr}.forms{grid-template-columns:1fr}}
 </style></head><body>
 <header class="topbar">
   <a class="brand" href="/admin"><b>aqo</b>na</a><span class="tag">Admin</span>
   <span class="grow"></span>
-  <a class="link" href="/app">Dashboard</a>
+  <span class="who" id="adminEmail">__ADMIN_EMAIL__</span>
+  <a class="link" href="/app">My shop</a>
+  <button type="button" class="linkbtn" id="signOutBtn">Sign out</button>
 </header>
 <main>
   <nav class="tabs" aria-label="Admin">
@@ -194,6 +198,12 @@ async function api(path, body){
   if (!r.ok) throw new Error(d.error || 'Something went wrong.');
   return d;
 }
+
+// Signing out of admin goes back to the admin sign-in page.
+$('signOutBtn').onclick = async () => {
+  try { await fetch('/api/auth/sign-out', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }); } catch(e){}
+  location.href = '/admin/login';
+};
 
 // ---------- Shops ----------
 let SHOPS = [], FILTER = 'all';

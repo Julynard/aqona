@@ -49,11 +49,11 @@
   </div>
   <div class="ticket">
     <div class="top">
-      <div class="eyebrow"><span>Staff entrance</span><span>Admit one</span></div>
+      <div class="eyebrow"><span id="entrance">Staff entrance</span><span>Admit one</span></div>
 
       <form id="stepEmail" data-submit="sendCode">
-        <h1>Sign in or<br>sign up</h1>
-        <p>For shop owners and staff. New here? We'll set up your shop next.</p>
+        <h1 id="title">Sign in or<br>sign up</h1>
+        <p id="intro">For shop owners and staff. New here? We'll set up your shop next.</p>
         <button type="button" class="google hide" id="googleBtn" data-click="google"><svg width="20" height="20" viewBox="0 0 18 18" aria-hidden="true"><path fill="#4285F4" d="M17.64 9.2c0-.637-.057-1.251-.164-1.84H9v3.481h4.844a4.14 4.14 0 0 1-1.796 2.716v2.258h2.908c1.702-1.567 2.684-3.875 2.684-6.615z"/><path fill="#34A853" d="M9 18c2.43 0 4.467-.806 5.956-2.18l-2.908-2.259c-.806.54-1.837.86-3.048.86-2.344 0-4.328-1.584-5.036-3.711H.957v2.332A8.997 8.997 0 0 0 9 18z"/><path fill="#FBBC05" d="M3.964 10.71A5.41 5.41 0 0 1 3.682 9c0-.593.102-1.17.282-1.71V4.958H.957A8.996 8.996 0 0 0 0 9c0 1.452.348 2.827.957 4.042l3.007-2.332z"/><path fill="#EA4335" d="M9 3.58c1.321 0 2.508.454 3.44 1.345l2.582-2.58C13.463.891 11.426 0 9 0A8.997 8.997 0 0 0 .957 4.958L3.964 7.29C4.672 5.163 6.656 3.58 9 3.58z"/></svg>Continue with Google</button>
         <div id="emailPart" class="hide">
           <div class="or" id="orLine"><span></span>or use your email<span></span></div>
@@ -65,6 +65,13 @@
         <p id="noMethods" class="hide"><b>Sign-in isn't open yet.</b> We're setting up sign-in for this site. Please check back soon.</p>
         <div class="err" id="emailErr" role="alert"></div>
       </form>
+
+      <div id="notAdmin" class="hide">
+        <h1 class="small">Not an admin account</h1>
+        <p>You're signed in as <b id="signedAs"></b>, which isn't one of Aqona's admin accounts. Sign out, then sign in with your admin account.</p>
+        <button type="button" class="btn" style="margin-top:22px" data-click="signOut">Sign out</button>
+        <p style="margin-top:14px"><a href="/app" style="font-weight:700">Go to my shop instead</a></p>
+      </div>
 
       <form id="stepCode" class="hide" data-submit="checkCode">
         <h1 class="small">Check your email</h1>
@@ -82,7 +89,7 @@
     <div class="tear"><i></i></div>
     <div class="stub">
       <div style="font-size:14px;font-weight:800">No password to remember.</div>
-      <div style="font-size:13px;line-height:1.45">One page for new and returning people. First time here? Your account is made when you sign in, then you name your shop. By continuing you agree to the <a href="/privacy">Privacy notice</a>.</div>
+      <div style="font-size:13px;line-height:1.45" id="stubText">One page for new and returning people. First time here? Your account is made when you sign in, then you name your shop. By continuing you agree to the <a href="/privacy">Privacy notice</a>.</div>
     </div>
   </div>
   <div class="foot"><a href="/about">About</a><a href="/privacy">Privacy notice</a><a href="/">Home</a></div>
@@ -94,6 +101,7 @@ const ACTIONS = {
   checkCode: (el, e) => checkCode(e),
   backToEmail,
   resend,
+  signOut,
 };
 // Buttons, fields and forms name the action they run (data-click, data-change, data-input, data-submit);
 // the page's security policy refuses inline event handlers. Only actions listed in ACTIONS can run,
@@ -109,7 +117,26 @@ const $ = id => document.getElementById(id);
 const show = (id, on) => $(id).classList.toggle('hide', !on);
 // Where to go after log-in: checked on the server (same-site paths only).
 const NEXT = __NEXT__;
+// The admin sign-in page (/admin/login) is this page with other words; MODE.signedInAs = signed in, but not as an admin.
+const MODE = __MODE__;
 const post = (path, body, headers = {}) => fetch('/api/auth' + path, { method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify(body) });
+
+if (MODE.admin) {
+  document.title = 'Admin sign in · Aqona';
+  $('entrance').textContent = 'Admin entrance';
+  $('title').innerHTML = 'Admin<br>sign in';
+  $('intro').textContent = 'For Aqona\'s own team. Shop owners and staff sign in on the main sign-in page.';
+  $('stubText').innerHTML = 'Only accounts on Aqona\'s admin list get in. Shop owner? <a href="/login">Sign in here</a>.';
+}
+if (MODE.signedInAs) {
+  $('signedAs').textContent = MODE.signedInAs;
+  show('stepEmail', false);
+  show('notAdmin', true);
+}
+async function signOut(){
+  try { await post('/sign-out', {}); } catch(e){}
+  location.reload();
+}
 
 show('googleBtn', METHODS.google);
 show('emailPart', METHODS.email);
@@ -141,7 +168,7 @@ if (googleError) {
 async function google(){
   $('emailErr').textContent = '';
   try {
-    const r = await post('/sign-in/social', { provider: 'google', callbackURL: NEXT, errorCallbackURL: '/login?next=' + encodeURIComponent(NEXT) });
+    const r = await post('/sign-in/social', { provider: 'google', callbackURL: NEXT, errorCallbackURL: MODE.admin ? '/admin/login' : '/login?next=' + encodeURIComponent(NEXT) });
     const d = await r.json();
     if (d.url) location.href = d.url; else throw new Error();
   } catch(e) { $('emailErr').textContent = 'Google sign-in is not available right now. Please try again.'; }
