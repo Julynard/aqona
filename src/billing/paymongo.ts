@@ -89,8 +89,12 @@ export function splitName(name: string, email: string): { first: string; last: s
 const LABEL: Record<PaidPlan, string> = { pro: "Pro", max: "Max" };
 const INTERVAL: Record<Cycle, string> = { month: "monthly", year: "yearly" };
 
-/** PayMongo's REST API with the secret key. `base` and `f` are swapped in tests. */
-export function paymongoClient(secretKey: string, base = BASE, f: typeof fetch = fetch) {
+/** How long one PayMongo call may take. Without a limit, a PayMongo that accepts the connection and never answers
+ * would hold the hourly check (and the page waiting on it) forever. */
+export const PAYMONGO_TIMEOUT_MS = 15_000;
+
+/** PayMongo's REST API with the secret key. `base`, `f` and `timeoutMs` are swapped in tests. */
+export function paymongoClient(secretKey: string, base = BASE, f: typeof fetch = fetch, timeoutMs = PAYMONGO_TIMEOUT_MS) {
   async function call(method: string, path: string, attributes?: Record<string, unknown>): Promise<unknown> {
     let r: Response;
     try {
@@ -98,9 +102,10 @@ export function paymongoClient(secretKey: string, base = BASE, f: typeof fetch =
         method,
         headers: { Authorization: "Basic " + btoa(secretKey + ":"), Accept: "application/json", ...(attributes ? { "Content-Type": "application/json" } : {}) },
         ...(attributes ? { body: JSON.stringify({ data: { attributes } }) } : {}),
+        signal: AbortSignal.timeout(timeoutMs),
       });
     } catch (e) {
-      // No reply at all (network down, DNS, connection reset): the same "couldn't reach PayMongo" as an error reply.
+      // No reply at all (network down, DNS, connection reset, no answer in time): the same "couldn't reach PayMongo" as an error reply.
       throw new PayMongoError(503, "unreachable", e instanceof Error ? e.message : String(e));
     }
     const body: unknown = await r.json().catch(() => ({}));
