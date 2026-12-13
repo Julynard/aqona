@@ -28,6 +28,7 @@ import { recheckCheckouts, recheckRenewals, stopCancelledRenewals } from "./bill
 import { allows, canManage, classifyQueuePath, isSuperadmin } from "./access.ts";
 import type { Role } from "./access.ts";
 import { findQueueBySlug, renameQueue, roleIn } from "./queues.ts";
+import { KIND_SQL, parseKind } from "./place-kind.ts";
 import type { QueueRow } from "./queues.ts";
 import type { CustomerView, PublicTicket, Settings } from "./queue-core.ts";
 import { ADMIN_HEADER, wifiInfo } from "./queue-core.ts";
@@ -338,7 +339,10 @@ async function queueRoute(request: Request, env: Env, row: QueueRow, forward: st
     // Free Wi-Fi goes on the printed poster only when its password never changes.
     const st = await internal<{ settings: Settings }>("/api/state");
     const wifi = st ? wifiInfo({ ...st.settings }, true) : null;
-    return html(fill(POSTER_HTML, { JOIN: origin + base, QUEUE_NAME: escHtml(info.queueName), BRAND_CSS: brandCss(b), LOGO: escHtml(b.logo), WIFI: safeJson(wifi), PAUSED: String(paused) }));
+    // Print kit (D8): the words follow the kind of place (D9) and the counter's language.
+    const k = await env.DB.prepare(`select ${KIND_SQL} as kind from "organization" o where o.id = ?`).bind(row.workspace_id).first<{ kind: string | null }>();
+    return html(fill(POSTER_HTML, { JOIN: origin + base, QUEUE_NAME: escHtml(info.queueName), BRAND_CSS: brandCss(b), LOGO: escHtml(b.logo), WIFI: safeJson(wifi), PAUSED: String(paused),
+      KIND: safeJson(parseKind(k?.kind)), LANG: safeJson(info.language === "fil" ? "fil" : "en"), SLUG: safeJson(row.slug) }));
   }
   if ((m = forward.match(/^\/manifest\/([a-f0-9]{12})\.json$/))) {
     return send(manifest(`${base}/t/${m[1]}`, `${base}/`), "application/manifest+json");

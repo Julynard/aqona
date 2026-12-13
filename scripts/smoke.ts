@@ -420,6 +420,11 @@ check("unknown kind refused (400)", (await placeKind("nope")).status === 400);
 localSql(`update "organization" set metadata = 'not json' where id = '${WS_SQL}'`);
 check("a shop with no stored kind (or odd metadata) says shop", (await kindsOf(cookieA)).find((w) => w.id === WS)?.word === "shop");
 check("setting a kind over odd metadata works", (await placeKind("shop")).ok && (await kindsOf(cookieA)).find((w) => w.id === WS)?.kind === "shop");
+// Print kit (D8): the poster page knows the kind of place, the counter's language and the slug.
+check("print kit: the page knows the kind (shop)", (await pageText("/qr")).includes('const KIND = "shop";'));
+check("print kit: the page knows the kind (clinic)", (await placeKind("clinic")).ok && (await pageText("/qr")).includes('const KIND = "clinic";'));
+check("print kit: language and slug", (await pageText("/qr")).includes('const LANG = "en";') && (await pageText("/qr")).includes(`const SLUG = "${Q.slice(3)}";`));
+await placeKind("shop");
 const setPeriod = (startsAt: number, endsAt: number) => localSql(
   `update "plan_period" set voided_at = ${Date.now()}, voided_by = 'smoke' where workspace_id = '${WS_SQL}' and voided_at is null; ` +
   `insert into "plan_period" (id, workspace_id, plan, cycle, starts_at, ends_at, amount_php, method, recorded_by, created_at) ` +

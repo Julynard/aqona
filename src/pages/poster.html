@@ -87,6 +87,10 @@ for (const type of ['click', 'change', 'input', 'submit']) document.addEventList
   const fn = el && Object.hasOwn(ACTIONS, el.dataset[type]) ? ACTIONS[el.dataset[type]] : null;
   if (fn) fn(el, e);
 });
+// Print kit (D8): the place's kind (D9; null = set up before kinds), the counter's language, the address name.
+const KIND = __KIND__;
+const LANG = __LANG__;
+const SLUG = __SLUG__;
 const WIFI = __WIFI__;
 if (WIFI) {
   document.querySelector('.sheet').classList.add('haswifi');
