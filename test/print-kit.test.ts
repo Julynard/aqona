@@ -74,3 +74,10 @@ test("file names", () => {
   assert.equal(fileName("brgy-san-jose", "a4", "pdf"), "aqona-brgy-san-jose-a4.pdf");
   assert.equal(fileName("x", "sticker", "png"), "aqona-x-sticker.png");
 });
+
+test("Wi-Fi box words in both languages", async () => {
+  // @ts-expect-error plain browser module, no types
+  const { wifiWords } = await import("../public/print-kit.js");
+  for (const l of ["en", "fil"]) for (const v of Object.values(wifiWords(l))) assert.ok(typeof v === "string" && v.trim());
+  assert.equal(wifiWords("en").open, "Open network, no password");
+});

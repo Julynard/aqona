@@ -4,7 +4,7 @@
 // Uses Chrome's DevTools protocol over Node's built-in WebSocket (no extra packages).
 
 import { execFileSync, spawn } from "node:child_process";
-import { mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { devLogin } from "./dev-login.ts";
@@ -372,6 +372,46 @@ try {
       "localStorage.setItem('aqonaLang', 'fil'); location.reload(); 0", `new Promise(r => setTimeout(() => { const m = (document.body.innerText + ' ' + document.title).match(${english}); window.__left = m && m[0]; r(!m); }, 2500))`]]);
   }
   await setCounterLang("en");
+  // Print kit (D8): four previews drawn; the files download at their exact sizes.
+  {
+    const dl = mkdtempSync(join(tmpdir(), "aqona-dl-"));
+    await send("Browser.setDownloadBehavior", { behavior: "allow", downloadPath: dl });
+    const p = await open(Q + "/qr", owner, { w: 1280, h: 900 });
+    await sleep(2000);
+    const inked = `[...document.querySelectorAll('[data-design] canvas')].every(c => { const x = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; for (let i = 0; i < x.length; i += 4) if (x[i] < 120 && x[i + 1] < 120) return true; return false; })`;
+    check("print kit: the four previews are drawn", (await p.evalIn(`document.querySelectorAll('[data-design] canvas').length === 4 && ${inked}`)) === true);
+    const sig = `document.querySelector('[data-design=a4] canvas').toDataURL()`;
+    const before = await p.evalIn(sig);
+    await p.evalIn(`document.querySelector('[data-click=setLang][data-v=fil]').click(); 0`);
+    await sleep(700);
+    check("print kit: switching the words redraws the preview", (await p.evalIn(sig)) !== before);
+    await p.evalIn(`(() => { const i = document.getElementById('extra'); i.value = 'W'.repeat(50); i.dispatchEvent(new Event('input', { bubbles: true })); return 0; })()`);
+    await sleep(700);
+    const margin = `(() => { const c = document.querySelector('[data-design=a4] canvas'), w = c.width, x0 = Math.floor(w * 0.95); const d = c.getContext('2d').getImageData(x0, 0, w - x0, c.height).data; for (let i = 0; i < d.length; i += 4) if (d[i] < 250 || d[i + 1] < 250 || d[i + 2] < 250) return false; return true; })()`;
+    check("print kit: a 50-character extra line stays inside the A4 page", (await p.evalIn(margin)) === true);
+    const waitFile = async (name: string) => { for (let i = 0; i < 60 && !existsSync(join(dl, name)); i++) await sleep(250); return existsSync(join(dl, name)) ? readFileSync(join(dl, name)) : null; };
+    await p.evalIn(`document.querySelector('[data-design=a4] [data-kind=pdf]').click(); 0`);
+    const pdf = await waitFile(`aqona-${shop.slug}-a4.pdf`);
+    const pdfText = pdf ? pdf.toString("latin1") : "";
+    check("print kit: A4 PDF downloads at A4 size", pdfText.startsWith("%PDF-1.4") && pdfText.includes("/MediaBox [0 0 595.28 841.89]") && pdfText.includes("/Width 2480") && pdfText.trimEnd().endsWith("%%EOF"), String(pdf?.length));
+    await p.evalIn(`document.querySelector('[data-design=sticker] [data-kind=png]').click(); 0`);
+    const png = await waitFile(`aqona-${shop.slug}-sticker.png`);
+    check("print kit: sticker PNG downloads at 1200 × 1200", !!png && png.readUInt32BE(16) === 1200 && png.readUInt32BE(20) === 1200, png ? `${png.readUInt32BE(16)}x${png.readUInt32BE(20)}` : "no file");
+    for (const d of ["a4", "tarp"]) await p.evalIn(`document.querySelector('[data-design=${d}] [data-kind=png]').click(); 0`);
+    const pngs = { a4: await waitFile(`aqona-${shop.slug}-a4.png`), tarp: await waitFile(`aqona-${shop.slug}-tarp.png`), sticker: png };
+    const all = [...p.problems(), ...((await p.evalIn("window.__csp")) as string[]).map((c) => "blocked: " + c)];
+    check("print kit: no script errors or blocked scripts", all.length === 0, all.join(" | "));
+    await p.close();
+    // The printed QR must scan to the exact join address: decode each file with the counter page's own QR reader.
+    const reader = await open(Q + "/staff", owner);
+    for (const [d, file] of Object.entries(pngs)) {
+      const got = file ? await reader.evalIn(`(async () => { const lib = await loadQrLib(); const bytes = Uint8Array.from(atob(${JSON.stringify(file.toString("base64"))}), c => c.charCodeAt(0));
+        try { return await new lib.Html5Qrcode('qrScanBox', qrScanConfig(lib)).scanFile(new File([bytes], 'kit.png', { type: 'image/png' }), false); } catch (e) { return 'no code: ' + e; } })()`) : "no file";
+      check(`print kit: the ${d} file's QR scans to the join address`, got === B + Q, String(got));
+    }
+    await reader.close();
+    rmSync(dl, { recursive: true, force: true });
+  }
   // A shop Aqona turned off: the unavailable page (it checks back once a minute).
   await site(`/api/admin/shops/${shop.workspaceId}/block`, admin, { method: "POST", body: JSON.stringify({ reason: "browser check" }) });
   await page("unavailable", Q);

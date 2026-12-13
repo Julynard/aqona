@@ -93,3 +93,225 @@ export function jpegToPdf(jpeg, pxW, pxH, ptW, ptH) {
 }
 
 export const fileName = (slug, design, ext) => `aqona-${slug}-${design}.${ext}`;
+
+/** The A4 poster's free Wi-Fi box (only when the owner set Wi-Fi with a password that never changes). */
+export function wifiWords(lang) {
+  return lang === 'fil'
+    ? { title: 'Libreng Wi-Fi', note: 'Walang data? I-scan muna ang maliit na code para maka-online, tapos ang malaki.', network: 'Network:', password: 'Password:', open: 'Bukas na network, walang password' }
+    : { title: 'Free Wi-Fi', note: 'No mobile data? Scan this small code first to get online, then scan the big one.', network: 'Network:', password: 'Password:', open: 'Open network, no password' };
+}
+
+// ---------- drawing (browser only) ----------
+const INK = '#0A2A4A', SOFT = '#33506E', PAPER = '#CFE4F5', AQO = '#0B6FB8';
+const FONTS = { anton: 'Anton, Impact, sans-serif', inter: 'Inter, system-ui, sans-serif', sg: "'Space Grotesk', Inter, sans-serif" };
+
+/** Draws a QR (n × n modules, dark(r, c)) as crisp squares filling a `side`-unit square at (x, y). */
+function drawQr(ctx, qr, x, y, side, s) {
+  // Files: whole-pixel squares (crisp print). Small previews: exact fractions, or rounding would shrink the code.
+  const px = Math.round(side * s), m = px / qr.n >= 4 ? Math.floor(px / qr.n) : px / qr.n, off = (px - m * qr.n) / 2;
+  const X = Math.round(x * s) + off, Y = Math.round(y * s) + off;
+  ctx.save();
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.fillStyle = '#FFFFFF';
+  ctx.fillRect(Math.round(x * s), Math.round(y * s), px, px);
+  ctx.fillStyle = INK;
+  for (let r = 0; r < qr.n; r++) for (let c = 0; c < qr.n; c++) if (qr.dark(r, c)) ctx.fillRect(X + c * m, Y + r * m, m, m);
+  ctx.restore();
+}
+
+function rrect(ctx, x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath();
+}
+
+/**
+ * Centred text block at `y` (top), wrapped to `maxW`; shrinks the size (down to `min`) until it fits in `maxLines`.
+ * Returns the height used. `dry` measures without drawing.
+ */
+function textBlock(ctx, text, o, dry = false) {
+  if (!text) return 0;
+  const t = o.upper ? text.toUpperCase() : text;
+  let size = o.size, lines;
+  for (;;) {
+    ctx.font = `${o.weight || 400} ${size}px ${o.family}`;
+    lines = wrapLines(t, o.maxW, (q) => ctx.measureText(q).width);
+    if (lines.length <= (o.maxLines || 99) || size <= (o.min || size)) break;
+    size = Math.max(o.min || size, size - 2);
+  }
+  if (o.maxLines && lines.length > o.maxLines) lines = lines.slice(0, o.maxLines);
+  const lh = size * (o.lh || 1.2);
+  if (!dry) {
+    ctx.fillStyle = o.color || INK; ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+    lines.forEach((l, i) => ctx.fillText(l, o.x, o.y + i * lh + (lh - size) / 2));
+  }
+  return lines.length * lh;
+}
+
+/** The extra line as a rounded pill. Returns its height. */
+function pill(ctx, text, o, dry = false) {
+  if (!text) return 0;
+  ctx.font = `${o.weight || 700} ${o.size}px ${FONTS.inter}`;
+  const padX = o.size, padY = o.size / 2;
+  const inner = textBlock(ctx, text, { ...o, family: FONTS.inter, weight: o.weight || 700, maxW: o.maxW - 2 * padX, maxLines: 2, lh: 1.2, y: 0 }, true);
+  const lines = Math.round(inner / (o.size * 1.2)) || 1;
+  const w = lines > 1 ? o.maxW : Math.min(o.maxW, ctx.measureText(text).width + 2 * padX), h = inner + 2 * padY;
+  if (!dry) {
+    ctx.fillStyle = o.bg; rrect(ctx, o.x - w / 2, o.y, w, h, h / 2); ctx.fill();
+    textBlock(ctx, text, { ...o, family: FONTS.inter, weight: o.weight || 700, maxW: o.maxW - 2 * padX, maxLines: 2, lh: 1.2, y: o.y + padY, color: o.color });
+  }
+  return h;
+}
+
+/** Place name, with the Pro/Max logo to its left when there is one. Returns the height used. */
+function nameRow(ctx, d, o) {
+  ctx.font = `700 ${o.size}px ${FONTS.sg}`;
+  const logo = d.logo && d.logo.naturalWidth ? d.logo : null;
+  const lw = logo ? o.size * 1.8 : 0, gap = logo ? o.size * 0.5 : 0;
+  const lines = wrapLines(d.name, o.maxW - lw - gap, (q) => ctx.measureText(q).width).slice(0, 2);
+  const textW = Math.max(...lines.map((l) => ctx.measureText(l).width), 0);
+  const lh = o.size * 1.2, h = Math.max(lh * lines.length, lw);
+  const left = o.x - (lw + gap + textW) / 2;
+  if (logo) {
+    const r = Math.min(lw / logo.naturalWidth, lw / logo.naturalHeight);
+    const w = logo.naturalWidth * r, hh = logo.naturalHeight * r;
+    ctx.drawImage(logo, left + (lw - w) / 2, o.y + (h - hh) / 2, w, hh);
+  }
+  ctx.fillStyle = o.color || INK; ctx.textAlign = 'left'; ctx.textBaseline = 'top';
+  lines.forEach((l, i) => ctx.fillText(l, left + lw + gap, o.y + (h - lh * lines.length) / 2 + i * lh + (lh - o.size) / 2));
+  return h;
+}
+
+/** "aqona · Ako na!" centred with its top at y. */
+function wordmark(ctx, x, y, size, o = {}) {
+  const tag = o.tag === false ? '' : ' · Ako na!';
+  ctx.textBaseline = 'top';
+  ctx.font = `700 ${size}px ${FONTS.sg}`;
+  const a = ctx.measureText('aqo').width, n = ctx.measureText('na').width;
+  ctx.font = `500 ${size * 0.72}px ${FONTS.inter}`;
+  const t = tag ? ctx.measureText(tag).width : 0;
+  let left = x - (a + n + t) / 2;
+  ctx.textAlign = 'left';
+  ctx.font = `700 ${size}px ${FONTS.sg}`;
+  ctx.fillStyle = o.white ? '#FFFFFF' : AQO; ctx.fillText('aqo', left, y); left += a;
+  ctx.fillStyle = o.white ? '#FFFFFF' : INK; ctx.fillText('na', left, y); left += n;
+  if (tag) { ctx.font = `500 ${size * 0.72}px ${FONTS.inter}`; ctx.fillStyle = o.white ? '#FFFFFF' : SOFT; ctx.fillText(tag, left, y + size * 0.22); }
+  return size * 1.2;
+}
+
+/** QR in an accent frame (frame side `side`), quiet zone ≥ 12% of the QR. */
+function qrFrame(ctx, d, x, y, side, border) {
+  if (border) { ctx.fillStyle = d.accent; rrect(ctx, x, y, side, side, side / 12); ctx.fill(); }
+  ctx.fillStyle = '#FFFFFF'; rrect(ctx, x + border, y + border, side - 2 * border, side - 2 * border, Math.max(4, side / 12 - border)); ctx.fill();
+  const inner = side - 2 * border, q = inner / 1.24; // 12% quiet zone on each side
+  drawQr(ctx, d.qr, x + border + (inner - q) / 2, y + border + (inner - q) / 2, q, ctx.__s);
+}
+
+const LAYOUT = {
+  a4: { pad: 56, name: 28, head: 76, headMin: 46, headW: 660, extra: 26, sub: 21, qrMax: 440, qrMin: 220, border: 8, scan: 22, url: 15, foot: 15, wm: 22, gap: 18 },
+  standee: { pad: 44, top: 14, name: 22, head: 54, headMin: 34, headW: 480, extra: 20, qrMax: 300, qrMin: 180, border: 7, scan: 18, url: 12, foot: 13, wm: 18, gap: 16 },
+  tarp: { pad: 52, name: 38, head: 100, headMin: 60, headW: 696, extra: 32, qrMax: 440, qrMin: 260, border: 0, scan: 28, foot: 22, wm: 30, gap: 22, dark: true },
+};
+
+/**
+ * Draws one design on `ctx` (canvas already sized). `d`: { name, words, extra, accent, qr: {n, dark}, logo, wifi: {ssid, pass, qr}|null, join }.
+ * `scale` = canvas pixels per layout unit (DESIGNS[design].base).
+ */
+export function drawDesign(ctx, design, d, scale) {
+  const [W, H] = DESIGNS[design].base;
+  ctx.save();
+  ctx.setTransform(scale, 0, 0, scale, 0, 0);
+  ctx.__s = scale;
+  ctx.fillStyle = '#FFFFFF'; ctx.fillRect(0, 0, W, H);
+  if (design === 'sticker') drawSticker(ctx, d, W, H);
+  else drawSheet(ctx, design, d, W, H);
+  ctx.restore();
+}
+
+function drawSheet(ctx, design, d, W, H) {
+  const L = LAYOUT[design], cx = W / 2, dark = !!L.dark, fg = dark ? '#FFFFFF' : INK, soft = dark ? '#FFFFFF' : SOFT;
+  if (dark) { ctx.fillStyle = d.accent; ctx.fillRect(0, 0, W, H); }
+  if (L.top) { ctx.fillStyle = d.accent; ctx.fillRect(0, 0, W, L.top); }
+  // Top: name, headline, extra line, subtitle (A4 only).
+  let y = L.pad + (L.top || 0);
+  y += nameRow(ctx, d, { x: cx, y, size: L.name, maxW: W - 2 * L.pad, color: fg }) + L.gap;
+  y += textBlock(ctx, d.words.headline, { x: cx, y, size: L.head, min: L.headMin, maxLines: 3, maxW: L.headW, family: FONTS.anton, upper: true, lh: 1.02, color: fg }) + L.gap;
+  if (d.extra) y += pill(ctx, d.extra, { x: cx, y, size: L.extra, maxW: W - 2 * L.pad, bg: dark ? '#FFFFFF' : PAPER, color: INK }) + L.gap;
+  if (design === 'a4') y += textBlock(ctx, d.words.subtitle, { x: cx, y, size: L.sub, maxW: 600, maxLines: 3, family: FONTS.inter, lh: 1.4, color: SOFT }) + L.gap;
+  // Bottom, upwards: wordmark, footer, steps (A4), Wi-Fi (A4).
+  let b = H - L.pad;
+  b -= L.wm * 1.2; wordmark(ctx, cx, b, L.wm, { white: dark });
+  b -= 6 + L.foot * 1.3; ctx.font = `${dark ? 600 : 400} ${L.foot}px ${FONTS.inter}`; ctx.fillStyle = soft; ctx.textAlign = 'center'; ctx.textBaseline = 'top'; ctx.fillText(d.words.foot, cx, b);
+  if (design === 'a4') {
+    b -= L.gap + 100;
+    const colW = (W - 2 * 64 - 32) / 3;
+    d.words.steps.forEach(([t, s], i) => {
+      const x = 64 + i * (colW + 16) + colW / 2;
+      ctx.fillStyle = d.accent; ctx.beginPath(); ctx.arc(x, b + 20, 20, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#FFFFFF'; ctx.font = `700 19px ${FONTS.sg}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(String(i + 1), x, b + 21);
+      ctx.textBaseline = 'top';
+      textBlock(ctx, t, { x, y: b + 48, size: 18, weight: 700, maxW: colW, maxLines: 1, min: 13, family: FONTS.inter });
+      textBlock(ctx, s, { x, y: b + 74, size: 15, maxW: colW, maxLines: 1, min: 11, family: FONTS.inter, color: SOFT });
+    });
+    if (d.wifi) b -= L.gap + drawWifi(ctx, d, b - L.gap, W);
+  }
+  // Middle: the QR, as big as fits, then "Scan with your phone camera" and the address.
+  const below = L.scan * 1.3 + (L.url ? 4 + L.url * 1.3 : 0);
+  const room = b - L.gap - y - (dark ? 0 : 0);
+  if (dark) {
+    // Tarp: a white panel holding the QR and the scan line.
+    const panelPad = 22, side = Math.max(L.qrMin, Math.min(L.qrMax, room - 2 * panelPad - 12 - L.scan * 1.3));
+    const pw = side + 2 * panelPad, ph = side + 2 * panelPad + 12 + L.scan * 1.3;
+    const py = y + Math.max(0, (room - ph) / 2);
+    ctx.fillStyle = '#FFFFFF'; rrect(ctx, cx - pw / 2, py, pw, ph, 36); ctx.fill();
+    qrFrame(ctx, d, cx - side / 2, py + panelPad, side, 0);
+    textBlock(ctx, d.words.scan, { x: cx, y: py + panelPad + side + 12, size: L.scan, weight: 800, maxW: pw - 20, maxLines: 1, min: 18, family: FONTS.inter });
+  } else {
+    const side = Math.max(L.qrMin, Math.min(L.qrMax, room - 12 - below));
+    const top = y + Math.max(0, (room - side - 12 - below) / 2);
+    qrFrame(ctx, d, cx - side / 2, top, side, L.border);
+    let t = top + side + 12;
+    t += textBlock(ctx, d.words.scan, { x: cx, y: t, size: L.scan, weight: 700, maxW: W - 2 * L.pad, maxLines: 1, min: 12, family: FONTS.inter }) + 4;
+    textBlock(ctx, d.join.replace(/^https?:\/\//, ''), { x: cx, y: t, size: L.url, maxW: W - 2 * L.pad, maxLines: 2, min: 9, family: FONTS.inter, color: SOFT });
+  }
+}
+
+/** A4's free Wi-Fi box, bottom edge at `bottom`. Returns its height. */
+function drawWifi(ctx, d, bottom, W) {
+  const h = 150, x = 64, w = W - 128, y = bottom - h;
+  ctx.save(); ctx.setLineDash([8, 6]); ctx.strokeStyle = '#9AA6B2'; ctx.lineWidth = 2; rrect(ctx, x, y, w, h, 16); ctx.stroke(); ctx.restore();
+  drawQr(ctx, d.wifi.qr, x + 16, y + 16, 118, ctx.__s);
+  ctx.textAlign = 'left'; ctx.textBaseline = 'top'; ctx.fillStyle = INK;
+  ctx.font = `700 20px ${FONTS.inter}`; ctx.fillText(d.wifi.title, x + 156, y + 18);
+  ctx.font = `400 15px ${FONTS.inter}`; ctx.fillStyle = SOFT;
+  wrapLines(d.wifi.note, w - 172, (q) => ctx.measureText(q).width).slice(0, 2).forEach((l, i) => ctx.fillText(l, x + 156, y + 48 + i * 20));
+  ctx.fillStyle = INK; ctx.font = `600 15px ${FONTS.inter}`;
+  ctx.fillText(d.wifi.line1, x + 156, y + 96); if (d.wifi.line2) ctx.fillText(d.wifi.line2, x + 156, y + 118);
+  return h;
+}
+
+function drawSticker(ctx, d, W) {
+  const cx = W / 2, r = W / 2 - 4;
+  ctx.fillStyle = d.accent; ctx.beginPath(); ctx.arc(cx, cx, r, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#FFFFFF'; ctx.beginPath(); ctx.arc(cx, cx, r - 18, 0, Math.PI * 2); ctx.fill();
+  const head = { x: cx, size: 40, min: 26, maxLines: 2, maxW: 400, family: FONTS.anton, upper: true, lh: 1.05 };
+  const nm = { x: cx, size: 20, min: 14, maxLines: 1, maxW: 360, family: FONTS.sg, weight: 700 };
+  const hH = textBlock(ctx, d.words.sticker, { ...head, y: 0 }, true), nH = textBlock(ctx, d.name, { ...nm, y: 0 }, true);
+  const side = 270, total = hH + 12 + side + 12 + nH + 8 + 18 * 1.2;
+  let y = cx - total / 2;
+  y += textBlock(ctx, d.words.sticker, { ...head, y }) + 12;
+  qrFrame(ctx, d, cx - side / 2, y, side, 0); y += side + 12;
+  y += textBlock(ctx, d.name, { ...nm, y }) + 8;
+  wordmark(ctx, cx, y, 18, { tag: false });
+}
+
+/** The full-size file: PNG, or a one-page PDF at the exact paper size. */
+export async function makeFile(design, d, kind) {
+  const D = DESIGNS[design], c = document.createElement('canvas');
+  c.width = D.px[0]; c.height = D.px[1];
+  drawDesign(c.getContext('2d'), design, d, D.px[0] / D.base[0]);
+  const blob = await new Promise((res, rej) => c.toBlob((b) => (b ? res(b) : rej(new Error('Could not make the picture.'))), kind === 'png' ? 'image/png' : 'image/jpeg', 0.92));
+  c.width = c.height = 1; // free the memory at once (phones)
+  if (kind === 'png') return blob;
+  return new Blob([jpegToPdf(new Uint8Array(await blob.arrayBuffer()), D.px[0], D.px[1], D.pt[0], D.pt[1])], { type: 'application/pdf' });
+}

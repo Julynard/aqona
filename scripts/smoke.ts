@@ -41,7 +41,9 @@ const pageText = async (p: string): Promise<string> => (await fetch(B + Q + p, {
 const site = (p: string, cookie = "", init: RequestInit = {}): Promise<Response> =>
   fetch(B + p, { redirect: "manual", ...init, headers: { "Content-Type": "application/json", Origin: B, ...(cookie ? { Cookie: cookie } : {}), ...(init.headers as Record<string, string> | undefined) } });
 // The page's own inline scripts (they carry the response's nonce; scripts loaded by URL and data blocks are skipped).
-const scripts = (html: string): string => [...html.matchAll(/<script(?![^>]*\s(?:src|type)=)(?:\s[^>]*)?>([\s\S]*?)<\/script>/g)].map((m) => m[1]).join("\n");
+// Inline scripts, module ones too (their import lines are dropped so new Function can parse the rest).
+const scripts = (html: string): string => [...html.matchAll(/<script(?![^>]*\ssrc=)(?![^>]*\stype="(?!module")[^"]*")(?:\s[^>]*)?>([\s\S]*?)<\/script>/g)]
+  .map((m) => m[1]!.replace(/^import [^\n]*;$/gm, "")).join("\n");
 function parses(js: string): boolean {
   try { new Function(js); return true; } catch { return false; }
 }

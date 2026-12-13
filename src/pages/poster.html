@@ -1,119 +1,187 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Scan to join the queue</title>
+<title>Print kit · Aqona</title>
 <link rel="icon" href="/icon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Anton&family=Inter:wght@400;500;600;700;800&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
 <script nonce="__NONCE__" src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js" integrity="sha512-CNgIRecGo7nphbeZ04Sc13ka07paqdeTu0WR1IM4kNcpmBAUSHSQX0FslNhTDadL4O5SAGapGt4FodqL8My0mA==" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
 <style>
-  :root{--accent:#0B6FB8;--ink:#0F1115;--soft:#545B66;--mute:#6B7280}
+  :root{--accent:#0B6FB8;--ink:#0A2A4A;--soft:#33506E;--mute:#6B7280;--line:#E3E6EA;--paper:#CFE4F5}
   *{box-sizing:border-box}
-  html,body{margin:0;background:#E9EDF1}
-  .sheet{width:794px;height:1123px;margin:24px auto;background:#fff;color:var(--ink);font-family:Inter,system-ui,sans-serif;padding:64px 72px;display:flex;flex-direction:column;align-items:center;gap:28px;text-align:center;box-shadow:0 2px 12px rgba(10,42,74,.12)}
-  .sg{font-family:'Space Grotesk',Inter,sans-serif;font-weight:700}
-  .badge{width:56px;height:56px;border-radius:14px;background:var(--ink);color:#fff;display:flex;align-items:center;justify-content:center;font-size:22px}
-  h1{margin:12px 0 0;font-size:64px;letter-spacing:-.03em;line-height:1.05}
-  .lead{margin:0;font-size:24px;line-height:1.45;color:var(--soft);max-width:560px}
-  .qrframe{width:400px;height:400px;padding:24px;border:6px solid var(--accent);border-radius:32px;display:flex;align-items:center;justify-content:center}
-  #qr img,#qr canvas{width:340px!important;height:340px!important;display:block}
-  .steps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px;width:100%;margin-top:8px}
-  .step{display:flex;flex-direction:column;align-items:center;gap:10px}
-  .step i{font-style:normal;width:48px;height:48px;border-radius:50%;background:var(--accent);color:#fff;display:flex;align-items:center;justify-content:center;font-size:22px}
-  .step b{font-size:20px;font-weight:600}.step span{font-size:16px;color:var(--soft)}
-  .foot{margin-top:auto;display:flex;flex-direction:column;align-items:center;gap:8px}
-  .print{position:fixed;top:16px;right:16px;font:600 15px Inter,system-ui,sans-serif;min-height:44px;padding:0 18px;border:2px solid #0A2A4A;border-radius:6px;background:var(--accent);color:#fff;cursor:pointer}
+  html,body{margin:0;background:#F6F7F9;color:var(--ink);font-family:Inter,system-ui,sans-serif}
+  button,input{font:inherit}
+  button:focus-visible,a:focus-visible,input:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+  .wrap{max-width:1180px;margin:0 auto;padding:28px 20px 48px;display:flex;flex-direction:column;gap:18px}
+  .top{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:16px}
+  h1{margin:0;font-family:Anton,Impact,sans-serif;font-weight:400;font-size:56px;line-height:1}
+  .sub{margin-top:8px;font-size:16px;color:var(--soft);max-width:640px;line-height:1.45}
+  .back{font-weight:700;color:var(--ink)}
+  .controls{background:#fff;border:2px solid var(--ink);border-radius:10px;padding:16px 20px;display:flex;flex-wrap:wrap;align-items:flex-end;gap:24px}
+  .ctl{display:flex;flex-direction:column;gap:6px}.ctl.grow{flex:1;min-width:240px}
+  .ctl .lbl,.ctl label{font-size:13px;font-weight:700}.ctl .hint{font-weight:500;color:var(--mute)}
+  .seg{display:flex;border:2px solid var(--line);border-radius:999px;padding:3px;gap:3px}
+  .seg button{font-weight:700;font-size:14px;min-height:38px;padding:0 14px;border:0;border-radius:999px;background:transparent;color:var(--ink);cursor:pointer}
+  .seg button[aria-pressed=true]{background:var(--ink);color:#fff}
+  .ctl input{font-size:15px;height:44px;border:2px solid var(--ink);border-radius:8px;padding:0 12px;color:var(--ink)}
+  .cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:18px}
+  .card{background:#fff;border:1px solid var(--line);border-radius:10px;padding:14px;display:flex;flex-direction:column;gap:10px}
+  .pv{height:330px;background:#E9EDF1;border-radius:8px;display:flex;align-items:center;justify-content:center}
+  .pv canvas{box-shadow:0 2px 10px rgba(10,42,74,.18);max-width:100%}
+  .pv canvas.round{border-radius:50%}
+  .card b{font-size:17px}.card .size{font-size:13px;color:var(--soft);line-height:1.4}
+  .dl{display:flex;gap:8px;margin-top:auto}
+  .dl button{flex:1;font-weight:700;font-size:14px;min-height:44px;border:2px solid var(--ink);border-radius:8px;background:#fff;color:var(--ink);cursor:pointer}
+  .dl button.pdf{background:var(--accent);color:#fff}
+  .dl button:disabled{opacity:.6;cursor:wait}
+  .tip{background:#fff;border:1px dashed var(--ink);border-radius:10px;padding:14px 18px;display:flex;gap:14px;align-items:flex-start;font-size:14px;line-height:1.5}
+  .tip svg{flex:none;margin-top:2px}
+  .printbtn{font-weight:700;font-size:15px;min-height:44px;padding:0 18px;border:2px solid var(--ink);border-radius:8px;background:#fff;color:var(--ink);cursor:pointer}
+  .paused{background:#fff;border:2px solid var(--ink);border-radius:10px;padding:28px;text-align:center}
+  .paused b{font-size:22px}
+  #printA4{display:none}
+  .hide{display:none!important}
   @page{size:A4;margin:0}
-  /* Print: one full A4 page, keeping the blue frame and step circles even with "Background graphics" off. */
   @media print{
-    html,body{background:#fff;-webkit-print-color-adjust:exact;print-color-adjust:exact}
-    /* Fill the printable area (A4 with no margins by default; still one page if the printer adds margins). */
-    .sheet{margin:0;box-shadow:none;width:auto;height:100vh;padding:5vh 6vw;gap:2.4vh;overflow:hidden;break-inside:avoid}
-    .print{display:none}
-    h1{font-size:min(64px,8vw)}
-    .qrframe{width:min(400px,38vh);height:min(400px,38vh)}
-    #qr img,#qr canvas{width:calc(min(400px,38vh) - 60px)!important;height:calc(min(400px,38vh) - 60px)!important}
+    .wrap{display:none}
+    #printA4{display:block;width:100vw;height:100vh;object-fit:contain}
+    html,body{background:#fff}
   }
-  /* Small screens only: show the whole sheet smaller. Never when printing (the page is narrower than 794px). */
-  @media screen and (max-width:793px){.sheet{zoom:.45;margin:12px auto}}
-  /* Free Wi-Fi (Settings): a small second QR under the steps; the big QR shrinks to make room */
-  .sheet.haswifi{gap:18px}.sheet.haswifi .qrframe{width:330px;height:330px}.sheet.haswifi #qr canvas,.sheet.haswifi #qr img{width:280px!important;height:280px!important}
-  .wifi[hidden]{display:none}
-  .wifi{display:flex;align-items:center;gap:22px;width:100%;padding:16px 20px;border:2px dashed #9AA6B2;border-radius:16px;text-align:left}
-  .wifi #wqr canvas,.wifi #wqr img{width:118px!important;height:118px!important;display:block}
-  .wifi b{font-size:20px}.wifi .w{font-size:15px;color:var(--soft);margin-top:4px;line-height:1.4}.wifi .kv{margin-top:8px;font-size:15px}.wifi .kv span{color:var(--soft)}
-  @media print{.sheet.haswifi .qrframe{width:min(330px,31vh);height:min(330px,31vh)}}
-  .badge img{width:100%;height:100%;object-fit:contain;border-radius:14px;background:#fff}
 </style>__BRAND_CSS__</head><body>
-<button class="print" data-click="print">Print</button>
-<div class="sheet">
-  <div style="display:flex;align-items:center;gap:14px" id="shopRow">
-    <div class="badge sg" id="badge" aria-hidden="true"></div>
-    <div style="font-weight:600;font-size:26px" id="shop">__QUEUE_NAME__</div>
+<div class="wrap">
+  <div class="top">
+    <div>
+      <h1>Print kit</h1>
+      <div class="sub">Files ready for your print shop, at the exact size, with your QR code. The QR never changes, so what you print keeps working.</div>
+    </div>
+    <button type="button" class="printbtn" data-click="print">Print the A4 poster</button>
   </div>
 
-  <h1 class="sg">Scan to join the queue</h1>
-  <p class="lead">We'll buzz your phone when your order is ready. Sit down, walk around, no need to wait in line.</p>
+  <div class="paused hide" id="paused"><b>This counter is paused.</b><div class="sub" style="margin:8px auto 0">It's over your plan's counter limit, so there's no QR to print. Please ask the owner.</div></div>
 
-  <div class="qrframe"><div id="qr" role="img" aria-label="QR code that opens the join page"></div></div>
+  <section class="controls" id="controls" aria-label="What the files say">
+    <div class="ctl"><div class="lbl" id="langLbl">Words</div>
+      <div class="seg" role="group" aria-labelledby="langLbl"><button type="button" data-click="setLang" data-v="fil" aria-pressed="false">Taglish</button><button type="button" data-click="setLang" data-v="en" aria-pressed="false">English</button></div></div>
+    <div class="ctl"><div class="lbl" id="grpLbl">Words for</div>
+      <div class="seg" role="group" aria-labelledby="grpLbl"><button type="button" data-click="setGroup" data-v="shop" aria-pressed="false">Shop or food</button><button type="button" data-click="setGroup" data-v="other" aria-pressed="false">Everything else</button></div></div>
+    <div class="ctl grow"><label for="extra">Extra line (optional) <span class="hint">e.g. the service: Barangay Clearance, Cedula</span></label>
+      <input id="extra" maxlength="50" autocomplete="off" data-input="setExtra" placeholder="Para sa Barangay Clearance at Cedula"></div>
+  </section>
 
-  <div class="steps">
-    <div class="step"><i class="sg">1</i><b>Scan</b><span>Use your phone camera</span></div>
-    <div class="step"><i class="sg">2</i><b>Join</b><span>Name is optional</span></div>
-    <div class="step"><i class="sg">3</i><b>Allow alerts</b><span>We buzz you, even locked</span></div>
+  <div class="cards" id="cards">
+    <article class="card" data-design="a4"><div class="pv"><canvas aria-label="A4 poster preview" role="img"></canvas></div><b>A4 poster</b><div class="size">210 × 297 mm · wall or counter. Any printer, or the print shop.</div>
+      <div class="dl"><button type="button" class="pdf" data-click="download" data-kind="pdf">PDF</button><button type="button" data-click="download" data-kind="png">PNG</button></div></article>
+    <article class="card" data-design="standee"><div class="pv"><canvas aria-label="Standee preview" role="img"></canvas></div><b>Standee / table tent</b><div class="size">A5 · 148 × 210 mm · an acrylic stand or a folded card on the counter.</div>
+      <div class="dl"><button type="button" class="pdf" data-click="download" data-kind="pdf">PDF</button><button type="button" data-click="download" data-kind="png">PNG</button></div></article>
+    <article class="card" data-design="tarp"><div class="pv"><canvas aria-label="Tarpaulin preview" role="img"></canvas></div><b>Tarpaulin</b><div class="size">2 × 3 ft · outside or by the door, readable from across the room.</div>
+      <div class="dl"><button type="button" class="pdf" data-click="download" data-kind="pdf">PDF</button><button type="button" data-click="download" data-kind="png">PNG</button></div></article>
+    <article class="card" data-design="sticker"><div class="pv"><canvas class="round" aria-label="Round sticker preview" role="img"></canvas></div><b>Round sticker</b><div class="size">4 in · doors, tables and the counter. Ask the print shop to cut it round.</div>
+      <div class="dl"><button type="button" class="pdf" data-click="download" data-kind="pdf">PDF</button><button type="button" data-click="download" data-kind="png">PNG</button></div></article>
   </div>
 
-  <div class="wifi" id="wifiBox" hidden>
-    <div id="wqr" role="img" aria-label="Wi-Fi QR code"></div>
-    <div><b>Free Wi-Fi</b><div class="w">No mobile data? Scan this small code first to get online, then scan the big one.</div>
-      <div class="kv"><span>Network</span> <b id="wSsid" style="font-size:15px"></b></div><div class="kv" id="wPassRow"><span>Password</span> <b id="wPass" style="font-size:15px"></b></div></div>
-  </div>
-
-  <div class="foot">
-    <div style="font-size:16px;color:var(--soft)">No app · No sign-up · No phone number</div>
-    <div class="sg" style="font-size:22px;letter-spacing:-.02em"><span class="aqo" style="color:var(--accent)">aqo</span>na <span style="font-family:Inter,sans-serif;font-weight:400;font-size:16px;color:var(--mute)">· Ako na!</span></div>
-  </div>
+  <div class="tip"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9V2h12v7"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
+    <div><b>At the print shop:</b> bring the PDF on your phone or a USB. Say "print at actual size, no resizing". For the tarpaulin, ask for 2 × 3 ft. Scan the printed QR once before you put it up.</div></div>
 </div>
-<script nonce="__NONCE__">
-// Free Wi-Fi (only when the owner turned it on and the password never changes).
+<img id="printA4" alt="">
+<div id="qrSrc" hidden></div>
+<span id="qname" hidden>__QUEUE_NAME__</span>
+<script nonce="__NONCE__" type="module">
+// Buttons, fields and forms name the action they run (data-click, data-input); the page's security policy
+// refuses inline event handlers. Only actions listed in ACTIONS can run, each called with the element and the event.
 const ACTIONS = {
-  print: () => window.print(),
+  print: () => printA4(),
+  setLang: (el) => { state.lang = el.dataset.v === 'fil' ? 'fil' : 'en'; changed(); },
+  setGroup: (el) => { state.group = el.dataset.v === 'other' ? 'other' : 'shop'; changed(); },
+  setExtra: (el) => { state.extra = cleanExtra(el.value); changed(); },
+  download: (el) => download(el),
 };
-// Buttons, fields and forms name the action they run (data-click, data-change, data-input, data-submit);
-// the page's security policy refuses inline event handlers. Only actions listed in ACTIONS can run,
-// each called with the element and the event.
-for (const type of ['click', 'change', 'input', 'submit']) document.addEventListener(type, e => {
+for (const type of ['click', 'input']) document.addEventListener(type, e => {
   const el = e.target.closest && e.target.closest('[data-' + type + ']');
   const fn = el && Object.hasOwn(ACTIONS, el.dataset[type]) ? ACTIONS[el.dataset[type]] : null;
   if (fn) fn(el, e);
 });
+
+import { DESIGNS, cleanExtra, drawDesign, fileName, groupOfKind, makeFile, wifiWords, wordsFor } from '/print-kit.js';
 // Print kit (D8): the place's kind (D9; null = set up before kinds), the counter's language, the address name.
 const KIND = __KIND__;
 const LANG = __LANG__;
 const SLUG = __SLUG__;
 const WIFI = __WIFI__;
-if (WIFI) {
-  document.querySelector('.sheet').classList.add('haswifi');
-  document.getElementById('wifiBox').hidden = false;
-  document.getElementById('wSsid').textContent = WIFI.ssid;
-  if (WIFI.pass) document.getElementById('wPass').textContent = WIFI.pass; else document.getElementById('wPassRow').textContent = 'Open network, no password';
-  window.QRCode && new QRCode(document.getElementById('wqr'), { text: WIFI.qr, width: 236, height: 236, colorDark: '#0F1115', colorLight: '#FFFFFF' });
-}
-// Paused (the shop is over its plan's counter limit): no QR to scan.
 const PAUSED = __PAUSED__;
-if (PAUSED) {
-  document.querySelector('.qrframe').remove();
-  document.querySelector('h1').textContent = 'This counter is paused.';
-  document.querySelector('.lead').textContent = 'Please ask the staff.';
-} else window.QRCode && new QRCode(document.getElementById('qr'), { text: '__JOIN__', width: 680, height: 680, colorDark: '#0F1115', colorLight: '#FFFFFF' });
-// Badge: initials of the shop name (the part before " · ").
-const shop = document.getElementById('shop').textContent.split(' · ')[0];
-if (!shop.trim()) document.getElementById('shopRow').style.display = 'none';
-// The shop's logo (Branding, paid plans) takes the badge's place.
+const JOIN = '__JOIN__';
 const LOGO = '__LOGO__';
-const badge = document.getElementById('badge');
-if (LOGO) { const img = new Image(); img.src = LOGO; img.alt = ''; badge.textContent = ''; badge.style.background = '#fff'; badge.style.border = '2px solid #E3E6EA'; badge.append(img); }
-else badge.textContent = shop.split(/\s+/).filter(w => /^[\p{L}\p{N}]/u.test(w)).slice(0, 2).map(w => w[0].toUpperCase()).join('') || 'Q';
+const $ = (id) => document.getElementById(id);
+const state = { lang: LANG === 'fil' ? 'fil' : 'en', group: groupOfKind(KIND), extra: '' };
 
+
+/** A QR as n × n modules, from the same QR library the page always used (error correction H). */
+function qrMatrix(text){
+  const box = $('qrSrc'); box.textContent = '';
+  const q = new QRCode(box, { text, width: 64, height: 64, correctLevel: QRCode.CorrectLevel.H });
+  const m = q._oQRCode, n = m.getModuleCount();
+  return { n, dark: (r, c) => m.isDark(r, c) };
+}
+const accent = (getComputedStyle(document.documentElement).getPropertyValue('--accent').trim() || '#0B6FB8');
+let qr = null, wifiQr = null, logo = null;
+
+function data(){
+  const w = wifiWords(state.lang);
+  return {
+    name: $('qname').textContent.split(' · ')[0], words: wordsFor(state.group, state.lang), extra: state.extra, accent, qr, logo, join: JOIN,
+    wifi: WIFI && wifiQr ? { qr: wifiQr, title: w.title, note: w.note, line1: w.network + ' ' + WIFI.ssid, line2: WIFI.pass ? w.password + ' ' + WIFI.pass : w.open } : null,
+  };
+}
+
+function drawPreviews(){
+  const d = data(), dpr = Math.min(2, window.devicePixelRatio || 1);
+  document.querySelectorAll('[data-click=setLang]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === state.lang)));
+  document.querySelectorAll('[data-click=setGroup]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === state.group)));
+  for (const card of document.querySelectorAll('[data-design]')) {
+    const design = card.dataset.design, [bw, bh] = DESIGNS[design].base, c = card.querySelector('canvas');
+    const scale = Math.min(222 / bw, 314 / bh);
+    c.style.width = Math.round(bw * scale) + 'px'; c.style.height = Math.round(bh * scale) + 'px';
+    c.width = Math.round(bw * scale * dpr); c.height = Math.round(bh * scale * dpr);
+    drawDesign(c.getContext('2d'), design, d, scale * dpr);
+  }
+}
+let timer = 0;
+function changed(){ clearTimeout(timer); timer = setTimeout(drawPreviews, 150); }
+
+async function download(btn){
+  const design = btn.closest('[data-design]').dataset.design, kind = btn.dataset.kind === 'png' ? 'png' : 'pdf';
+  const label = btn.textContent;
+  btn.disabled = true; btn.textContent = 'Making…';
+  try {
+    const blob = await makeFile(design, data(), kind);
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob); a.download = fileName(SLUG, design, kind);
+    document.body.append(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+  } catch (e) { alertBox(e && e.message ? e.message : 'Could not make the file. Try again.'); }
+  finally { btn.disabled = false; btn.textContent = label; }
+}
+function alertBox(msg){ const p = document.createElement('div'); p.className = 'tip'; p.setAttribute('role', 'alert'); p.textContent = msg; $('cards').before(p); setTimeout(() => p.remove(), 8000); }
+
+async function printA4(){
+  const blob = await makeFile('a4', data(), 'png');
+  const img = $('printA4');
+  img.onload = () => { window.print(); URL.revokeObjectURL(img.src); };
+  img.src = URL.createObjectURL(blob);
+}
+
+async function start(){
+  if (PAUSED) { $('paused').classList.remove('hide'); $('controls').classList.add('hide'); $('cards').classList.add('hide'); document.querySelector('.printbtn').classList.add('hide'); return; }
+  // Wait for the fonts (at most 3 s); without them the files use the phone's own fonts.
+  await Promise.race([
+    Promise.all(['400 40px Anton', '700 20px Inter', '400 20px Inter', '800 20px Inter', '700 20px "Space Grotesk"'].map(f => document.fonts.load(f))).catch(() => {}),
+    new Promise(r => setTimeout(r, 3000)),
+  ]);
+  if (LOGO) logo = await new Promise(r => { const i = new Image(); i.onload = () => r(i); i.onerror = () => r(null); i.src = LOGO; });
+  if (!window.QRCode) { alertBox('The QR code tool did not load. Check the internet and reload.'); return; }
+  qr = qrMatrix(JOIN);
+  if (WIFI) wifiQr = qrMatrix(WIFI.qr);
+  drawPreviews();
+}
+start();
 </script>
 </body></html>
