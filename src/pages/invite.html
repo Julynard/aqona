@@ -85,7 +85,7 @@ async function accept(){
 
 if (INVITE.state !== 'ok') {
   $('title').textContent = { missing: 'Invite not found.', canceled: 'Invite cancelled.', used: 'Invite already used.', expired: 'Invite expired.' }[INVITE.state] || 'Invite not found.';
-  $('lead').textContent = 'Ask the shop owner to send you a new link from their Team page.';
+  $('lead').textContent = 'Ask the owner to send you a new link from their Team page.';
   $('actions').innerHTML = INVITE.state === 'used' && INVITE.me ? '<a class="btn" href="/app">Open my dashboard</a>' : '<a class="btn plain" href="/">Go to the home page</a>';
 } else {
   $('lead').innerHTML = '<b>' + esc(INVITE.inviter || 'The owner') + '</b> invited <b>' + esc(INVITE.email) + '</b> to run the counter at <b>' + esc(INVITE.shop) + '</b>.';

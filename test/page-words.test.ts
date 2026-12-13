@@ -41,3 +41,14 @@ test("the customer page's built keys (finished screens, join errors) all have wo
   for (const st of ["done", "reset", "gone", "closed"]) assert.ok(en.has(st + "Title") && en.has(st + "Msg"), st);
   for (const k of ["errPaused", "errFull", "errBusy", "errCheck", "errJoin", "errCode", "errNoLoc", "errAway", "errOffline"]) assert.ok(en.has(k), k);
 });
+
+// D9: customer pages never say "shop" (clinics, offices and events use Aqona too); they use the place's name instead.
+for (const f of PAGES) {
+  test(`${f}: no "shop" in what customers read`, () => {
+    const s = readFileSync(import.meta.dirname + "/../src/pages/" + f, "utf8");
+    const { en, fil } = words(s);
+    for (const [k, v] of [...en, ...fil]) assert.doesNotMatch(v, /\bshop\b/i, k);
+    const html = s.replace(/<script[\s\S]*?<\/script>/g, "").replace(/<!--[\s\S]*?-->/g, "").replace(/<style[\s\S]*?<\/style>/g, "");
+    assert.doesNotMatch(html, />[^<]*\bshop\b[^<]*</i);
+  });
+}

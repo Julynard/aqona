@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Report a shop · Aqona</title>
+<title>Report · Aqona</title>
 <meta name="robots" content="noindex">
 <link rel="icon" href="/icon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -66,8 +66,8 @@ for (const type of ['click', 'change', 'input', 'submit']) document.addEventList
 // Words in English or Taglish (spec docs/superpowers/specs/2026-11-30-taglish-design.md).
 const WORDS = {
   en: {
-    titleShop: 'Report {shop}',
-    titleNoShop: 'Report this shop',
+    titleShop: 'Report {name}',
+    titleNoShop: 'Report this place',
     whatsWrong: "What's wrong?",
     fake: "It's fake or a scam",
     offensive: 'The name or content is offensive',
@@ -84,8 +84,8 @@ const WORDS = {
     offline: 'No connection. Check your internet and try again.',
   },
   fil: {
-    titleShop: 'I-report ang {shop}',
-    titleNoShop: 'I-report ang shop',
+    titleShop: 'I-report ang {name}',
+    titleNoShop: 'I-report ang lugar na ito',
     whatsWrong: 'Ano ang problema?',
     fake: 'Peke o scam',
     offensive: 'Bastos o nakakasakit ang pangalan o laman',
@@ -113,7 +113,7 @@ $('reasons').insertAdjacentHTML('beforeend', Object.keys(REASONS).map(k =>
   '<label class="opt"><input type="radio" name="reason" value="' + k + '"><span></span></label>').join(''));
 function relabel(){
   document.documentElement.lang = LANG;
-  $('head').textContent = SHOP ? t('titleShop', { shop: SHOP }) : t('titleNoShop');
+  $('head').textContent = SHOP ? t('titleShop', { name: SHOP }) : t('titleNoShop');
   document.querySelectorAll('[data-t]').forEach(el => { el.textContent = t(el.dataset.t); });
   // The reasons (fake, offensive, spam, other) are words too.
   // (A reason with no words yet shows the server's English label.)
