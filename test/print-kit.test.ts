@@ -81,3 +81,11 @@ test("Wi-Fi box words in both languages", async () => {
   for (const l of ["en", "fil"]) for (const v of Object.values(wifiWords(l))) assert.ok(typeof v === "string" && v.trim());
   assert.equal(wifiWords("en").open, "Open network, no password");
 });
+
+test("each PDF stream's /Length is exactly its data, with a line break before endstream", () => {
+  const text = new TextDecoder("latin1").decode(jpegToPdf(new Uint8Array([0xff, 0xd8, 0xff, 0xd9]), 10, 10, 10, 10));
+  for (const m of text.matchAll(/\/Length (\d+)[^]*?stream\n/g)) {
+    const start = m.index! + m[0].length, len = Number(m[1]);
+    assert.equal(text.slice(start + len, start + len + 10), "\nendstream", `stream at ${start}`);
+  }
+});

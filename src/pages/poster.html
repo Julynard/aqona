@@ -54,7 +54,7 @@
       <h1>Print kit</h1>
       <div class="sub">Files ready for your print shop, at the exact size, with your QR code. The QR never changes, so what you print keeps working.</div>
     </div>
-    <button type="button" class="printbtn" data-click="print">Print the A4 poster</button>
+    <button type="button" class="printbtn" data-click="print" disabled>Print the A4 poster</button>
   </div>
 
   <div class="paused hide" id="paused"><b>This counter is paused.</b><div class="sub" style="margin:8px auto 0">It's over your plan's counter limit, so there's no QR to print. Please ask the owner.</div></div>
@@ -70,13 +70,13 @@
 
   <div class="cards" id="cards">
     <article class="card" data-design="a4"><div class="pv"><canvas aria-label="A4 poster preview" role="img"></canvas></div><b>A4 poster</b><div class="size">210 × 297 mm · wall or counter. Any printer, or the print shop.</div>
-      <div class="dl"><button type="button" class="pdf" data-click="download" data-kind="pdf">PDF</button><button type="button" data-click="download" data-kind="png">PNG</button></div></article>
+      <div class="dl"><button type="button" class="pdf" data-click="download" disabled data-kind="pdf">PDF</button><button type="button" data-click="download" disabled data-kind="png">PNG</button></div></article>
     <article class="card" data-design="standee"><div class="pv"><canvas aria-label="Standee preview" role="img"></canvas></div><b>Standee / table tent</b><div class="size">A5 · 148 × 210 mm · an acrylic stand or a folded card on the counter.</div>
-      <div class="dl"><button type="button" class="pdf" data-click="download" data-kind="pdf">PDF</button><button type="button" data-click="download" data-kind="png">PNG</button></div></article>
+      <div class="dl"><button type="button" class="pdf" data-click="download" disabled data-kind="pdf">PDF</button><button type="button" data-click="download" disabled data-kind="png">PNG</button></div></article>
     <article class="card" data-design="tarp"><div class="pv"><canvas aria-label="Tarpaulin preview" role="img"></canvas></div><b>Tarpaulin</b><div class="size">2 × 3 ft · outside or by the door, readable from across the room.</div>
-      <div class="dl"><button type="button" class="pdf" data-click="download" data-kind="pdf">PDF</button><button type="button" data-click="download" data-kind="png">PNG</button></div></article>
+      <div class="dl"><button type="button" class="pdf" data-click="download" disabled data-kind="pdf">PDF</button><button type="button" data-click="download" disabled data-kind="png">PNG</button></div></article>
     <article class="card" data-design="sticker"><div class="pv"><canvas class="round" aria-label="Round sticker preview" role="img"></canvas></div><b>Round sticker</b><div class="size">4 in · doors, tables and the counter. Ask the print shop to cut it round.</div>
-      <div class="dl"><button type="button" class="pdf" data-click="download" data-kind="pdf">PDF</button><button type="button" data-click="download" data-kind="png">PNG</button></div></article>
+      <div class="dl"><button type="button" class="pdf" data-click="download" disabled data-kind="pdf">PDF</button><button type="button" data-click="download" disabled data-kind="png">PNG</button></div></article>
   </div>
 
   <div class="tip"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9V2h12v7"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
@@ -163,10 +163,12 @@ async function download(btn){
 function alertBox(msg){ const p = document.createElement('div'); p.className = 'tip'; p.setAttribute('role', 'alert'); p.textContent = msg; $('cards').before(p); setTimeout(() => p.remove(), 8000); }
 
 async function printA4(){
-  const blob = await makeFile('a4', data(), 'png');
-  const img = $('printA4');
-  img.onload = () => { window.print(); URL.revokeObjectURL(img.src); };
-  img.src = URL.createObjectURL(blob);
+  try {
+    const blob = await makeFile('a4', data(), 'png');
+    const img = $('printA4');
+    img.onload = () => { window.print(); URL.revokeObjectURL(img.src); };
+    img.src = URL.createObjectURL(blob);
+  } catch (e) { alertBox(e && e.message ? e.message : 'Could not make the poster. Try again.'); }
 }
 
 async function start(){
@@ -181,6 +183,8 @@ async function start(){
   qr = qrMatrix(JOIN);
   if (WIFI) wifiQr = qrMatrix(WIFI.qr);
   drawPreviews();
+  // Ready: the QR is made, so downloads and printing can start.
+  document.querySelectorAll('[data-click=download], [data-click=print]').forEach(b => { b.disabled = false; });
 }
 start();
 </script>
