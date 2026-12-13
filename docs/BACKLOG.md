@@ -1,6 +1,6 @@
 # Aqona backlog
 
-Last updated: 2026-12-05.
+Last updated: 2026-12-13.
 
 Rule for now: **no new costs until Aqona earns money.** No domain and no paid services yet. Use free tiers and
 free options first. PayMongo (no monthly fee, a fee on each payment) comes in section B.
@@ -75,9 +75,10 @@ Status: `[ ]` to do · `[~]` in progress · `[x]` done · `(owner)` = a task onl
   extra ones are kept but paused after a downgrade. Promos with a QR code are refused. Needs migration 0012.
   Shipped (#62). Spec: `docs/superpowers/specs/2026-12-05-promos-design.md`.
 - [ ] **D7. Admin removes one promo** from `/admin` without turning the shop off (same reason as D5).
-- [ ] **D9. Neutral wording for queues that aren't shops** (barangay handouts, free dental missions, offices). "Shop" is
-  in onboarding ("Name your shop"), "Report this shop", the shop switcher and the plans. Like the Taglish option, a
-  counter or account could pick wording that fits ("office", "event", "place"). The sidebar already avoids it (Setup).
+- [x] **D9. Words that fit the place.** Onboarding asks "What kind of place is it?" (Shop or food, Clinic, Office,
+  Barangay or government, Event, Other) on the name step, Other picked by default; owners change it in Settings.
+  Owner and staff pages say "your clinic", "your office"…; customer pages never say "shop" (they use the place's name).
+  Spec: `docs/superpowers/specs/2026-12-13-place-kind-design.md`.
 - [ ] **D8. QR kit for government offices** (city hall, barangay hall, LTO, registrars). Today a counter already has
   "Download PNG" (the QR only) and "Print poster" (an A4 page). Offices need more:
   - A downloadable poster file (PNG or PDF) worded for offices, e.g. "Kumuha ng numero para sa Barangay Clearance",

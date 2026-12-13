@@ -18,6 +18,7 @@ import { PAYMONGO_TEST_NOTE } from "./billing/providers.ts";
 import { currentSubscription, renewalOf } from "./billing/rules.ts";
 import { blockHistory, blockReasonProblem, markHandled, reportsList, setShopOff, shopsOff } from "./moderation.ts";
 import { forgetSlug, queuesOf } from "./queues.ts";
+import { KIND_LABELS, KIND_SQL, parseKind } from "./place-kind.ts";
 
 const DAY_MS = 86_400_000;
 const json = (obj: unknown, status = 200): Response => new Response(JSON.stringify(obj), { status, headers: { "Content-Type": "application/json", "Cache-Control": "no-store" } });
@@ -48,9 +49,9 @@ export function signupsByDay(createdAtIso: readonly string[], now: number, days 
   return out;
 }
 
-interface ShopRow { id: string; name: string; createdAt: string; ownerEmail: string | null; counters: number; people: number }
+interface ShopRow { id: string; name: string; createdAt: string; ownerEmail: string | null; counters: number; people: number; kind: string | null }
 
-const SHOPS_SQL = `select o.id, o.name, o."createdAt" as createdAt, u.email as ownerEmail,
+const SHOPS_SQL = `select o.id, o.name, o."createdAt" as createdAt, u.email as ownerEmail, ${KIND_SQL} as kind,
   (select count(*) from queue q where q.workspace_id = o.id) as counters,
   (select count(*) from "member" m2 where m2."organizationId" = o.id) as people
   from "organization" o left join "member" m on m."organizationId" = o.id and m.role = 'owner' left join "user" u on u.id = m."userId"`;
@@ -68,7 +69,9 @@ const byShop = (periods: PeriodRow[]): Map<string, PeriodRow[]> => {
 
 function shopView(s: ShopRow, periods: PeriodRow[], now: number) {
   const state = planState(periods, now);
-  return { ...s, state, paused: Math.max(0, s.counters - limitsFor(state.plan).queues) };
+  // kind: what kind of place (D9); none stored = an older shop.
+  const kind = parseKind(s.kind) ?? "shop";
+  return { ...s, kind, kindLabel: KIND_LABELS[kind], state, paused: Math.max(0, s.counters - limitsFor(state.plan).queues) };
 }
 
 const num = (v: unknown): number => (typeof v === "number" ? v : typeof v === "string" && v.trim() ? Number(v) : NaN);
