@@ -82,6 +82,8 @@ Every canvas stays under 9 million pixels, below the iPhone Safari canvas limit 
   the saved kind (no saved kind = Shop or food). It changes only the files, never the saved kind, so a place
   set up before D9 can still print the right words.
 - Typed extra line: trimmed, up to 50 characters, drawn as text (never HTML); not saved (typed each visit).
+- Nothing on top of the QR (owner, 2026-12-13: no "aqona" mark in its middle, unlike the mockups). The Aqona
+  wordmark sits at the bottom; a Pro/Max logo sits next to the place's name, as on today's poster.
 - QR: drawn from the same QR library already on the page, at the exact pixel size, error correction H,
   with a white quiet zone of at least 4 modules.
 - Fonts: the page waits for Anton, Inter and Space Grotesk to load before drawing; if they fail, it draws with
