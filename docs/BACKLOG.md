@@ -34,9 +34,8 @@ Status: `[ ]` to do · `[~]` in progress · `[x]` done · `(owner)` = a task onl
   alerts are off), the customer's row says "Can't reach phone. Call #N." Owner decided: the customer page stays
   as it is.
 - [ ] **A6. Account safety** (owner). Turn on 2FA for the Cloudflare account and every super-admin Google account.
-- [ ] **A7. Safe deploys** (owner). Every merge to `main` deploys the live site (Cloudflare Workers Builds) without
-  database changes; on 2026-11-29 that took the queue pages down until a rollback. Set the build's deploy command to
-  `npm run deploy` (Cloudflare dashboard → Workers → aqona → Settings → Build) so database changes run first.
+- [x] **A7. Safe deploys.** The Workers Builds deploy command for `main` is now `npm run deploy` (2026-12-13), so
+  database migrations run before every deploy; a failed migration stops the deploy. Checked with a rebuild of `main`.
 - [x] **A8. Free plan: 300 tickets a day.** A nudge, not a wall (#57): customers keep getting numbers (up to the
   999-a-day cap); the owner and staff see the count and an upgrade nudge past 300.
 
