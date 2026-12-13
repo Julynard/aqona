@@ -57,6 +57,11 @@
   tr.void td{text-decoration:line-through;color:var(--mute)}
   .small{font-size:12px;color:var(--mute)}
   .busytag{display:inline-block;margin-left:6px;padding:1px 6px;border-radius:4px;background:#FEF3C7;color:#92400E;font-size:12px;font-weight:800}
+  .pics{display:flex;flex-wrap:wrap;gap:12px;margin-top:8px}
+  .pic{width:120px}
+  .pic a{display:block;height:120px;border:1px solid var(--line);border-radius:6px;background:var(--ground);overflow:hidden}
+  .pic img{width:100%;height:100%;object-fit:contain;display:block}
+  .pic .btn{width:100%;margin-top:6px}
   .offtag{display:inline-block;margin-left:6px;padding:1px 6px;border-radius:4px;background:#FEE4E2;color:#B42318;font-size:12px;font-weight:800}
   .st{font-weight:800;white-space:nowrap}.st.active{color:var(--ok)}.st.grace{color:#B45309}.st.free{color:var(--mute)}
   .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px}
@@ -110,6 +115,11 @@
       <div class="row" style="justify-content:space-between"><b id="offState"></b><button class="btn sm" id="offBtn"></button></div>
       <div class="small" id="offRenew" style="margin-top:6px"></div>
       <div class="small" id="offHistory" style="margin-top:6px"></div>
+    </div>
+    <!-- Backlog D5/D7: remove one menu photo or promo without turning the shop off -->
+    <div class="card pad" id="picsCard" style="margin-bottom:16px">
+      <b>Menu photos</b><div class="pics" id="menuPics"></div>
+      <div style="margin-top:14px"><b>Promos</b></div><div class="pics" id="promoPics"></div>
     </div>
     <div class="card tablewrap" style="margin-bottom:16px"><table>
       <thead><tr><th>Plan</th><th>From</th><th>To</th><th>Amount</th><th>How</th><th>Reference / note</th><th>By</th><th></th></tr></thead>
@@ -249,8 +259,24 @@ async function loadShop(id){
       [['renew-paid', 'Renew now (paid)'], ['renew-failed', 'Renew now (failed)'], ['end', 'End subscription'], ['skip-grace', 'Skip grace']]
         .map(([a, l]) => '<button class="btn sm" data-sim="' + a + '" data-sub="' + esc(s.id) + '">' + l + '</button>').join('') + '</span>' : '') + '</td></tr>').join('');
   renderOff(d);
+  renderPics(d);
   fillPay();
 }
+// ---------- Menu photos and promos: remove one ----------
+function renderPics(d){
+  const pic = (kind, x, paused) => '<div class="pic"><a href="' + esc(x.url) + '" target="_blank" rel="noopener" title="Open full size"><img src="' + esc(x.thumbUrl) + '" alt="" loading="lazy"></a>' +
+    (paused ? '<div class="small">Paused (over the plan)</div>' : '') + '<button class="btn sm bad" data-pic="' + kind + '" data-id="' + esc(x.id) + '">Remove</button></div>';
+  $('menuPics').innerHTML = (d.menu || []).map(x => pic('menu', x, false)).join('') || '<span class="small">No menu photos.</span>';
+  $('promoPics').innerHTML = (d.promos || []).map((x, i) => pic('promo', x, i >= d.promoLimit)).join('') || '<span class="small">No promos.</span>';
+}
+$('picsCard').onclick = async e => {
+  const b = e.target.closest('[data-pic]'); if (!b) return;
+  const what = b.dataset.pic === 'menu' ? 'menu photo' : 'promo';
+  const send = (r) => api('/shops/' + encodeURIComponent(SHOP.shop.id) + '/' + b.dataset.pic + '/' + b.dataset.id + '/remove', { reason: r });
+  if (await aqAsk({ tone: 'danger', icon: 'trash', kicker: 'Remove ' + what, title: 'Why remove this ' + what + '?', label: 'Reason',
+    hint: "Customers stop seeing it at once and it's deleted for good. The rest of the shop keeps working. The owner isn't told; the reason goes to the Worker logs.",
+    maxLength: 200, primary: 'Remove', busyLabel: 'Removing…', action: (r) => send(r) })) await loadShop(SHOP.shop.id);
+};
 // ---------- Turn a shop off / back on ----------
 function renderOff(d){
   const off = d.shop.off;

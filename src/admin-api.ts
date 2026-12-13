@@ -18,6 +18,8 @@ import { PAYMONGO_TEST_NOTE } from "./billing/providers.ts";
 import { currentSubscription, renewalOf } from "./billing/rules.ts";
 import { blockHistory, blockReasonProblem, markHandled, reportsList, setShopOff, shopsOff } from "./moderation.ts";
 import { forgetSlug, queuesOf } from "./queues.ts";
+import { MENU_LIST, PROMO_LIST, listPhotos, removePhoto } from "./photo-list.ts";
+import type { Photo, PhotoListSpec } from "./photo-list.ts";
 
 const DAY_MS = 86_400_000;
 const json = (obj: unknown, status = 200): Response => new Response(JSON.stringify(obj), { status, headers: { "Content-Type": "application/json", "Cache-Control": "no-store" } });
@@ -71,6 +73,14 @@ function shopView(s: ShopRow, periods: PeriodRow[], now: number) {
   return { ...s, state, paused: Math.max(0, s.counters - limitsFor(state.plan).queues) };
 }
 
+// Backlog D5/D7: an admin removes one menu photo or promo without turning the whole shop off.
+// The address names the list; the table comes only from this fixed map, never from input.
+export const ADMIN_PHOTO_LISTS: Readonly<Record<"menu" | "promo", PhotoListSpec>> = Object.freeze({ menu: MENU_LIST, promo: PROMO_LIST });
+export const ADMIN_PHOTO_REMOVE = /^\/api\/admin\/shops\/([^/]{1,80})\/(menu|promo)\/([a-f0-9]{12})\/remove$/;
+/** What the admin page shows for each photo: the full picture and the small one (the menu has no small copy). */
+export const adminPhotoView = (photos: readonly Photo[]): { id: string; url: string; thumbUrl: string }[] =>
+  photos.map((x) => ({ id: x.id, url: "/" + x.key, thumbUrl: "/" + (x.thumbKey ?? x.key) }));
+
 const num = (v: unknown): number => (typeof v === "number" ? v : typeof v === "string" && v.trim() ? Number(v) : NaN);
 
 export async function handleAdmin(request: Request, env: Env, session: SessionInfo | null): Promise<Response> {
@@ -90,9 +100,13 @@ export async function handleAdmin(request: Request, env: Env, session: SessionIn
   if ((m = p.match(/^\/api\/admin\/shops\/([^/]{1,80})$/)) && request.method === "GET") {
     const [shop] = await shopRows(env.DB, m[1]!);
     if (!shop) return json({ error: "No such shop." }, 404);
-    const [periods, subscriptions, off, history, busy] = await Promise.all([periodsOf(env.DB, shop.id), subscriptionsOf(env.DB, shop.id), shopsOff(env.DB, [shop.id]), blockHistory(env.DB, shop.id), passedDays(env.DB, manilaDay(now - 29 * DAY_MS), shop.id)]);
+    const [periods, subscriptions, off, history, busy, menu, promos] = await Promise.all([periodsOf(env.DB, shop.id), subscriptionsOf(env.DB, shop.id), shopsOff(env.DB, [shop.id]), blockHistory(env.DB, shop.id), passedDays(env.DB, manilaDay(now - 29 * DAY_MS), shop.id),
+      listPhotos(env.DB, MENU_LIST, shop.id), listPhotos(env.DB, PROMO_LIST, shop.id)]);
+    const view = shopView(shop, periods, now);
     return json({
-      shop: { ...shopView(shop, periods, now), off: off.has(shop.id), busy: busy.get(shop.id) ?? null }, periods, subscriptions, blockHistory: history,
+      shop: { ...view, off: off.has(shop.id), busy: busy.get(shop.id) ?? null }, periods, subscriptions, blockHistory: history,
+      // Promos past promoLimit are kept but paused (customers don't see them).
+      menu: adminPhotoView(menu), promos: adminPhotoView(promos), promoLimit: limitsFor(view.state.plan).promos,
       // Turning a shop off doesn't touch billing: the admin sees when it still renews by itself.
       autoRenew: renewalOf(currentSubscription(subscriptions, now)).autoRenew,
       next: { month: nextPeriod(periods, "month", now), year: nextPeriod(periods, "year", now) }, prices: PRICES,
@@ -132,6 +146,22 @@ export async function handleAdmin(request: Request, env: Env, session: SessionIn
 
   if ((m = p.match(/^\/api\/admin\/reports\/([0-9a-f-]{36})\/handled$/))) {
     return (await markHandled(env.DB, m[1]!, by, now)) ? json({ ok: true }) : json({ error: "No such open report." }, 404);
+  }
+
+  // Remove one menu photo or promo. The files go first, so even if the rest fails the picture is already gone
+  // for everyone (its address is public). No history table yet: who removed what, and why, goes to the Worker logs.
+  if ((m = p.match(ADMIN_PHOTO_REMOVE))) {
+    const [, workspaceId, kind, id] = m as unknown as [string, string, "menu" | "promo", string];
+    const problem = blockReasonProblem(body.reason);
+    if (problem) return json({ error: problem }, 400);
+    const spec = ADMIN_PHOTO_LISTS[kind];
+    const photo = (await listPhotos(env.DB, spec, workspaceId)).find((x) => x.id === id);
+    if (!photo) return json({ error: "That photo isn't on this shop." }, 404);
+    await env.LOGOS.delete(photo.thumbKey ? [photo.key, photo.thumbKey] : [photo.key]);
+    await removePhoto(env.DB, spec, workspaceId, id);
+    const reason = (body.reason as string).trim();
+    console.log("admin: removed a " + kind + " photo", JSON.stringify({ workspaceId, id, by, reason }));
+    return json({ ok: true });
   }
 
   // Turn a shop off or back on. Nothing is deleted; billing isn't touched.
