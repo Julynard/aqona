@@ -204,7 +204,7 @@
       <input id="name" name="name" maxlength="30" autocomplete="given-name" placeholder="Ana">
       <div id="nearPart" class="hide">
         <div class="note" style="margin-top:14px"><div class="body">
-          <b data-t="nearTitle">For people at the shop</b>
+          <b data-t="nearTitle">For people here</b>
           <span data-t="nearBody">When you tap "Take a number", allow location so we can check you're here. It's checked once and never saved.</span>
           <a href="#" id="codeLink" data-t="codeLink">No location? Use a code from the staff</a>
         </div></div>
@@ -225,7 +225,7 @@
       <div class="stubtext">
         <div style="font-size:15px;font-weight:800;line-height:1.35" data-t="noApp">No app. No sign-up. No phone number.</div>
         <div style="font-size:13px;line-height:1.4" data-t="notifyTurn">We'll notify this phone when it's your turn.</div>
-        <div style="font-size:12px">Powered by <span class="brand"><b>aqo</b>na</span> · <a class="reportLink" href="#" data-t="report">Report this shop</a></div>
+        <div style="font-size:12px">Powered by <span class="brand"><b>aqo</b>na</span> · <a class="reportLink" href="#" data-t="report">Report this place</a></div>
       </div>
     </div>
   </div>
@@ -281,7 +281,7 @@
     <div class="tear"><i></i></div>
     <div class="stub" style="height:96px;padding:8px 19px 12px">
       <div class="stubno ticketNo" style="font-size:44px;opacity:.35"></div>
-      <div class="stubtext"><div style="font-size:12px">Powered by <span class="brand"><b>aqo</b>na</span> · <a class="reportLink" href="#" data-t="report">Report this shop</a></div></div>
+      <div class="stubtext"><div style="font-size:12px">Powered by <span class="brand"><b>aqo</b>na</span> · <a class="reportLink" href="#" data-t="report">Report this place</a></div></div>
     </div>
   </div>
 
@@ -314,7 +314,7 @@
   </div>
   <div class="mvDots" id="menuDots" aria-hidden="true"></div>
   <div class="mvHint" data-t="menuHint">Swipe for more · tap to zoom</div>
-  <div class="mvPay" role="note"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#FFE58A" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z"/><path d="M9 12l2 2 4-4"/></svg><span><b data-t="menuPayB">Pay at the counter only</b><span data-t="menuPay">, in cash or the shop's GCash there. Never send money from this page.</span></span></div>
+  <div class="mvPay" role="note"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#FFE58A" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z"/><path d="M9 12l2 2 4-4"/></svg><span><b data-t="menuPayB">Pay at the counter only</b><span data-t="menuPay">, in cash or their GCash there. Never send money from this page.</span></span></div>
   <div class="mvBar hide" id="menuBar">
     <span class="anton" id="menuBarNo"></span>
     <div><b id="menuBarPlace"></b><span class="live"><span class="dot"></span><span data-t="menuBuzz">We'll buzz you, even here.</span></span></div>
@@ -334,7 +334,7 @@
     <div class="mvFailed hide" id="promoFailed" role="status" data-t="promoFailed">Couldn't load this promo.</div>
   </div>
   <div class="pvNav"><button type="button" class="prev" id="promoPrevBtn" data-click="promoPrev" data-t="promoPrev">Previous</button><button type="button" class="next" id="promoNextBtn" data-click="promoNext" data-t="promoNext">Next promo</button></div>
-  <div class="mvPay" role="note"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#FFE58A" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z"/><path d="M9 12l2 2 4-4"/></svg><span><b data-t="menuPayB">Pay at the counter only</b><span data-t="menuPay">, in cash or the shop's GCash there. Never send money from this page.</span></span></div>
+  <div class="mvPay" role="note"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#FFE58A" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z"/><path d="M9 12l2 2 4-4"/></svg><span><b data-t="menuPayB">Pay at the counter only</b><span data-t="menuPay">, in cash or their GCash there. Never send money from this page.</span></span></div>
   <div style="height:14px;flex:none"></div>
 </div>
 
@@ -375,7 +375,7 @@ const WORDS = {
     takeNumber: 'number',
     yourName: 'Your name',
     yourNameHint: '(optional, so staff can call you)',
-    nearTitle: 'For people at the shop',
+    nearTitle: 'For people here',
     nearBody: `When you tap "Take a number", allow location so we can check you're here. It's checked once and never saved.`,
     codeLink: 'No location? Use a code from the staff',
     todaysCode: "Today's code",
@@ -384,7 +384,7 @@ const WORDS = {
     taking: 'Taking a number…',
     noApp: 'No app. No sign-up. No phone number.',
     notifyTurn: "We'll notify this phone when it's your turn.",
-    report: 'Report this shop',
+    report: 'Report this place',
     noneAhead: 'No one ahead of you',
     ahead: '{n} ahead of you',
     aboutMin: 'about {n} min',
@@ -394,7 +394,7 @@ const WORDS = {
     errCheck: "We couldn't check this phone. Try again, or open this page in Chrome or Safari.",
     errCode: "That code didn't work. Check it with the staff.",
     errNoLoc: "We couldn't get your location. Allow location and try again, or ask the staff for today's code.",
-    errAway: "You seem to be away from the shop. Come to the counter, or ask the staff for today's code.",
+    errAway: "You seem to be too far away. Come to the counter, or ask the staff for today's code.",
     errJoin: 'Could not join. Please try again.',
     errOffline: 'No connection. Check your internet and try again.',
     placeTop: "You're",
@@ -449,16 +449,16 @@ const WORDS = {
     menuZoom: 'Zoom in or out',
     menuHint: 'Swipe for more · tap to zoom',
     menuPayB: 'Pay at the counter only',
-    menuPay: ", in cash or the shop's GCash there. Never send money from this page.",
+    menuPay: ", in cash or their GCash there. Never send money from this page.",
     menuBuzz: "We'll buzz you, even here.",
     menuMine: 'My ticket',
     menuPlace: '{n}{o} in line',
     menuFailed: "Couldn't load this photo.",
     promoTag: 'Promo',
-    promoToday: 'Today at {shop}',
+    promoToday: 'Today at {name}',
     promoTap: 'Tap to see it bigger',
     promoOf: 'Promo {i} of {n}',
-    promoAlt: 'Promo {i} of {n} from the shop',
+    promoAlt: 'Promo {i} of {n}',
     promoPrev: 'Previous',
     promoNext: 'Next promo',
     promoClose: 'Close promo',
@@ -472,7 +472,7 @@ const WORDS = {
     takeNumber: 'number',
     yourName: 'Pangalan mo',
     yourNameHint: '(optional, para matawag ka ng staff)',
-    nearTitle: 'Para sa mga nandito sa shop',
+    nearTitle: 'Para sa mga nandito',
     nearBody: 'Pag-tap mo ng "Kumuha ng number", i-allow ang location para makita naming nandito ka. Isang beses lang ito titingnan at hindi ise-save.',
     codeLink: 'Walang location? Gamitin ang code mula sa staff',
     todaysCode: 'Code ngayong araw',
@@ -481,7 +481,7 @@ const WORDS = {
     taking: 'Kumukuha ng number…',
     noApp: 'Walang app. Walang sign-up. Walang phone number.',
     notifyTurn: 'Aabisuhan namin ang phone na ito pag ikaw na.',
-    report: 'I-report ang shop',
+    report: 'I-report ang lugar na ito',
     noneAhead: "Walang nauuna sa 'yo",
     ahead: "{n} ang nauuna sa 'yo",
     aboutMin: 'mga {n} min',
@@ -491,7 +491,7 @@ const WORDS = {
     errCheck: 'Hindi namin ma-check ang phone na ito. Subukan ulit, o buksan ito sa Chrome o Safari.',
     errCode: 'Mali ang code. I-check ito sa staff.',
     errNoLoc: 'Hindi namin makuha ang location mo. I-allow ang location at subukan ulit, o humingi ng code sa staff.',
-    errAway: 'Mukhang malayo ka sa shop. Pumunta sa counter, o humingi ng code sa staff.',
+    errAway: 'Mukhang malayo ka. Pumunta sa counter, o humingi ng code sa staff.',
     errJoin: 'Hindi makakuha ng number. Subukan ulit.',
     errOffline: 'Walang connection. I-check ang internet mo at subukan ulit.',
     placeTop: 'Pang-',
@@ -546,16 +546,16 @@ const WORDS = {
     menuZoom: 'I-zoom',
     menuHint: 'I-swipe para sa iba · i-tap para i-zoom',
     menuPayB: 'Sa counter lang magbayad',
-    menuPay: ', cash man o GCash ng shop doon. Huwag magpadala ng pera mula sa page na ito.',
+    menuPay: ', cash man o GCash nila doon. Huwag magpadala ng pera mula sa page na ito.',
     menuBuzz: 'Ibu-buzz ka namin kahit nandito ka.',
     menuMine: 'Ticket ko',
     menuPlace: 'Ika-{n} sa pila',
     menuFailed: 'Hindi ma-load ang litratong ito.',
     promoTag: 'Promo',
-    promoToday: 'Ngayon sa {shop}',
+    promoToday: 'Ngayon sa {name}',
     promoTap: 'I-tap para lumaki',
     promoOf: 'Promo {i} sa {n}',
-    promoAlt: 'Promo {i} sa {n} ng shop',
+    promoAlt: 'Promo {i} sa {n}',
     promoPrev: 'Nakaraan',
     promoNext: 'Susunod na promo',
     promoClose: 'Isara ang promo',
@@ -1053,7 +1053,7 @@ $('promoImg').addEventListener('error', () => { if (!promoOpen()) return; show('
 function promoTexts(){
   if (!PROMOS.length) return;
   const n = PROMOS.length, i = (promoAt % n) + 1;
-  $('promoToday').textContent = SHOP ? t('promoToday', { shop: SHOP }) : t('promoTag');
+  $('promoToday').textContent = SHOP ? t('promoToday', { name: SHOP }) : t('promoTag');
   $('promoCard').setAttribute('aria-label', t('promoOf', { i, n }) + '. ' + t('promoTap'));
   $('promoThumb').alt = t('promoAlt', { i, n });
   $('promoImg').alt = t('promoAlt', { i, n });

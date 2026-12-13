@@ -234,6 +234,8 @@ try {
   ], false, { w: 1920, h: 1080 });
   await page("report form", Q + "/report", "", [["send without a reason says what's missing", `${q("#send")}.click()`, `${q("#err")}.textContent.includes("Pick")`]]);
   await page("counter page", Q + "/staff", owner, [
+    // D9: the shop was made without a kind (Other), so the counter page says "place" and Settings shows Other.
+    ["the counter page uses the place's word", "0", later(1500, `[...document.querySelectorAll('[data-word]')].every(e => e.textContent === 'place') && ${q("#placeKind")}.value === 'other'`)],
     // Aqona's own pop-up, never the browser's: Start a new day asks, Cancel and Esc close it without resetting.
     ["Start a new day asks in Aqona's pop-up, starting on Cancel", `window.__native = 0; window.confirm = window.prompt = window.alert = () => { window.__native = 1; }; ${q("[data-click=startNewDay]")}.click(); 0`,
       later(500, `${q("dialog.aqm")}.open && ${q("#aqmTitle")}.textContent === 'Start a new day now?' && ${q(".aqm .aqm-1")}.textContent === 'Start new day' && document.activeElement === ${q(".aqm .aqm-2")} && window.__native === 0`)],
@@ -328,6 +330,9 @@ try {
   } else check("test checkout made (PAYMENT_PROVIDER=simulated, PAYMENT_TEST_EVERYONE=1)", false, JSON.stringify(checkout));
   await page("onboarding", "/app", newcomer, [
     ["Continue with Free goes to the shop step", `${q("[data-click=onbStep][data-step='2']")}.click()`, `!${q("#onboard")}.classList.contains('hide')`],
+    // D9: six kinds, Other picked; picking Clinic changes the heading.
+    ["the kinds of place show, Other picked", "0", `document.querySelectorAll('#kinds .kind').length === 6 && ${q("#kinds [data-kind=other]")}.getAttribute('aria-pressed') === 'true' && ${q("#nameHead")}.textContent === "What's your place called?"`],
+    ["picking Clinic changes the heading", `${q("#kinds [data-kind=clinic]")}.click()`, `${q("#nameHead")}.textContent === "What's your clinic called?" && ${q("#kinds [data-kind=other]")}.getAttribute('aria-pressed') === 'false'`],
     ["the Wi-Fi box opens when ticked (change event)", `${q("#obWifiOn")}.click()`, `!${q("#obWifiBox")}.classList.contains('hide')`],
     ["Wi-Fi password Show/Hide works", `${q("#obPassShow")}.click()`, `${q("#obPass")}.type === 'text'`],
   ]);
@@ -361,7 +366,7 @@ try {
     "localStorage.removeItem('aqonaLang'); location.reload(); 0", `new Promise(r => setTimeout(() => r(document.documentElement.lang === 'en' && /Take a new number|in line|Your order/.test(document.body.innerText)), 2500))`]]);
   await site(Q + "/api/lang/" + ticket.id, "", { method: "POST", body: JSON.stringify({ lang: "fil" }) });
   // No English left on the Taglish screens (brand and names aside; "Powered by aqona" is the brand line).
-  const english = /\b(Take a|ahead of you|in line|Your order|Report this shop|Now calling|Preparing|Scan to join|What's wrong|Connecting|Keep this page|Please)\b/;
+  const english = /\b(Take a|ahead of you|in line|Your order|Report this place|Now calling|Preparing|Scan to join|What's wrong|Connecting|Keep this page|Please)\b/;
   for (const [what, path] of [["join page", Q], ["ticket", Q + "/t/" + ticket.id], ["TV", Q + "/display"], ["report form", Q + "/report"]] as const) {
     await page(`no English left: ${what}`, path, "", [["only Taglish on screen",
       "localStorage.setItem('aqonaLang', 'fil'); location.reload(); 0", `new Promise(r => setTimeout(() => { const m = (document.body.innerText + ' ' + document.title).match(${english}); window.__left = m && m[0]; r(!m); }, 2500))`]]);

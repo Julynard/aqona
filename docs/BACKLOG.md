@@ -34,9 +34,8 @@ Status: `[ ]` to do · `[~]` in progress · `[x]` done · `(owner)` = a task onl
   alerts are off), the customer's row says "Can't reach phone. Call #N." Owner decided: the customer page stays
   as it is.
 - [ ] **A6. Account safety** (owner). Turn on 2FA for the Cloudflare account and every super-admin Google account.
-- [ ] **A7. Safe deploys** (owner). Every merge to `main` deploys the live site (Cloudflare Workers Builds) without
-  database changes; on 2026-11-29 that took the queue pages down until a rollback. Set the build's deploy command to
-  `npm run deploy` (Cloudflare dashboard → Workers → aqona → Settings → Build) so database changes run first.
+- [x] **A7. Safe deploys.** The Workers Builds deploy command for `main` is now `npm run deploy` (2026-12-13), so
+  database migrations run before every deploy; a failed migration stops the deploy. Checked with a rebuild of `main`.
 - [x] **A8. Free plan: 300 tickets a day.** A nudge, not a wall (#57): customers keep getting numbers (up to the
   999-a-day cap); the owner and staff see the count and an upgrade nudge past 300.
 
@@ -86,9 +85,10 @@ Status: `[ ]` to do · `[~]` in progress · `[x]` done · `(owner)` = a task onl
   Shipped (#62). Spec: `docs/superpowers/specs/2026-12-05-promos-design.md`.
 - [x] **D7. Admin removes one promo** from `/admin` without turning the shop off (same as D5; the poster and its small
   copy are both deleted).
-- [ ] **D9. Neutral wording for queues that aren't shops** (barangay handouts, free dental missions, offices). "Shop" is
-  in onboarding ("Name your shop"), "Report this shop", the shop switcher and the plans. Like the Taglish option, a
-  counter or account could pick wording that fits ("office", "event", "place"). The sidebar already avoids it (Setup).
+- [x] **D9. Words that fit the place.** Onboarding asks "What kind of place is it?" (Shop or food, Clinic, Office,
+  Barangay or government, Event, Other) on the name step, Other picked by default; owners change it in Settings.
+  Owner and staff pages say "your clinic", "your office"…; customer pages never say "shop" (they use the place's name).
+  Spec: `docs/superpowers/specs/2026-12-13-place-kind-design.md`.
 - [ ] **D8. QR kit for government offices** (city hall, barangay hall, LTO, registrars). Today a counter already has
   "Download PNG" (the QR only) and "Print poster" (an A4 page). Offices need more:
   - A downloadable poster file (PNG or PDF) worded for offices, e.g. "Kumuha ng numero para sa Barangay Clearance",
@@ -118,6 +118,9 @@ Status: `[ ]` to do · `[~]` in progress · `[x]` done · `(owner)` = a task onl
 - Custom theme for paid plans.
 
 ## Code clean-ups (no decision needed)
+
+- [ ] `npm run smoke` stops at the PayMongo hourly-check step: `/__scheduled` on `wrangler dev` hangs, so the smoke run
+  ends with "fetch failed" (seen on `main` 2026-12-13, wrangler 4.165). The checks after it don't run until it's fixed.
 
 - [x] Strict CSP `script-src` with per-page nonces; no inline handlers (#55).
 - [x] `onclick="removeStaff(...)"` in the staff team list → `data-` attributes (#55).

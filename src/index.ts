@@ -215,7 +215,7 @@ async function handle(request: Request, env: Env, ctx: ExecutionContext): Promis
       }
       // Staff over the plan's people limit (newest first) can't use any counter until the shop renews.
       if (staffPaused(role, session.user.id, access!.overLimit)) {
-        const why = "Your access to this shop is paused until the owner renews the plan.";
+        const why = "Your access here is paused until the owner renews the plan.";
         return isPage(route.forward) ? html(`<!doctype html><meta charset=utf-8><p>${why}</p>`, 402) : json({ error: why }, 402);
       }
     }
@@ -231,11 +231,11 @@ async function handle(request: Request, env: Env, ctx: ExecutionContext): Promis
   return new Response("Not found", { status: 404 });
 }
 
-/** "This shop is unavailable": the page, or the API answer every page knows. */
+/** "This page is unavailable": the page, or the API answer every page knows. */
 function unavailable(row: QueueRow, forward: string): Response {
   return isPage(forward)
     ? html(fill(UNAVAILABLE_HTML, { REPORT: `/q/${row.slug}/report` }), 403)
-    : json({ error: "unavailable", message: "This shop is unavailable." }, 403);
+    : json({ error: "unavailable", message: "This page is unavailable." }, 403);
 }
 /** Thrown when the queue itself refuses because the shop is off. */
 class ShopOff extends Error {}

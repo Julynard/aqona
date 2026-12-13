@@ -155,11 +155,14 @@ const cookieB = await devLogin(`smoke-b-${run}@example.com`, B);
 check("email-code sign-in gives a session", !!cookieA && !!cookieB);
 const meEmpty = await (await site("/api/app/me", cookieA)).json() as { workspaces: unknown[] };
 check("a new account has no workspace yet", meEmpty.workspaces.length === 0);
+const badKind = await site("/api/app/onboard", cookieA, { method: "POST", body: JSON.stringify({ businessName: `Smoke Shop ${run}`, kind: "nope" }) });
+check("onboarding with an unknown kind of place is refused (400), nothing made", badKind.status === 400 &&
+  ((await (await site("/api/app/me", cookieA)).json()) as { workspaces: unknown[] }).workspaces.length === 0, String(badKind.status));
 const badWifi = await site("/api/app/onboard", cookieA, { method: "POST", body: JSON.stringify({ businessName: `Smoke Shop ${run}`, wifi: { ssid: "Guest", pass: "short" } }) });
 check("onboarding with a too-short Wi-Fi password is refused (400)", badWifi.status === 400, String(badWifi.status));
 const onboardA = await (await site("/api/app/onboard", cookieA, { method: "POST", body: JSON.stringify({ businessName: `Smoke Shop ${run}`, yourName: "Ana" }) })).json() as { slug: string; workspaceId: string };
 check("Start free creates a workspace and its queue", /^smoke-shop-/.test(onboardA.slug ?? ""), JSON.stringify(onboardA));
-await site("/api/app/onboard", cookieB, { method: "POST", body: JSON.stringify({ businessName: `Other Shop ${run}` }) });
+await site("/api/app/onboard", cookieB, { method: "POST", body: JSON.stringify({ businessName: `Other Shop ${run}`, kind: "clinic" }) });
 Q = `/q/${onboardA.slug}`;
 COOKIE = cookieA;
 check("no Wi-Fi at onboarding: the poster has no Wi-Fi box data", (await pageText("/qr")).includes("const WIFI = null;"));
@@ -404,6 +407,19 @@ staff.close();
 // setPlan("pro") adds 30 days of free Pro from now; setPlan("free") voids every period of the shop.
 const localSql = (sql: string) => execFileSync("npx", ["wrangler", "d1", "execute", "aqona", "--local", "--command", sql], { stdio: "ignore" });
 const WS_SQL = WS.replace(/'/g, "");
+// ---------- kind of place (D9): words on the owner and staff pages ----------
+type KindWs = { id: string; role: string; kind: string; word: string };
+const kindsOf = async (cookie: string): Promise<KindWs[]> => ((await (await site("/api/app/me", cookie)).json()) as { workspaces: KindWs[] }).workspaces;
+const placeKind = (kind: unknown, cookie = cookieA, workspaceId = WS) => site("/api/app/place-kind", cookie, { method: "POST", body: JSON.stringify({ workspaceId, kind }) });
+check("onboarding without a kind = Other (word: place)", (await kindsOf(cookieA)).find((w) => w.id === WS)?.word === "place");
+const bOwn = (await kindsOf(cookieB)).find((w) => w.role === "owner")!;
+check("onboarding with Clinic: the word is clinic", bOwn.kind === "clinic" && bOwn.word === "clinic", JSON.stringify(bOwn));
+const gov = await placeKind("government");
+check("owner sets Barangay or government: the word is office", gov.ok && ((await gov.json()) as { word: string }).word === "office" && (await kindsOf(cookieA)).find((w) => w.id === WS)?.kind === "government");
+check("unknown kind refused (400)", (await placeKind("nope")).status === 400);
+localSql(`update "organization" set metadata = 'not json' where id = '${WS_SQL}'`);
+check("a shop with no stored kind (or odd metadata) says shop", (await kindsOf(cookieA)).find((w) => w.id === WS)?.word === "shop");
+check("setting a kind over odd metadata works", (await placeKind("shop")).ok && (await kindsOf(cookieA)).find((w) => w.id === WS)?.kind === "shop");
 const setPeriod = (startsAt: number, endsAt: number) => localSql(
   `update "plan_period" set voided_at = ${Date.now()}, voided_by = 'smoke' where workspace_id = '${WS_SQL}' and voided_at is null; ` +
   `insert into "plan_period" (id, workspace_id, plan, cycle, starts_at, ends_at, amount_php, method, recorded_by, created_at) ` +
@@ -469,6 +485,8 @@ const wsB = meHB.workspaces.find((w) => w.id === WS)!;
 check("accepting lands on the picked counter", wsB.home === c2id && acc2.slug === wsB.queues.find((q) => q.id === c2id)!.slug, JSON.stringify(acc2));
 check("owner moves B to the first counter", (await site("/api/app/home-counter", cookieA, { method: "POST", body: JSON.stringify({ workspaceId: WS, userId: bId, counterId: q1id }) })).ok);
 check("B now opens to the first counter", ((await (await site("/api/app/me", cookieB)).json()) as typeof meHB).workspaces.find((w) => w.id === WS)!.home === q1id);
+check("staff see the place's word too", (await kindsOf(cookieB)).find((w) => w.id === WS)?.word === "shop");
+check("staff can't change the kind (403)", (await placeKind("clinic", cookieB)).status === 403 && (await kindsOf(cookieA)).find((w) => w.id === WS)?.kind === "shop");
 check("the owner has no home counter to pick (404)", (await site("/api/app/home-counter", cookieA, { method: "POST", body: JSON.stringify({ workspaceId: WS, userId: team2.members.find((m) => m.email !== emailB)!.userId, counterId: q1id }) })).status === 404);
 // ---------- menu photos (every plan; B is staff on A's shop here) ----------
 const putMenu = (bytes: Uint8Array, type = "image/png", size = "w=1&h=1", cookie = cookieA) =>
@@ -835,7 +853,7 @@ const meBill = async (): Promise<MeBill> => ((await (await site("/api/app/me", c
     const reportPage = await (await pub("/report")).text();
     check("report page: the four reasons and the privacy line", ["It's fake or a scam", "The name or content is offensive", "It's spam", "Something else"].every((x) => reportPage.includes(x)) &&
       reportPage.includes("Don't type your name, phone number or other personal details.") && parses(scripts(reportPage)));
-    check("the join page links to the report form", (await (await pub("")).text()).includes("Report this shop"));
+    check("the join page links to the report form", (await (await pub("")).text()).includes("Report this place"));
     const repIp = `10.8.${run.length}.${Date.now() % 250}`;
     const saved = await report({ reason: "fake", details: `smoke ${run}` }, repIp);
     check("a report is saved", saved.ok, `${saved.status} ${await saved.clone().text()}`);
@@ -875,7 +893,7 @@ const meBill = async (): Promise<MeBill> => ((await (await site("/api/app/me", c
     const meA = (await (await site("/api/app/me", cookieA)).json()) as { workspaces: { id: string; blocked: boolean }[] };
     check("the owner's dashboard knows the shop is off", meA.workspaces.find((w) => w.id === WS)?.blocked === true);
     const joinPageOff = await pub("");
-    check("off: the join page says unavailable (403) with the report link", joinPageOff.status === 403 && (await joinPageOff.text()).includes("This shop is unavailable.") );
+    check("off: the join page says unavailable (403) with the report link", joinPageOff.status === 403 && (await joinPageOff.text()).includes("This page is unavailable.") );
     const offJoin = await join();
     check("off: taking a number is refused", offJoin.status === 403 && ((await offJoin.json()) as { error: string }).error === "unavailable");
     for (const [what, r] of [

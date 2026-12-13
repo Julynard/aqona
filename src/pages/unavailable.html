@@ -22,9 +22,9 @@
   <div class="langbar" role="group" aria-label="Language">
     <button type="button" data-click="setLang" data-lang="en" aria-pressed="true">EN</button><button type="button" data-click="setLang" data-lang="fil" aria-pressed="false">FIL</button>
   </div>
-  <h1 data-t="title">This shop is unavailable.</h1>
+  <h1 data-t="title">This page is unavailable.</h1>
   <p data-t="sub">You can't take a number here right now.</p>
-  <a class="report" href="__REPORT__" data-t="report">Report this shop</a>
+  <a class="report" href="__REPORT__" data-t="report">Report this place</a>
 </main>
 <script nonce="__NONCE__">
 const ACTIONS = {
@@ -41,15 +41,15 @@ for (const type of ['click', 'change', 'input', 'submit']) document.addEventList
 // Words in English or Taglish. The shop is off, so its counter can't be asked: the phone's own choice, else English.
 const WORDS = {
   en: {
-    title: 'This shop is unavailable.',
+    title: 'This page is unavailable.',
     sub: "You can't take a number here right now.",
-    report: 'Report this shop',
+    report: 'Report this place',
     pageTitle: 'Unavailable',
   },
   fil: {
-    title: 'Hindi available ang shop na ito.',
+    title: 'Hindi available ang page na ito.',
     sub: 'Hindi ka makakakuha ng number dito ngayon.',
-    report: 'I-report ang shop',
+    report: 'I-report ang lugar na ito',
     pageTitle: 'Hindi available',
   },
 };
