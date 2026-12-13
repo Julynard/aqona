@@ -47,11 +47,20 @@ Status: `[ ]` to do · `[~]` in progress · `[x]` done · `(owner)` = a task onl
 - [x] **B3. Admin screen.** `/admin`: shops, record outside payments, give free time, void, payments, sign-ups (#51).
 - [x] **B4. Checkout with auto-renew.** Card or Maya through PayMongo Subscriptions (no GCash: PayMongo
   Subscriptions don't support it). Built and tested with test payments (#52) and against PayMongo's docs (#53).
-- [ ] **B4a. Real PayMongo test run.** Waiting on PayMongo support to turn on Subscriptions for the account (case
-  a83bfe90, 2026-11-29). Then run the 11 test cases in #53 and fix any field names their docs got wrong.
+- [ ] **B4a. Real PayMongo test run.** Blocked on B6. PayMongo replied (2026-12-13, case a83bfe90): Individual
+  accounts can't use the Subscriptions API; recurring card payments need a Registered Business account. Their steps:
+  1. Upgrade the PayMongo account to Registered Business (dashboard) and send the business documents (needs B6).
+  2. Ask for Cards and Maya under Settings → Payment Methods once the upgrade is approved.
+  3. Pass their risk and compliance review for recurring billing.
+  4. A public website with business information, pricing, policies and support contact details (pricing is on the
+     home page; policies and contact are B5).
+  5. Then write to PayMongo again for the Subscriptions API review.
+  Then run the 11 test cases in #53 and fix any field names their docs got wrong. Until then, money comes in through
+  the admin's "Record outside payment".
 - [ ] **B5. Terms page and privacy notice** (draft PR #30). Waiting on the owner's public contact inbox and address.
+  PayMongo also needs these (B4a step 4).
 - [ ] **B6. Business registration** (owner). DTI and BIR before charging money. This is a small cost; check the
-  current fees.
+  current fees. PayMongo card and Maya auto-renew needs it too (B4a).
 
 ## C. Max plan features (build when a shop asks)
 
@@ -68,12 +77,14 @@ Status: `[ ]` to do · `[~]` in progress · `[x]` done · `(owner)` = a task onl
 - [ ] **D3. Sign-in and email screens** from the design canvas (after email sending exists).
 - [x] **D4. Menu photos.** Owners add up to 5 menu photos (every plan; was 10 until 2026-12-06); customers browse them from Take a number
   and their ticket, with a "Pay at the counter only" warning. Photos with a QR code are refused. Needs migration 0011.
-- [ ] **D5. Admin removes one menu photo** from `/admin` without turning the shop off. Worth it once there are paying
-  shops, where a switch-off stops a real queue.
+- [x] **D5. Admin removes one menu photo** from `/admin` without turning the shop off. The shop page shows the menu
+  photos and promos with a Remove button; the admin gives a reason. No history table yet: who, what and why go to the
+  Worker logs. The owner isn't told.
 - [x] **D6. Promos.** The shop's promo posters under the ticket and on the TV: 1 on Free, up to 3 on Pro and Max;
   extra ones are kept but paused after a downgrade. Promos with a QR code are refused. Needs migration 0012.
   Shipped (#62). Spec: `docs/superpowers/specs/2026-12-05-promos-design.md`.
-- [ ] **D7. Admin removes one promo** from `/admin` without turning the shop off (same reason as D5).
+- [x] **D7. Admin removes one promo** from `/admin` without turning the shop off (same as D5; the poster and its small
+  copy are both deleted).
 - [x] **D9. Words that fit the place.** Onboarding asks "What kind of place is it?" (Shop or food, Clinic, Office,
   Barangay or government, Event, Other) on the name step, Other picked by default; owners change it in Settings.
   Owner and staff pages say "your clinic", "your office"…; customer pages never say "shop" (they use the place's name).

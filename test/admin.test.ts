@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { monthStart, signupsByDay, isMoneyReceived } from "../src/admin-api.ts";
+import { ADMIN_PHOTO_LISTS, ADMIN_PHOTO_REMOVE, adminPhotoView, monthStart, signupsByDay, isMoneyReceived } from "../src/admin-api.ts";
+import { MENU_LIST, PROMO_LIST } from "../src/photo-list.ts";
 import { PAYMONGO_TEST_NOTE } from "../src/billing/providers.ts";
 
 test("month start is Manila midnight on the 1st", () => {
@@ -26,4 +27,22 @@ test("only real payments count as money received", () => {
   assert.equal(isMoneyReceived({ ...p, method: "simulated" }), false);
   assert.equal(isMoneyReceived({ ...p, method: "comp", amountPhp: 0 }), false);
   assert.equal(isMoneyReceived({ ...p, voidedAt: 1 }), false);
+});
+
+test("admin photo removal: only the menu and promo lists, only photo-shaped ids", () => {
+  const m = "/api/admin/shops/ws_1/promo/0123456789ab/remove".match(ADMIN_PHOTO_REMOVE);
+  assert.deepEqual(m?.slice(1), ["ws_1", "promo", "0123456789ab"]);
+  assert.equal(ADMIN_PHOTO_LISTS.menu, MENU_LIST);
+  assert.equal(ADMIN_PHOTO_LISTS.promo, PROMO_LIST);
+  for (const bad of ["/api/admin/shops/ws_1/logo/0123456789ab/remove", "/api/admin/shops/ws_1/menu/0123456789AB/remove",
+    "/api/admin/shops/ws_1/menu/0123456789a/remove", "/api/admin/shops/ws_1/menu_photo/0123456789ab/remove", "/api/admin/shops/a/b/menu/0123456789ab/remove"]) {
+    assert.equal(ADMIN_PHOTO_REMOVE.test(bad), false, bad);
+  }
+});
+
+test("admin photo view: full picture and small copy (the menu's small copy is the photo itself)", () => {
+  assert.deepEqual(adminPhotoView([
+    { id: "a", key: "promo/ws/x.png", width: 1, height: 1, thumbKey: "promo/ws/y.webp" },
+    { id: "b", key: "menu/ws/z.jpg", width: 1, height: 1, thumbKey: null },
+  ]), [{ id: "a", url: "/promo/ws/x.png", thumbUrl: "/promo/ws/y.webp" }, { id: "b", url: "/menu/ws/z.jpg", thumbUrl: "/menu/ws/z.jpg" }]);
 });

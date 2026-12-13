@@ -928,6 +928,23 @@ const meBill = async (): Promise<MeBill> => ((await (await site("/api/app/me", c
     check("reports show the shop is off", (await openReps()).find((r) => r.details === `smoke ${run}`)?.off === 1);
     check("admin turns the shop back on", (await adminPost(`/api/admin/shops/${WS}/unblock`, {})).ok);
     check("on again: taking a number works", (await join()).ok);
+    // D5/D7: remove one menu photo or promo without turning the shop off.
+    type Pics = { menu: { id: string; url: string; thumbUrl: string }[]; promos: { id: string; url: string; thumbUrl: string }[]; promoLimit: number };
+    const pics = async () => (await (await site("/api/admin/shops/" + WS, cookieAdmin)).json()) as Pics;
+    const picsBefore = await pics();
+    check("admin sees the shop's menu photos and promos", picsBefore.menu.length > 0 && picsBefore.promos.length > 0 && typeof picsBefore.promoLimit === "number", JSON.stringify(picsBefore));
+    const removePic = (kind: string, id: string, reason = "smoke removal", cookie = cookieAdmin) => adminPost(`/api/admin/shops/${WS}/${kind}/${id}/remove`, { reason }, cookie);
+    check("owners can't use the admin photo removal (404)", (await removePic("menu", picsBefore.menu[0]!.id, "x", cookieA)).status === 404);
+    check("admin photo removal needs a reason (400)", (await removePic("menu", picsBefore.menu[0]!.id, "  ")).status === 400);
+    check("admin removing a made-up photo -> 404", (await removePic("menu", "0123456789ab")).status === 404);
+    check("admin removing a menu photo through the promo list -> 404", (await removePic("promo", picsBefore.menu[0]!.id)).status === 404);
+    check("admin removes a menu photo; its file is gone", (await removePic("menu", picsBefore.menu[0]!.id)).ok && (await fetch(B + picsBefore.menu[0]!.url)).status === 404);
+    check("admin removes a promo; both files are gone", (await removePic("promo", picsBefore.promos[0]!.id)).ok &&
+      (await fetch(B + picsBefore.promos[0]!.url)).status === 404 && (await fetch(B + picsBefore.promos[0]!.thumbUrl)).status === 404);
+    const picsAfter = await pics();
+    check("the removed photos left the lists, the others stayed", picsAfter.menu.length === picsBefore.menu.length - 1 && picsAfter.promos.length === picsBefore.promos.length - 1 &&
+      !picsAfter.menu.some((x) => x.id === picsBefore.menu[0]!.id) && !picsAfter.promos.some((x) => x.id === picsBefore.promos[0]!.id));
+    check("the shop stays on after photo removals", (await join()).ok);
     const hist = ((await (await site("/api/admin/shops/" + WS, cookieAdmin)).json()) as { blockHistory: { action: string; reason: string }[]; shop: { off: boolean } });
     check("the switch history shows off then on, with the reason", hist.shop.off === false && hist.blockHistory[0]?.action === "on" && hist.blockHistory[1]?.action === "off" && hist.blockHistory[1]?.reason === `smoke fake shop ${run}`);
     check("mark handled moves a report to handled", (await adminPost(`/api/admin/reports/${mine!.id}/handled`, {})).ok &&
