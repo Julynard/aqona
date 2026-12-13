@@ -3,7 +3,8 @@
 //   npm run smoke -- http://host:port
 // It signs up throwaway accounts with email codes read from the LOCAL database, so it only works
 // against `wrangler dev` (EMAIL_MODE=console). Never point it at the live site.
-import { execFileSync } from "node:child_process";
+import { execFile, execFileSync } from "node:child_process";
+import { promisify } from "node:util";
 import { readFileSync } from "node:fs";
 import { createHmac } from "node:crypto";
 import { createServer } from "node:http";
@@ -406,8 +407,12 @@ staff.close();
 
 // ---------- branding (paid plans) ----------
 // A shop's plan comes from its paid periods; here they are written straight in the local database.
-// setPlan("pro") adds 30 days of free Pro from now; setPlan("free") voids every period of the shop.
-const localSql = (sql: string) => execFileSync("npx", ["wrangler", "d1", "execute", "aqona", "--local", "--command", sql], { stdio: "ignore" });
+// setPlan("pro") adds 30 days of free Pro from now; setPlan("free") voids every period of the shop (await both).
+// Async on purpose: a blocking call (execFileSync) freezes Node for ~2 s each, and several in a row went past the dev
+// server's 15 s idle limit; the server then closed pooled connections Node couldn't notice, and the next fetch failed
+// with "other side closed".
+const execFileAsync = promisify(execFile);
+const localSql = async (sql: string): Promise<void> => { await execFileAsync("npx", ["wrangler", "d1", "execute", "aqona", "--local", "--command", sql]); };
 const WS_SQL = WS.replace(/'/g, "");
 // ---------- kind of place (D9): words on the owner and staff pages ----------
 type KindWs = { id: string; role: string; kind: string; word: string };
@@ -419,7 +424,7 @@ check("onboarding with Clinic: the word is clinic", bOwn.kind === "clinic" && bO
 const gov = await placeKind("government");
 check("owner sets Barangay or government: the word is office", gov.ok && ((await gov.json()) as { word: string }).word === "office" && (await kindsOf(cookieA)).find((w) => w.id === WS)?.kind === "government");
 check("unknown kind refused (400)", (await placeKind("nope")).status === 400);
-localSql(`update "organization" set metadata = 'not json' where id = '${WS_SQL}'`);
+await localSql(`update "organization" set metadata = 'not json' where id = '${WS_SQL}'`);
 check("a shop with no stored kind (or odd metadata) says shop", (await kindsOf(cookieA)).find((w) => w.id === WS)?.word === "shop");
 check("setting a kind over odd metadata works", (await placeKind("shop")).ok && (await kindsOf(cookieA)).find((w) => w.id === WS)?.kind === "shop");
 // Print kit (D8): the poster page knows the kind of place, the counter's language and the slug.
@@ -440,7 +445,7 @@ const PNG = Uint8Array.from(atob("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAA
 check("branding on Free -> 402", (await brandPost({ accent: "#0F766E", paper: "#D3EFEA" })).status === 402);
 check("logo upload on Free -> 402", (await putLogo(PNG, "image/png")).status === 402);
 check("another shop's owner can't see the branding (403)", (await site("/api/app/branding?workspaceId=" + WS, cookieB)).status === 403);
-setPlan("pro");
+await setPlan("pro");
 check("too light a main colour is refused", (await brandPost({ accent: "#FFE58A", paper: "#D3EFEA" })).status === 400);
 check("a broken colour is refused", (await brandPost({ accent: "#0F766E;}", paper: "#D3EFEA" })).status === 400);
 check("owner saves branding on Pro", (await brandPost({ accent: "#0F766E", paper: "#D3EFEA" })).ok);
@@ -460,9 +465,9 @@ check("customer page shows the logo", (await pageText("")).includes(logo));
 check("owner removes the logo", ((await (await brandPost({ accent: "#0F766E", paper: "#D3EFEA", removeLogo: true })).json()) as { logo: string }).logo === "");
 check("removed logo is gone (404)", (await fetch(B + logo)).status === 404);
 check("odd logo addresses -> 404", (await fetch(B + "/logo/../wrangler.jsonc")).status === 404 && (await fetch(B + "/logo/x")).status === 404);
-setPlan("free");
+await setPlan("free");
 check("reports on Free -> 402", (await site("/api/app/reports?workspaceId=" + WS, cookieA)).status === 402);
-setPlan("pro");
+await setPlan("pro");
 check("another shop's owner can't see reports (403)", (await site("/api/app/reports?workspaceId=" + WS, cookieB)).status === 403);
 interface ReportJson { customers: number; days: { customers: number }[]; queues: unknown[]; span: number; noShows: number }
 const rep1 = await (await site("/api/app/reports?workspaceId=" + WS, cookieA)).json() as ReportJson;
@@ -532,7 +537,7 @@ check("deleted menu photo is gone (404)", (await fetch(B + menu1[0]!.url)).statu
 check("odd menu addresses -> 404", (await fetch(B + "/menu/../wrangler.jsonc")).status === 404 && (await fetch(B + "/menu/x")).status === 404);
 const MENU_URL = (await menuOf())[0]!.url; // kept for the turned-off checks below
 // A gap in the order (e.g. after two deletes at once): a new photo still goes last, never beside another.
-localSql(`update "menu_photo" set position = 2 where workspace_id = '${WS_SQL}'`);
+await localSql(`update "menu_photo" set position = 2 where workspace_id = '${WS_SQL}'`);
 const gapPhoto = await putMenu(PNG);
 const gapId = ((await gapPhoto.json()) as { photo: { id: string } }).photo.id;
 const gapPos = (JSON.parse(execFileSync("npx", ["wrangler", "d1", "execute", "aqona", "--local", "--json", "--command",
@@ -542,9 +547,9 @@ await menuDelete(gapId);
 const otherSlug = ((await (await site("/api/app/me", cookieB)).json()) as { workspaces: { id: string; queues: { slug: string }[] }[] }).workspaces.find((w) => w.id !== WS)!.queues[0]!.slug;
 check("another shop's join page doesn't show this menu", !(await (await fetch(B + "/q/" + otherSlug)).text()).includes(MENU_URL));
 // The live database missing migration 0011 (the 2026-11-29 outage): the customer page still opens, with no menu.
-localSql('alter table "menu_photo" rename to "menu_photo_hidden"');
+await localSql('alter table "menu_photo" rename to "menu_photo_hidden"');
 const noTable = await fetch(B + Q);
-localSql('alter table "menu_photo_hidden" rename to "menu_photo"');
+await localSql('alter table "menu_photo_hidden" rename to "menu_photo"');
 check("without the menu table the join page still opens, with no menu", noTable.status === 200 && (await noTable.text()).includes("const MENU = [];"), String(noTable.status));
 // ---------- promos (Free 1, Pro up to 3; B is staff on A's shop here) ----------
 const putPromo = (full: Blob | null, thumb: Blob | null, size = "w=2&h=3", cookie = cookieA) => {
@@ -559,7 +564,7 @@ const promosOf = async (): Promise<PromoJson> => (await (await site("/api/app/pr
 const promoOrder = (ids: string[], cookie = cookieA) => site("/api/app/promos/order", cookie, { method: "PUT", body: JSON.stringify({ workspaceId: WS, ids }) });
 const promoDelete = (id: string, cookie = cookieA) => site("/api/app/promos/photo/" + id + "?workspaceId=" + WS, cookie, { method: "DELETE" });
 const promoList = async (): Promise<{ url: string }[]> => ((await (await fetch(B + Q + "/api/promos")).json()) as { promos: { url: string }[] }).promos;
-setPlan("free");
+await setPlan("free");
 check("staff can't see the promos (403)", (await site("/api/app/promos?workspaceId=" + WS, cookieB)).status === 403);
 check("staff can't add promos (403)", (await putPromo(png(), png(), "w=2&h=3", cookieB)).status === 403);
 check("staff can't reorder promos (403)", (await promoOrder([], cookieB)).status === 403);
@@ -576,7 +581,7 @@ check("Free: owner adds a promo", (await putPromo(png(), png())).ok);
 const secondPromo = await putPromo(png(), png());
 const secondErr = ((await secondPromo.json()) as { error: string }).error;
 check("Free: a 2nd promo -> 409, saying Pro shows 3", secondPromo.status === 409 && secondErr.includes("Pro shows up to 3"), secondErr);
-setPlan("pro");
+await setPlan("pro");
 const p2 = await putPromo(png(), png()), p3 = await putPromo(png(), png()), p4 = await putPromo(png(), png());
 const pro = await promosOf();
 check("Pro: 3 promos, a 4th -> 409", p2.ok && p3.ok && p4.status === 409 && pro.photos.length === 3 && pro.limit === 3 && pro.paused === "", JSON.stringify(pro));
@@ -586,7 +591,7 @@ check("owner reorders promos", (await promoOrder(pro.photos.map((x) => x.id).rev
 check("stale promo order -> 409", (await promoOrder([pro.photos[0]!.id])).status === 409);
 check("the join page lists the first promo", (await pageText("")).includes(pro.photos[2]!.url));
 check("the TV's promo list has all 3 on Pro", (await promoList()).length === 3);
-setPlan("free");
+await setPlan("free");
 const down = await promosOf();
 const listed = await promoList();
 check("after a downgrade only the first promo reaches customers", listed.length === 1 && listed[0]!.url === pro.photos[2]!.url && (await pageText("")).includes(pro.photos[2]!.url) && !(await pageText("")).includes(pro.photos[0]!.url), JSON.stringify(listed));
@@ -597,11 +602,11 @@ check("owner deletes a promo, both files go", (await promoDelete(pro.photos[0]!.
 check("odd promo addresses -> 404", (await fetch(B + "/promo/../wrangler.jsonc")).status === 404 && (await fetch(B + "/promo/x")).status === 404);
 const PROMO_URL = (await promosOf()).photos[0]!.url; // kept for the turned-off checks below
 check("another shop's join page doesn't show these promos", !(await (await fetch(B + "/q/" + otherSlug)).text()).includes(PROMO_URL));
-localSql('alter table "promo_photo" rename to "promo_photo_hidden"');
+await localSql('alter table "promo_photo" rename to "promo_photo_hidden"');
 const noPromoTable = await fetch(B + Q);
-localSql('alter table "promo_photo_hidden" rename to "promo_photo"');
+await localSql('alter table "promo_photo_hidden" rename to "promo_photo"');
 check("without the promo table the join page still opens, with no promos", noPromoTable.status === 200 && (await noPromoTable.text()).includes("const PROMOS = [];"), String(noPromoTable.status));
-setPlan("pro");
+await setPlan("pro");
 check("owner removes B again", (await site("/api/app/members/remove", cookieA, { method: "POST", body: JSON.stringify({ workspaceId: WS, userId: bId }) })).ok);
 check("reports for an unknown counter -> 404", (await site("/api/app/reports?workspaceId=" + WS + "&queueId=nope", cookieA)).status === 404);
 // ---------- activity log (paid plans) ----------
@@ -619,7 +624,7 @@ check("activity log: a header sent from outside can't fake who did it", await (a
 const csv = await site("/api/app/log?workspaceId=" + WS + "&format=csv", cookieA);
 check("activity log downloads as CSV", csv.ok && (csv.headers.get("Content-Type") ?? "").startsWith("text/csv") && (await csv.text()).startsWith("Time,Counter,Ticket,What,Who"));
 check("another shop's owner can't see the activity log (403)", (await site("/api/app/log?workspaceId=" + WS, cookieB)).status === 403);
-setPlan("free");
+await setPlan("free");
 check("activity log on Free -> 402", (await site("/api/app/log?workspaceId=" + WS, cookieA)).status === 402);
 check("back on Free, the shop's colours stop showing", !(await pageText("")).includes("--accent:#0F766E"));
 
@@ -629,7 +634,7 @@ check("back on Free, the shop's colours stop showing", !(await pageText("")).inc
   interface MeWs { id: string; plan: string; billing: { status: string }; banner: string | null; queues: { id: string; slug: string; paused: boolean }[] }
   const meWs = async (): Promise<MeWs> => ((await (await site("/api/app/me", cookieA)).json()) as { workspaces: MeWs[] }).workspaces.find((w) => w.id === WS)!;
   const joinAt = (q: string) => site(q + "/api/join", "", { method: "POST", body: "{}", headers: asPhone() });
-  setPlan("pro");
+  await setPlan("pro");
   const add = await site("/api/app/queues", cookieA, { method: "POST", body: JSON.stringify({ workspaceId: WS, name: "Smoke Two" }) });
   const q2 = (await add.json()) as { id: string; slug: string };
   const Q2 = `/q/${q2.slug}`;
@@ -637,12 +642,12 @@ check("back on Free, the shop's colours stop showing", !(await pageText("")).inc
   const j2 = await joinAt(Q2);
   const t2 = ((await j2.clone().json()) as TicketJson).id;
   check("Pro: a customer joins the second counter", j2.ok);
-  setPeriod(Date.now() - 33 * DAY, Date.now() - 3 * DAY);
+  await setPeriod(Date.now() - 33 * DAY, Date.now() - 3 * DAY);
   const grace = await meWs();
   check("plan ended 3 days ago: still Pro, in grace", grace.plan === "pro" && grace.billing.status === "grace", JSON.stringify(grace));
   check("grace: owner sees the renew banner", /^Your free Pro time ended on .+\. Renew by .+, or extra counters pause\.$/.test(grace.banner ?? ""), String(grace.banner));
   check("grace: the second counter still takes customers", (await joinAt(Q2)).ok);
-  setPeriod(Date.now() - 40 * DAY, Date.now() - 10 * DAY);
+  await setPeriod(Date.now() - 40 * DAY, Date.now() - 10 * DAY);
   const after = await meWs();
   check("plan ended 10 days ago: back on Free", after.plan === "free" && after.billing.status === "free", JSON.stringify(after));
   check("after grace: the newest counter is paused, the first is not",
@@ -661,10 +666,10 @@ check("back on Free, the shop's colours stop showing", !(await pageText("")).inc
   check("paused counter's poster says so", (await (await site(Q2 + "/qr", cookieA)).text()).includes("const PAUSED = true;"));
   check("a customer already waiting at a paused counter can still be notified", (await site(Q2 + "/api/buzz/" + t2, cookieA, { method: "POST" })).ok);
   check("their ticket page still works", (await site(Q2 + "/t/" + t2)).status === 200);
-  setPlan("pro");
+  await setPlan("pro");
   check("paying again turns the counter back on", (await joinAt(Q2)).ok);
   await site("/api/app/queues/" + q2.id, cookieA, { method: "DELETE" });
-  setPlan("free");
+  await setPlan("free");
 }
 
 // ---------- billing: test checkout and auto-renew (needs PAYMENT_PROVIDER=simulated) ----------
@@ -745,7 +750,7 @@ const meBill = async (): Promise<MeBill> => ((await (await site("/api/app/me", c
   await billPost("/resume", { workspaceId: WS }); // keep Max for the admin checks
   // A subscription with a provider this build can't reach is never changed only in our database.
   const wsB = ((await (await site("/api/app/me", cookieB)).json()) as { workspaces: { id: string; role: string }[] }).workspaces.find((w) => w.role === "owner")!.id;
-  localSql(`insert into billing_subscription (id, workspace_id, provider, provider_ref, plan, cycle, status, cancel_at_period_end, starts_at, created_by, created_at, updated_at) values (lower(hex(randomblob(16))), '${wsB.replace(/'/g, "")}', 'paymongo', 'subs_down_${run}', 'pro', 'month', 'active', 0, ${Date.now() - 60_000}, 'smoke', ${Date.now()}, ${Date.now()})`);
+  await localSql(`insert into billing_subscription (id, workspace_id, provider, provider_ref, plan, cycle, status, cancel_at_period_end, starts_at, created_by, created_at, updated_at) values (lower(hex(randomblob(16))), '${wsB.replace(/'/g, "")}', 'paymongo', 'subs_down_${run}', 'pro', 'month', 'active', 0, ${Date.now() - 60_000}, 'smoke', ${Date.now()}, ${Date.now()})`);
   const downCancel = await billPost("/cancel", { workspaceId: wsB }, cookieB);
   check("cancelling while PayMongo can't be reached is refused with a message (502)", downCancel.status === 502 && ((await downCancel.json()) as { error?: string }).error?.includes("couldn't reach PayMongo") === true);
   check("...and auto-renew stays on here", (await (await site("/api/app/billing?workspaceId=" + wsB, cookieB)).json() as BillingJson).current?.cancelAtPeriodEnd === false);
@@ -780,7 +785,7 @@ const meBill = async (): Promise<MeBill> => ((await (await site("/api/app/me", c
     check("test payments don't count as money received", (await total()) === total0, `${total0} -> ${await total()}`);
     check("subscription ended: grace", (await tm(maxSub.id, "end")).ok && (await meBill()).billing.status === "grace" && (await billing()).subscriptions.find((x) => x.id === maxSub.id)?.status === "ended");
     check("skip past grace: Free", (await tm(maxSub.id, "skip-grace")).ok && (await meBill()).plan === "free");
-    setPlan("free"); // start the admin checks from Free
+    await setPlan("free"); // start the admin checks from Free
     const planOfA = async () => ((await (await site("/api/app/me", cookieA)).json()) as { workspaces: { id: string; plan: string }[] }).workspaces.find((w) => w.id === WS)!.plan;
     const signedOut = await site("/admin");
     check("signed out: /admin -> the admin sign-in page", signedOut.status === 302 && signedOut.headers.get("location") === "/admin/login", String(signedOut.status));
@@ -837,14 +842,14 @@ const meBill = async (): Promise<MeBill> => ((await (await site("/api/app/me", c
     check("300 tickets on a Free counter: all given, nothing recorded yet", last === 300 && (await busyOf()) === null, String(last));
     // Before migration 0010 (or if the database write fails), ticket 301 must still be given and the admin list
     // must still load; the day is just not recorded.
-    localSql('drop table if exists "ticket_allowance_day"');
+    await localSql('drop table if exists "ticket_allowance_day"');
     const key301 = [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, "0")).join("");
     const join301 = () => site(`/q/${shopD.slug}/api/join`, "", { method: "POST", headers: asPhone(), body: JSON.stringify({ key: key301 }) });
     const t301 = await join301();
     check("ticket 301 on Free is still given (the queue keeps going), even if recording the day fails", t301.ok && ((await t301.clone().json()) as TicketJson).num === 301, String(t301.status));
     const shopsNoTable = await site("/api/admin/shops", cookieAdmin);
     check("the admin shop list still loads if recording isn't set up", shopsNoTable.ok, String(shopsNoTable.status));
-    localSql(readFileSync("migrations/0010_ticket_allowance.sql", "utf8").replace(/--[^\n]*\n/g, ""));
+    await localSql(readFileSync("migrations/0010_ticket_allowance.sql", "utf8").replace(/--[^\n]*\n/g, ""));
     // The phone retries the same ticket (same key): now the day is recorded, and only once.
     await join301();
     await new Promise((r) => setTimeout(r, 500));
@@ -916,14 +921,14 @@ const meBill = async (): Promise<MeBill> => ((await (await site("/api/app/me", c
     const offPage = await (await pub("")).text();
     check("off: the unavailable page checks back by itself (so it recovers when the shop is on again)", offPage.includes("location.reload") && parses(scripts(offPage)));
     // Another server whose cached address lookup still says "on" (up to 30 s): the queue itself knows it's off.
-    localSql(`delete from shop_block where workspace_id = '${WS_SQL}'`);
+    await localSql(`delete from shop_block where workspace_id = '${WS_SQL}'`);
     await new Promise((r) => setTimeout(r, 31_000)); // the cached lookup (30 s) now says "on", as on another server
     check("off, stale lookup: the queue itself refuses calls", (await pub("/api/status/" + w2.id)).status === 403 && (await join()).status === 403);
     check("off, stale lookup: the join page says unavailable", (await pub("")).status === 403);
     const late = new Socket("/ws/display", "");
     check("off, stale lookup: a new live connection is refused", await late.opened.then(() => false, () => true));
     check("off, stale lookup: Aqona's admins still get in", (await site(Q + "/api/state", cookieAdmin)).ok);
-    localSql(`insert into shop_block (workspace_id, reason, blocked_by, blocked_at) values ('${WS_SQL}', 'smoke', 'smoke', ${Date.now()})`);
+    await localSql(`insert into shop_block (workspace_id, reason, blocked_by, blocked_at) values ('${WS_SQL}', 'smoke', 'smoke', ${Date.now()})`);
     check("off: the report form still works", (await pub("/report")).ok && (await report({ reason: "other", details: "still there" }, repIp + "9")).ok);
     check("reports show the shop is off", (await openReps()).find((r) => r.details === `smoke ${run}`)?.off === 1);
     check("admin turns the shop back on", (await adminPost(`/api/admin/shops/${WS}/unblock`, {})).ok);
@@ -961,7 +966,7 @@ const HOOK_SECRET = process.env.PAYMONGO_WEBHOOK_SECRET ?? "";
 if (!HOOK_SECRET) console.log("SKIP PayMongo webhook checks: set PAYMONGO_WEBHOOK_SECRET for both npm run dev and the smoke test");
 else {
   const hookRef = `subs_smoke_${run}`;
-  localSql(`insert into billing_subscription (id, workspace_id, provider, provider_ref, plan, cycle, status, cancel_at_period_end, starts_at, created_by, created_at, updated_at) values (lower(hex(randomblob(16))), '${WS_SQL}', 'paymongo', '${hookRef}', 'pro', 'month', 'pending', 0, ${Date.now()}, 'smoke', ${Date.now()}, ${Date.now()})`);
+  await localSql(`insert into billing_subscription (id, workspace_id, provider, provider_ref, plan, cycle, status, cancel_at_period_end, starts_at, created_by, created_at, updated_at) values (lower(hex(randomblob(16))), '${WS_SQL}', 'paymongo', '${hookRef}', 'pro', 'month', 'pending', 0, ${Date.now()}, 'smoke', ${Date.now()}, ${Date.now()})`);
   const hook = (body: string, sig?: string) => fetch(B + "/api/billing/webhook/paymongo", { method: "POST", headers: { "Content-Type": "application/json", ...(sig === undefined ? {} : { "Paymongo-Signature": sig }) }, body });
   const signed = (body: string, secret = HOOK_SECRET) => { const t = String(Math.floor(Date.now() / 1000)); return `t=${t},te=${createHmac("sha256", secret).update(t + "." + body).digest("hex")},li=`; };
   const event = (id: string, type: string, data: unknown) => JSON.stringify({ data: { id, type: "event", attributes: { type, livemode: false, created_at: Math.floor(Date.now() / 1000), data } } });
@@ -998,7 +1003,7 @@ else {
     return b.current?.status === "active" && ps.length === 2 && ps[1]!.startsAt === (b.payments as unknown as { endsAt: number; method: string; startsAt: number }[]).filter((x) => x.method === "paymongo").sort((x, y) => x.startsAt - y.startsAt)[0]!.endsAt;
   })());
   // A plan change, then Cancel auto-renew, then Turn auto-renew back on: the owner gets their current plan back.
-  localSql(`update billing_subscription set next_plan = 'max', next_cycle = 'year' where provider_ref = '${hookRef}'`);
+  await localSql(`update billing_subscription set next_plan = 'max', next_cycle = 'year' where provider_ref = '${hookRef}'`);
   check("a coming plan change shows in Billing", (await billing()).scheduled?.plan === "max");
   let mark = pmCalls.length;
   check("cancel auto-renew with a change coming: accepted", (await billPost("/cancel", { workspaceId: WS })).ok);
@@ -1017,20 +1022,20 @@ else {
   check("cancelled at PayMongo: cancelled here", (await send(event(`evt_f_${run}`, "subscription.updated", { id: hookRef, type: "subscription", attributes: { status: "cancelled" } }))).body.result === "applied" && (await billing()).current === null);
   // The hourly check: a cancelled auto-renew whose charge is under 36 hours away is stopped at PayMongo even
   // without PayMongo's notice; one further away is left for later.
-  const seedMarked = (ref: string, endsIn: number) => {
-    localSql(`insert into billing_subscription (id, workspace_id, provider, provider_ref, plan, cycle, status, cancel_at_period_end, starts_at, created_by, created_at, updated_at) values ('${ref}', '${WS_SQL}', 'paymongo', '${ref}', 'pro', 'month', 'active', 1, ${Date.now() - 864e5}, 'smoke', ${Date.now() - 864e5}, ${Date.now() - 864e5})`);
-    localSql(`insert into plan_period (id, workspace_id, plan, cycle, starts_at, ends_at, amount_php, method, subscription_id, reference, recorded_by, created_at) values ('p-${ref}', '${WS_SQL}', 'pro', 'month', ${Date.now() - 864e5}, ${Date.now() + endsIn}, 299, 'paymongo', '${ref}', 'inv-${ref}', 'paymongo', ${Date.now()})`);
+  const seedMarked = async (ref: string, endsIn: number) => {
+    await localSql(`insert into billing_subscription (id, workspace_id, provider, provider_ref, plan, cycle, status, cancel_at_period_end, starts_at, created_by, created_at, updated_at) values ('${ref}', '${WS_SQL}', 'paymongo', '${ref}', 'pro', 'month', 'active', 1, ${Date.now() - 864e5}, 'smoke', ${Date.now() - 864e5}, ${Date.now() - 864e5})`);
+    await localSql(`insert into plan_period (id, workspace_id, plan, cycle, starts_at, ends_at, amount_php, method, subscription_id, reference, recorded_by, created_at) values ('p-${ref}', '${WS_SQL}', 'pro', 'month', ${Date.now() - 864e5}, ${Date.now() + endsIn}, 299, 'paymongo', '${ref}', 'inv-${ref}', 'paymongo', ${Date.now()})`);
   };
   const soonRef = `subs_soon_${run}`, laterRef = `subs_later_${run}`;
-  seedMarked(soonRef, 10 * 3_600_000); seedMarked(laterRef, 10 * 86_400_000);
+  await seedMarked(soonRef, 10 * 3_600_000); await seedMarked(laterRef, 10 * 86_400_000);
   // Unpaid checkouts: the hourly check asks PayMongo about those older than an hour.
   const seedPending = (ref: string, age: number) => localSql(`insert into billing_subscription (id, workspace_id, provider, provider_ref, plan, cycle, status, cancel_at_period_end, starts_at, created_by, created_at, updated_at) values ('${ref}', '${WS_SQL}', 'paymongo', '${ref}', 'pro', 'month', 'pending', 0, ${Date.now() - age}, 'smoke', ${Date.now() - age}, ${Date.now() - age})`);
   const droppedRef = `subs_dropped_${run}`, waitingRef = `subs_waiting_${run}`, freshRef = `subs_dropped_fresh_${run}`;
-  seedPending(droppedRef, 25 * 3_600_000); seedPending(waitingRef, 2 * 3_600_000); seedPending(freshRef, 10 * 60_000);
+  await seedPending(droppedRef, 25 * 3_600_000); await seedPending(waitingRef, 2 * 3_600_000); await seedPending(freshRef, 10 * 60_000);
   // A renewal due two hours ago with nothing recorded: the hourly check reads it from PayMongo.
   const lateRef = `subs_late_${run}`;
-  seedMarked(lateRef, -2 * 3_600_000);
-  localSql(`update billing_subscription set cancel_at_period_end = 0, next_charge_at = ${Date.now() - 2 * 3_600_000} where id = '${lateRef}'`);
+  await seedMarked(lateRef, -2 * 3_600_000);
+  await localSql(`update billing_subscription set cancel_at_period_end = 0, next_charge_at = ${Date.now() - 2 * 3_600_000} where id = '${lateRef}'`);
   mark = pmCalls.length;
   const cron = await fetch(B + "/__scheduled?cron=17+*+*+*+*");
   if (cron.status === 404) { console.log("FAIL hourly check: run the dev server with --test-scheduled (npm run dev does)"); fails++; }
@@ -1044,19 +1049,19 @@ else {
     check("hourly check: a renewal whose notice was lost is read from PayMongo and recorded", lateRecorded && (await statusOf(lateRef)) === "active");
     check("hourly check: a checkout under an hour old isn't asked about yet", !pmCalls.slice(mark).some((c) => c.includes(freshRef)) && (await statusOf(freshRef)) === "pending");
   }
-  localSql(`update billing_subscription set status = 'canceled' where id in ('${laterRef}', '${waitingRef}', '${freshRef}', '${lateRef}')`);
+  await localSql(`update billing_subscription set status = 'canceled' where id in ('${laterRef}', '${waitingRef}', '${freshRef}', '${lateRef}')`);
   // A first payment recorded once but cut short before its status was saved: PayMongo's retry finishes it.
   const retryRef = `subs_retry_${run}`, retryId = `retry-${run}`;
-  localSql(`insert into billing_subscription (id, workspace_id, provider, provider_ref, plan, cycle, status, cancel_at_period_end, starts_at, created_by, created_at, updated_at) values ('${retryId}', '${WS_SQL}', 'paymongo', '${retryRef}', 'pro', 'month', 'pending', 0, ${Date.now()}, 'smoke', ${Date.now()}, ${Date.now()})`);
-  localSql(`insert into plan_period (id, workspace_id, plan, cycle, starts_at, ends_at, amount_php, method, subscription_id, reference, recorded_by, created_at) values ('p-retry-${run}', '${WS_SQL}', 'pro', 'month', ${Date.now()}, ${Date.now() + 30 * 86_400_000}, 299, 'paymongo', '${retryId}', 'inv_r_${run}', 'paymongo', ${Date.now()})`);
+  await localSql(`insert into billing_subscription (id, workspace_id, provider, provider_ref, plan, cycle, status, cancel_at_period_end, starts_at, created_by, created_at, updated_at) values ('${retryId}', '${WS_SQL}', 'paymongo', '${retryRef}', 'pro', 'month', 'pending', 0, ${Date.now()}, 'smoke', ${Date.now()}, ${Date.now()})`);
+  await localSql(`insert into plan_period (id, workspace_id, plan, cycle, starts_at, ends_at, amount_php, method, subscription_id, reference, recorded_by, created_at) values ('p-retry-${run}', '${WS_SQL}', 'pro', 'month', ${Date.now()}, ${Date.now() + 30 * 86_400_000}, 299, 'paymongo', '${retryId}', 'inv_r_${run}', 'paymongo', ${Date.now()})`);
   check("a retried first payment counts once and still turns auto-renew on", (await send(event(`evt_r_${run}`, "subscription.invoice.paid", invoice(`inv_r_${run}`, retryRef)))).body.result === "duplicate" &&
     (await billing()).subscriptions.find((x) => x.id === retryId)?.status === "active");
   await send(event(`evt_r2_${run}`, "subscription.updated", { id: retryRef, type: "subscription", attributes: { status: "cancelled" } }));
 
   // A paid subscription, its next charge 20 days away.
   const ordRef = `subs_order_${run}`;
-  localSql(`insert into billing_subscription (id, workspace_id, provider, provider_ref, plan, cycle, status, cancel_at_period_end, starts_at, created_by, created_at, updated_at, next_charge_at) values ('${ordRef}', '${WS_SQL}', 'paymongo', '${ordRef}', 'pro', 'month', 'active', 0, ${Date.now()}, 'smoke', ${Date.now()}, ${Date.now()}, ${Date.now() + 20 * 86_400_000})`);
-  localSql(`insert into plan_period (id, workspace_id, plan, cycle, starts_at, ends_at, amount_php, method, subscription_id, reference, recorded_by, created_at) values ('p-o1-${run}', '${WS_SQL}', 'pro', 'month', ${Date.now()}, ${Date.now() + 20 * 86_400_000}, 299, 'paymongo', '${ordRef}', 'inv_o1_${run}', 'paymongo', ${Date.now()})`);
+  await localSql(`insert into billing_subscription (id, workspace_id, provider, provider_ref, plan, cycle, status, cancel_at_period_end, starts_at, created_by, created_at, updated_at, next_charge_at) values ('${ordRef}', '${WS_SQL}', 'paymongo', '${ordRef}', 'pro', 'month', 'active', 0, ${Date.now()}, 'smoke', ${Date.now()}, ${Date.now()}, ${Date.now() + 20 * 86_400_000})`);
+  await localSql(`insert into plan_period (id, workspace_id, plan, cycle, starts_at, ends_at, amount_php, method, subscription_id, reference, recorded_by, created_at) values ('p-o1-${run}', '${WS_SQL}', 'pro', 'month', ${Date.now()}, ${Date.now() + 20 * 86_400_000}, 299, 'paymongo', '${ordRef}', 'inv_o1_${run}', 'paymongo', ${Date.now()})`);
   // A notice about an invoice that's already paid (late, or sent again) announces nothing: auto-renew can still be turned back on.
   await send(event(`evt_o1_${run}`, "subscription.invoice.finalized", invoice(`inv_o1_${run}`, ordRef, "open")));
   mark = pmCalls.length;
@@ -1064,8 +1069,8 @@ else {
     (await billPost("/cancel", { workspaceId: WS })).ok && (await billing()).current?.cancelAtPeriodEnd === true && !pmCalls.slice(mark).some((c) => c.includes(ordRef)) &&
     (await billPost("/resume", { workspaceId: WS })).ok && (await billing()).current?.cancelAtPeriodEnd === false, JSON.stringify(pmCalls.slice(mark)));
   // A renewal at the new plan's price recorded once but cut short before the plan switched: the retry switches it.
-  localSql(`update billing_subscription set next_plan = 'max', next_cycle = 'month' where id = '${ordRef}'`);
-  localSql(`insert into plan_period (id, workspace_id, plan, cycle, starts_at, ends_at, amount_php, method, subscription_id, reference, recorded_by, created_at) values ('p-o2-${run}', '${WS_SQL}', 'max', 'month', ${Date.now() + 20 * 86_400_000}, ${Date.now() + 50 * 86_400_000}, 999, 'paymongo', '${ordRef}', 'inv_o2_${run}', 'paymongo', ${Date.now()})`);
+  await localSql(`update billing_subscription set next_plan = 'max', next_cycle = 'month' where id = '${ordRef}'`);
+  await localSql(`insert into plan_period (id, workspace_id, plan, cycle, starts_at, ends_at, amount_php, method, subscription_id, reference, recorded_by, created_at) values ('p-o2-${run}', '${WS_SQL}', 'max', 'month', ${Date.now() + 20 * 86_400_000}, ${Date.now() + 50 * 86_400_000}, 999, 'paymongo', '${ordRef}', 'inv_o2_${run}', 'paymongo', ${Date.now()})`);
   const maxInvoice = { id: `inv_o2_${run}`, type: "invoice", attributes: { amount: 99900, currency: "PHP", resource_id: ordRef, status: "paid" } };
   check("a retried renewal still switches to the new plan", (await send(event(`evt_o2_${run}`, "subscription.invoice.paid", maxInvoice))).body.result === "duplicate" && await (async () => {
     const b = await billing();
@@ -1080,10 +1085,10 @@ else {
   // PayMongo not answering at all (no reply) gives the same clear message as an error reply. (Its renewal notice
   // came, so Cancel calls PayMongo at once.)
   const goneRef = `subs_gone_${run}`;
-  localSql(`insert into billing_subscription (id, workspace_id, provider, provider_ref, plan, cycle, status, cancel_at_period_end, starts_at, created_by, created_at, updated_at, renewal_notice_at) values ('${goneRef}', '${WS_SQL}', 'paymongo', '${goneRef}', 'pro', 'month', 'active', 0, ${Date.now()}, 'smoke', ${Date.now()}, ${Date.now()}, ${Date.now()})`);
+  await localSql(`insert into billing_subscription (id, workspace_id, provider, provider_ref, plan, cycle, status, cancel_at_period_end, starts_at, created_by, created_at, updated_at, renewal_notice_at) values ('${goneRef}', '${WS_SQL}', 'paymongo', '${goneRef}', 'pro', 'month', 'active', 0, ${Date.now()}, 'smoke', ${Date.now()}, ${Date.now()}, ${Date.now()})`);
   const goneCancel = await billPost("/cancel", { workspaceId: WS });
   check("PayMongo not answering at all: 502 with a clear message", goneCancel.status === 502 && ((await goneCancel.json()) as { error?: string }).error?.includes("couldn't reach PayMongo") === true, String(goneCancel.status));
-  localSql(`update billing_subscription set status = 'canceled' where id = '${goneRef}'`);
+  await localSql(`update billing_subscription set status = 'canceled' where id = '${goneRef}'`);
 }
 
 // ---------- Taglish for customers (D2): the counter's language, and each ticket's own ----------
@@ -1143,7 +1148,7 @@ check("account delete needs DELETE typed", (await site("/api/app/account", cooki
 const delDown = await site("/api/app/account", cookieB, { method: "DELETE", body: JSON.stringify({ confirm: "DELETE" }) });
 check("account delete is refused with a message while PayMongo can't stop auto-renew (409)", delDown.status === 409 && ((await delDown.json()) as { error?: string }).error?.startsWith("We couldn't stop your plan's auto-renew") === true, String(delDown.status));
 check("...and the account still works", (await site("/api/app/me", cookieB)).ok);
-localSql(`update billing_subscription set status = 'canceled' where provider = 'paymongo' and provider_ref = 'subs_down_${run}'`);
+await localSql(`update billing_subscription set status = 'canceled' where provider = 'paymongo' and provider_ref = 'subs_down_${run}'`);
 for (const [who, c] of [["A", cookieA], ["B", cookieB]] as const) {
   check(`account ${who} deleted`, (await site("/api/app/account", c, { method: "DELETE", body: JSON.stringify({ confirm: "DELETE" }) })).ok);
   check(`account ${who}'s session no longer works`, (await site("/api/app/me", c)).status === 401);
