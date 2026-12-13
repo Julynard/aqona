@@ -141,3 +141,14 @@ test("a paid invoice's time comes from PayMongo", async () => {
   const { f } = fake([["GET /v1/subscriptions/subs_7", 200, { data: { id: "subs_7", attributes: { status: "active", latest_invoice: { id: "inv_2", status: "paid", amount: 29900, updated_at: 1_700_000_000 } } } }]]);
   assert.equal((await paymongoClient("sk_test_k", "https://api.paymongo.test", f).subscription("subs_7")).invoice?.paidAt, 1_700_000_000_000);
 });
+
+test("PayMongo that never answers gives up after the time limit (the hourly check can't hang)", async () => {
+  // A fetch that waits until it's aborted, like a server that accepts the connection and never replies.
+  const f = ((_u: string, init?: RequestInit) => new Promise<Response>((_ok, no) => {
+    init?.signal?.addEventListener("abort", () => no(init.signal!.reason));
+  })) as unknown as typeof fetch;
+  const t = Date.now();
+  await assert.rejects(paymongoClient("sk_test_k", "https://api.paymongo.test", f, 50).subscription("subs_x"),
+    (e: unknown) => e instanceof PayMongoError && e.status === 503 && e.code === "unreachable");
+  assert.ok(Date.now() - t < 2000);
+});
