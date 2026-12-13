@@ -218,7 +218,7 @@ export class QueueDO extends DurableObject<Env> {
     const actor = decodeActor(request.headers.get(ACTOR_HEADER));
     let m: RegExpMatchArray | null;
     if (offRefuses(this.off, p, request.headers.get(ADMIN_HEADER) === "1")) {
-      return json({ error: "unavailable", message: "This shop is unavailable." }, 403);
+      return json({ error: "unavailable", message: "This page is unavailable." }, 403);
     }
 
     if (p === "/ws/staff") return this.#acceptSocket(request, "staff", () => this.staffState());

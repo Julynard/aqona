@@ -600,7 +600,7 @@ export class QueueCore {
       const { shopLat: la, shopLng: ln } = input;
       if (la === null && ln === null) { s.shopLat = null; s.shopLng = null; }
       else if (isNum(la) && isNum(ln) && Math.abs(la) <= 90 && Math.abs(ln) <= 180) { s.shopLat = la; s.shopLng = ln; }
-      else return { ok: false, error: "The shop's location must be a latitude and longitude" };
+      else return { ok: false, error: "The location must be a latitude and longitude" };
     }
     if (input.nearbyOnly !== undefined) {
       if (typeof input.nearbyOnly !== "boolean") return { ok: false, error: "nearbyOnly must be true or false" };

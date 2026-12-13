@@ -109,6 +109,9 @@ Status: `[ ]` to do · `[~]` in progress · `[x]` done · `(owner)` = a task onl
 
 ## Code clean-ups (no decision needed)
 
+- [ ] `npm run smoke` stops at the PayMongo hourly-check step: `/__scheduled` on `wrangler dev` hangs, so the smoke run
+  ends with "fetch failed" (seen on `main` 2026-12-13, wrangler 4.165). The checks after it don't run until it's fixed.
+
 - [x] Strict CSP `script-src` with per-page nonces; no inline handlers (#55).
 - [x] `onclick="removeStaff(...)"` in the staff team list → `data-` attributes (#55).
 - [x] The comment at the top of `src/plans.ts` now lists every limit that is checked (#57).
