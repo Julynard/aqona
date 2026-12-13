@@ -120,8 +120,8 @@ Status: `[ ]` to do · `[~]` in progress · `[x]` done · `(owner)` = a task onl
 
 ## Code clean-ups (no decision needed)
 
-- [ ] `npm run smoke` stops at the PayMongo hourly-check step: `/__scheduled` on `wrangler dev` hangs, so the smoke run
-  ends with "fetch failed" (seen on `main` 2026-12-13, wrangler 4.165). The checks after it don't run until it's fixed.
+- [x] `npm run smoke` runs to the end again (#79): `localSql` blocked Node past the dev server's 15 s idle limit, so a
+  pooled connection died unnoticed. PayMongo calls now also time out after 15 s (#80).
 
 - [x] Strict CSP `script-src` with per-page nonces; no inline handlers (#55).
 - [x] `onclick="removeStaff(...)"` in the staff team list → `data-` attributes (#55).
