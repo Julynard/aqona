@@ -416,9 +416,9 @@
         <div style="flex:1 1 280px;display:flex;flex-direction:column;gap:12px">
           <div style="font-size:14px;font-weight:700">Customers scan this to join</div>
           <div style="font-size:18px;font-weight:800;word-break:break-all">__JOIN__</div>
-          <div style="font-size:14px;color:var(--soft);line-height:1.5">This address never changes, so printed posters keep working.</div>
+          <div style="font-size:14px;color:var(--soft);line-height:1.5">This address never changes, so printed posters keep working. The print kit has an A4 poster, a standee, a tarpaulin and a sticker, ready for the print shop.</div>
           <div class="row" style="margin-top:6px">
-            <a class="btn acc" href="__BASE__/qr" target="_blank" rel="noopener">Print poster</a>
+            <a class="btn acc" href="__BASE__/qr" target="_blank" rel="noopener">Open print kit</a>
             <button class="btn" data-click="downloadQr">Download PNG</button>
             <button class="btn" data-click="copyLink">Copy link</button>
           </div>
@@ -773,7 +773,7 @@ const LOCKED = {
 // Staff see Home and the Setup pages they use (display screen, QR); the rest is the owner's.
 const navGroups = (canManage, plan) => [
   ['Home', [['home','Home'], ['queue','Counter']]],
-  ['Setup', canManage ? [['team','Team'], ['display','Display screen'], ['qr','QR & poster'], ['menu','Menu'], ['promos','Promos'], ['branding','Branding',1]] : [['display','Display screen'], ['qr','QR & poster']]],
+  ['Setup', canManage ? [['team','Team'], ['display','Display screen'], ['qr','QR & print kit'], ['menu','Menu'], ['promos','Promos'], ['branding','Branding',1]] : [['display','Display screen'], ['qr','QR & print kit']]],
   ...(canManage ? [['Insights', [['reports','Reports',1], ['log','Activity log',1]]], ['Settings', [['settings','Settings'], ['plan','Billing']]]] : []),
 ];
 const groups = () => navGroups(CAN_MANAGE, PLAN);
