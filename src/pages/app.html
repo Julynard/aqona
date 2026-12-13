@@ -422,9 +422,9 @@ function renderShell(){
   $('groups').innerHTML =
     group('Home', [link('home', 'Home', '#home'), link('counter', 'Counter', staffUrl + '#queue', '<span class="count" id="navCount">0</span>')]) +
     group('Setup', owner
-      ? [link('team', 'Team', staffUrl + '#team'), link('display', 'Display screen', staffUrl + '#display'), link('qr', 'QR &amp; poster', staffUrl + '#qr'),
+      ? [link('team', 'Team', staffUrl + '#team'), link('display', 'Display screen', staffUrl + '#display'), link('qr', 'QR &amp; print kit', staffUrl + '#qr'),
          link('menu', 'Menu', staffUrl + '#menu'), link('promos', 'Promos', staffUrl + '#promos'), link('branding', 'Branding', staffUrl + '#branding', pro)]
-      : [link('display', 'Display screen', staffUrl + '#display'), link('qr', 'QR &amp; poster', staffUrl + '#qr')]) +
+      : [link('display', 'Display screen', staffUrl + '#display'), link('qr', 'QR &amp; print kit', staffUrl + '#qr')]) +
     (owner ? group('Insights', [link('reports', 'Reports', staffUrl + '#reports', pro), link('log', 'Activity log', staffUrl + '#log', pro)]) +
       group('Settings', [link('settings', 'Settings', staffUrl + '#settings'), link('billing', 'Billing', '#billing')]) : '');
   $('planChip').href = owner && shop.canPay ? '#billing' : q ? staffUrl + '#plan' : '/#pricing';
@@ -753,7 +753,7 @@ function render(){
           '<div class="bigline">Print your QR poster</div>' +
           '<div style="font-size:15px;line-height:1.5">Put it at the counter. Customers scan it to take a number.</div>' +
           '<div style="font-size:13px;font-weight:700;word-break:break-all">' + esc(link.replace(/^https?:\/\//, '')) + '</div>' +
-          '<div class="row"><a class="btn acc" href="/q/' + esc(q.slug) + '/qr" target="_blank" rel="noopener">Print poster</a>' +
+          '<div class="row"><a class="btn acc" href="/q/' + esc(q.slug) + '/qr" target="_blank" rel="noopener">Open print kit</a>' +
           '<button class="btn" id="copyLink">Copy link</button></div></div>' +
       '</section>' +
       '<section class="card steps" aria-label="Getting started"><div class="eyebrow">Getting started</div>' +

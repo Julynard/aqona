@@ -78,14 +78,15 @@ Status: `[ ]` to do · `[~]` in progress · `[x]` done · `(owner)` = a task onl
   Barangay or government, Event, Other) on the name step, Other picked by default; owners change it in Settings.
   Owner and staff pages say "your clinic", "your office"…; customer pages never say "shop" (they use the place's name).
   Spec: `docs/superpowers/specs/2026-12-13-place-kind-design.md`.
-- [ ] **D8. QR kit for government offices** (city hall, barangay hall, LTO, registrars). Today a counter already has
-  "Download PNG" (the QR only) and "Print poster" (an A4 page). Offices need more:
-  - A downloadable poster file (PNG or PDF) worded for offices, e.g. "Kumuha ng numero para sa Barangay Clearance",
-    so they can print it anywhere or send it to their printer.
-  - One QR for each service (Cedula, Barangay Clearance, Business Permit), each with its own line; or one QR where
-    the customer picks the service first. Owner to decide which.
-  - Priority lanes for seniors, PWDs and pregnant women (the law requires them; check the exact rules).
-  - Still no names, phone numbers or ID numbers asked of the public: offices may expect them, and the answer is no.
+- [~] **D8. QR kit** (every kind of place, not only government offices).
+  - [x] Part 1, print kit: the counter's `/q/<slug>/qr` page makes an A4 poster, an A5 standee, a 2 × 3 ft tarpaulin and a
+    4 in round sticker, each as PDF and PNG at its exact size, in the owner's browser (no cost). Words follow the kind of
+    place and English/Taglish, plus an optional extra line. Spec: `docs/superpowers/specs/2026-12-13-print-kit-design.md`.
+  - [ ] Part 2: separate services with their own numbers (Cedula, Clearance, Business Permit): one QR where the customer
+    picks the service, or one QR per service. The approved counters design (one QR per business, counters as serving
+    windows) is on branch `feat/counters`. Owner to decide.
+  - [ ] Part 3: priority lane for seniors, PWDs and pregnant women (the law requires them; check the exact rules).
+  - Still no names, phone numbers or ID numbers asked of the public.
 
 ## Later, once there's money
 
