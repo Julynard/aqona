@@ -5,7 +5,7 @@ import { existsSync, readFileSync } from "node:fs";
 // Fixed files are served as Workers static assets (public/): Cloudflare doesn't count those requests toward the
 // daily request limit, and the Worker isn't woken for them.
 const ROOT = import.meta.dirname + "/../";
-const FILES = ["icon.svg", "badge.png", "icon-192.png", "og.png", "sw.js", "modal.js"];
+const FILES = ["icon.svg", "badge.png", "icon-192.png", "og.png", "sw.js", "modal.js", "print-kit.js"];
 
 test("fixed files are static assets, not Worker routes", () => {
   const config = readFileSync(ROOT + "wrangler.jsonc", "utf8");
