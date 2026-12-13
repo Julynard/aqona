@@ -19,6 +19,7 @@ import { buildReport, localDate } from "./reports.ts";
 import { toCsv, toRows } from "./activity.ts";
 import type { LogEvent } from "./activity.ts";
 import { onboardingWifi } from "./queue-core.ts";
+import { KIND_SQL, parseKind, placeWord, setPlaceKind } from "./place-kind.ts";
 import type { WifiSettings } from "./queue-core.ts";
 import type { DaySummary } from "./reports.ts";
 import { MENU_MAX_BYTES, MENU_MAX_PHOTOS, MENU_TYPES, addMenuPhoto, listMenu, menuUrl, newMenuKey, newMenuPhotoId, orderProblem, removeMenuPhoto, setMenuOrder, sizeProblem } from "./menu.ts";
@@ -33,11 +34,11 @@ const cleanName = (v: unknown): string => (typeof v === "string" ? v.trim().slic
 // The organization plugin's server call (its types don't survive the shared options type in auth.ts).
 type CreateOrganization = (args: { body: { name: string; slug: string }; headers: Headers }) => Promise<{ id: string } | null>;
 
-interface WorkspaceRow { id: string; name: string; role: string }
+interface WorkspaceRow { id: string; name: string; role: string; kind: string | null }
 
 async function workspacesOf(db: D1Database, userId: string): Promise<WorkspaceRow[]> {
   const r = await db.prepare(
-    'select o.id, o.name, m.role from "member" m join "organization" o on o.id = m."organizationId" where m."userId" = ? order by m."createdAt"',
+    `select o.id, o.name, m.role, ${KIND_SQL} as kind from "member" m join "organization" o on o.id = m."organizationId" where m."userId" = ? order by m."createdAt"`,
   ).bind(userId).all<WorkspaceRow>();
   return r.results;
 }
@@ -212,8 +213,10 @@ export async function handleAppApi(request: Request, env: Env, auth: Auth, sessi
       const owner = w.role === "owner";
       // Auto-renew (owners only; staff never see billing).
       const renew = owner ? renewalOf(currentSubscription(await subscriptionsOf(env.DB, w.id), Date.now())) : undefined;
+      // What kind of place (D9): only changes words on the owner and staff pages. No kind = an older shop.
+      const kind = parseKind(w.kind) ?? "shop";
       return {
-        id: w.id, name: w.name, role: w.role, plan, limits: a.limits, queues, home: queues.some((q) => q.id === home) ? home : null,
+        id: w.id, name: w.name, role: w.role, kind, word: placeWord(kind), plan, limits: a.limits, queues, home: queues.some((q) => q.id === home) ? home : null,
         billing: { status, endsAt, graceEndsAt, renewSoon, comp, ...(renew ?? {}) }, chip: planChip(a.state, renew),
         banner: owner ? planBanner(a.state, a.paused.size, renew) : null,
         canPay: owner && !!providerFor(env, request, session.user.email),
@@ -232,6 +235,8 @@ export async function handleAppApi(request: Request, env: Env, auth: Auth, sessi
     const businessName = cleanName(body.businessName);
     const yourName = cleanName(body.yourName);
     if (!businessName) return json({ error: "Please enter your business or queue name." }, 400);
+    const kind = body.kind === undefined ? "other" : parseKind(body.kind);
+    if (!kind) return json({ error: "Pick what kind of place it is." }, 400);
     if ((await workspacesOf(env.DB, userId)).some((w) => w.role === "owner")) return json({ error: "You already have a workspace." }, 409);
     // Optional free Wi-Fi from the "Your shop" step: refused before anything is created.
     const wifi = onboardingWifi(body.wifi);
@@ -240,8 +245,20 @@ export async function handleAppApi(request: Request, env: Env, auth: Auth, sessi
     const createOrganization = (auth.api as unknown as { createOrganization: CreateOrganization }).createOrganization;
     const org = await createOrganization({ body: { name: businessName, slug: `ws-${crypto.randomUUID()}` }, headers: request.headers });
     if (!org) return json({ error: "Could not create the workspace." }, 500);
+    await setPlaceKind(env.DB, org.id, kind);
     const q = await newQueue(env, org.id, businessName, wifi.wifi);
     return json({ workspaceId: org.id, slug: q.slug });
+  }
+
+  // What kind of place (D9), changed later in Settings. Owner only.
+  if (p === "/api/app/place-kind" && request.method === "POST") {
+    const workspaceId = typeof body.workspaceId === "string" ? body.workspaceId : "";
+    const w = (await workspacesOf(env.DB, userId)).find((x) => x.id === workspaceId);
+    if (!w || w.role !== "owner") return json({ error: "Only the owner can change this." }, 403);
+    const kind = parseKind(body.kind);
+    if (!kind) return json({ error: "Pick what kind of place it is." }, 400);
+    await setPlaceKind(env.DB, w.id, kind);
+    return json({ ok: true, kind, word: placeWord(kind) });
   }
 
   if (p === "/api/app/queues" && request.method === "POST") {
