@@ -57,16 +57,30 @@ Every canvas stays under 9 million pixels, below the iPhone Safari canvas limit 
   "Scan with your phone camera", the join address, "No app · No sign-up · No phone number", the Aqona wordmark).
 
 ## Builder's calls (owner can correct)
-- The kit replaces the `/q/<slug>/qr` page (it already has the join address, name, branding, logo, Wi-Fi and the
+- Where: the mockup draws the kit inside the counter page; it's built as the counter's own `/q/<slug>/qr` page
+  (opened from the QR tab, same sidebar look), which already has everything it needs.
+  The kit replaces the `/q/<slug>/qr` page (it already has the join address, name, branding, logo, Wi-Fi and the
   paused state); the counter page's QR tab links to it ("Open print kit") and keeps Download QR and Copy link.
   The old "Print" button stays on the kit for the A4 poster (browser print), so nothing is lost.
 - Free Wi-Fi box (when set and its password never changes): on the A4 poster only, as today.
 - A paused counter (over the plan's limit): the kit shows the same paused notice and offers no downloads.
-- Headlines by kind and language (the extra line is the owner's own):
-  shop/food — "Order here. We'll buzz your phone." / "Order dito. Ibu-buzz namin ang phone mo.";
-  every other kind — "Take a number here" / "Kumuha ng numero dito". Sticker: "Scan for a number" /
-  "Kumuha ng numero" (food: "Scan · We'll buzz you" / "I-scan · Ibu-buzz ka namin").
+- Words, two sets only (the mockups' clinic headline is replaced by the general one):
+  - shop: headline "Order here. We'll buzz your phone." / "Order dito. Ibu-buzz namin ang phone mo.";
+    subtitle "Take a number on your phone, then sit down. We buzz you when your order is ready." /
+    "Kumuha ng numero sa phone mo, tapos umupo lang. Ibu-buzz ka namin pag ready na ang order mo.";
+    sticker "Scan · We'll buzz you" / "I-scan · Ibu-buzz ka namin".
+  - every other kind (clinic, office, government, event, other): headline "Take a number here" /
+    "Kumuha ng numero dito"; subtitle "Scan, get your number, and wait anywhere. Your phone buzzes when it's your
+    turn." / "I-scan, kunin ang numero mo, at maghintay kahit saan. Magbu-buzz ang phone mo pag ikaw na.";
+    sticker "Scan for a number" / "Kumuha ng numero".
+  - Steps row (A4 only): "Scan · Phone camera", "Get a number · No app, no sign-up", "We buzz you · Even when locked" /
+    "I-scan · Camera ng phone", "Kunin ang numero · Walang app", "Ibu-buzz ka · Kahit naka-lock".
+  - Which design shows what: A4 = everything (subtitle, steps, Wi-Fi box); standee and tarp = no subtitle, no steps;
+    sticker = short headline, QR, name, wordmark only (no extra line: too small).
   The page's language starts on the counter's language setting.
+- Kind on the page: a "Words for" switch with two choices, "Shop or food" and "Everything else", starting on
+  the saved kind (no saved kind = Shop or food). It changes only the files, never the saved kind, so a place
+  set up before D9 can still print the right words.
 - Typed extra line: trimmed, up to 50 characters, drawn as text (never HTML); not saved (typed each visit).
 - QR: drawn from the same QR library already on the page, at the exact pixel size, error correction H,
   with a white quiet zone of at least 4 modules.
