@@ -3,7 +3,8 @@
 //   node scripts/browser-check.ts [http://127.0.0.1:8787]
 // Uses Chrome's DevTools protocol over Node's built-in WebSocket (no extra packages).
 
-import { execFileSync, spawn } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
+import { promisify } from "node:util";
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -31,7 +32,9 @@ const menuUp = await fetch(B + "/api/app/menu/photo?workspaceId=" + shop.workspa
 // One promo on the (Free) shop: the poster and its small copy.
 const promoForm = () => { const fd = new FormData(); fd.append("full", new Blob([PNG], { type: "image/png" }), "full"); fd.append("thumb", new Blob([PNG], { type: "image/png" }), "thumb"); return fd; };
 const promoUp = await fetch(B + "/api/app/promos/photo?workspaceId=" + shop.workspaceId + "&w=1&h=1", { method: "PUT", headers: { Origin: B, Cookie: owner }, body: promoForm() });
-const localSql = (sql: string) => execFileSync("npx", ["wrangler", "d1", "execute", "aqona", "--local", "--command", sql], { stdio: "ignore" });
+// Async on purpose (see scripts/smoke.ts localSql): blocking Node can outlast the dev server's 15 s idle limit.
+const execFileAsync = promisify(execFile);
+const localSql = async (sql: string): Promise<void> => { await execFileAsync("npx", ["wrangler", "d1", "execute", "aqona", "--local", "--command", sql]); };
 const bareOwner = await devLogin(`browser-bare-${run}@example.com`, B);
 const bare = (await (await site("/api/app/onboard", bareOwner, { method: "POST", body: JSON.stringify({ businessName: `Bare Shop ${run}` }) })).json()) as { slug: string };
 const newcomer = await devLogin(`browser-new-${run}@example.com`, B); // signed up, no shop yet: sees onboarding
@@ -238,9 +241,9 @@ try {
     ["the counter page uses the place's word", "0", later(1500, `[...document.querySelectorAll('[data-word]')].every(e => e.textContent === 'place') && ${q("#placeKind")}.value === 'other'`)],
     // Aqona's own pop-up, never the browser's: Start a new day asks, Cancel and Esc close it without resetting.
     ["Start a new day asks in Aqona's pop-up, starting on Cancel", `window.__native = 0; window.confirm = window.prompt = window.alert = () => { window.__native = 1; }; ${q("[data-click=startNewDay]")}.click(); 0`,
-      later(500, `${q("dialog.aqm")}.open && ${q("#aqmTitle")}.textContent === 'Start a new day now?' && ${q(".aqm .aqm-1")}.textContent === 'Start new day' && document.activeElement === ${q(".aqm .aqm-2")} && window.__native === 0`)],
-    ["Cancel closes it", `${q(".aqm .aqm-2")}.click(); 0`, later(300, `!${q("dialog.aqm")}.open`)],
-    ["Esc closes it too", `${q("[data-click=startNewDay]")}.click(); setTimeout(() => ${q("dialog.aqm")}.dispatchEvent(new Event('cancel', { cancelable: true })), 300); 0`, later(700, `!${q("dialog.aqm")}.open && window.__native === 0`)],
+      later(500, `${q("#aqm")}.open && ${q("#aqmTitle")}.textContent === 'Start a new day now?' && ${q("#aqm .aqm-1")}.textContent === 'Start new day' && document.activeElement === ${q("#aqm .aqm-2")} && window.__native === 0`)],
+    ["Cancel closes it", `${q("#aqm .aqm-2")}.click(); 0`, later(300, `!${q("#aqm")}.open`)],
+    ["Esc closes it too", `${q("[data-click=startNewDay]")}.click(); setTimeout(() => ${q("#aqm")}.dispatchEvent(new Event('cancel', { cancelable: true })), 300); 0`, later(700, `!${q("#aqm")}.open && window.__native === 0`)],
     // Sidebar (owner, 2026-12-06): Home · Setup · Insights · Settings; locked items carry a "Pro" tag; staff see Home and part of Setup.
     ["the sidebar groups: Home, Setup, Insights, Settings", "0", `JSON.stringify([...document.querySelectorAll('#groups .gtitle')].map(e => e.textContent)) === '["Home","Setup","Insights","Settings"]'`],
     ["locked items say Pro; Settings keeps its name", "0", `${q("[data-key=branding] .protag")}?.textContent === 'Pro' && ${q("[data-key=log] .protag")}?.textContent === 'Pro' && ${q("[data-key=settings] .lbl")}.textContent === 'Settings'`],
@@ -299,7 +302,7 @@ try {
       const ev = (type, x, y, el) => el.dispatchEvent(new PointerEvent(type, { bubbles: true, clientX: x, clientY: y, pointerId: 7, isPrimary: true, pointerType: 'mouse', button: 0 }));
       ev('pointerdown', a.left + 30, a.top + 30, ts[0]); ev('pointermove', b.left + 20, b.top + 20, document); ev('pointermove', b.left + b.width / 2, b.top + b.height / 2, document); ev('pointerup', b.left + b.width / 2, b.top + b.height / 2, document); return 0; })()`,
       later(2500, `${tiles}[2].dataset.id === window.__ids[0] && ${tiles}[0].dataset.id === window.__ids[1]`)],
-    ["delete asks in Aqona's pop-up, then removes the photo", `${q("#menuGrid .mtile [data-click=menuDelete]")}.click(); setTimeout(() => { window.__aqm = ${q("dialog.aqm.danger")}?.open && ${q("#aqmTitle")}.textContent === 'Delete this photo?'; ${q(".aqm .aqm-1")}.click(); }, 400); 0`, later(2500, `window.__aqm === true && ${tiles}.length === 4 && ${q("#menuCountOwner")}.textContent === '4 of 5'`)],
+    ["delete asks in Aqona's pop-up, then removes the photo", `${q("#menuGrid .mtile [data-click=menuDelete]")}.click(); setTimeout(() => { window.__aqm = ${q("#aqm.danger")}?.open && ${q("#aqmTitle")}.textContent === 'Delete this photo?'; ${q("#aqm .aqm-1")}.click(); }, 400); 0`, later(2500, `window.__aqm === true && ${tiles}.length === 4 && ${q("#menuCountOwner")}.textContent === '4 of 5'`)],
   ]);
   // Promos tab (owner, Free shop with 1 promo): full, with the Pro upsell.
   const ptiles = `[...document.querySelectorAll('#promoGrid .mtile')]`;
@@ -312,15 +315,15 @@ try {
       later(9000, `/Promo photos can't have QR codes/.test(${q("#promoMsg")}.textContent) && ${ptiles}.length === 1`)],
   ]);
   // A downgrade: 3 promos stored, Free shows 1.
-  const keys = execFileSync("npx", ["wrangler", "d1", "execute", "aqona", "--local", "--json", "--command", `select key, thumb_key from promo_photo where workspace_id = '${shop.workspaceId.replace(/'/g, "")}'`], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
+  const keys = (await execFileAsync("npx", ["wrangler", "d1", "execute", "aqona", "--local", "--json", "--command", `select key, thumb_key from promo_photo where workspace_id = '${shop.workspaceId.replace(/'/g, "")}'`], { encoding: "utf8" })).stdout;
   const k0 = (JSON.parse(keys) as { results: { key: string; thumb_key: string }[] }[])[0]!.results[0]!;
-  for (const n of [1, 2]) localSql(`insert into promo_photo (id, workspace_id, key, thumb_key, position, width, height, created_at) values ('${"b".repeat(11)}${n}', '${shop.workspaceId.replace(/'/g, "")}', '${k0.key}', '${k0.thumb_key}', ${n}, 1, 1, ${Date.now()})`);
+  for (const n of [1, 2]) await localSql(`insert into promo_photo (id, workspace_id, key, thumb_key, position, width, height, created_at) values ('${"b".repeat(11)}${n}', '${shop.workspaceId.replace(/'/g, "")}', '${k0.key}', '${k0.thumb_key}', ${n}, 1, 1, ${Date.now()})`);
   await page("counter page: promos paused after a downgrade", Q + "/staff#promos", owner, [
     ["the owner sees all 3, 2 paused", "0", later(2500, `${ptiles}.length === 3 && ${q("#promoPaused")}.textContent === '2 promos are paused. Free shows up to 1.' && !${q("#promoPaused")}.classList.contains('hide')`)],
     ["paused promos are marked, delete and arrows still work", "0", `${ptiles}.filter(t => t.classList.contains('paused')).length === 2 && !${q("#promoGrid .mtile [data-click=promoDelete]")}.disabled && !${q("#promoGrid .mtile [data-click=promoLater]")}.disabled`],
     ["no adding while over the limit", "0", `${q("#promoFile")}.disabled`],
   ]);
-  localSql(`delete from promo_photo where id like '${"b".repeat(11)}%'`);
+  await localSql(`delete from promo_photo where id like '${"b".repeat(11)}%'`);
   await page("poster", Q + "/qr", owner);
   if (invite.link) await page("staff invite", new URL(invite.link).pathname);
   else check("staff invite made", false, JSON.stringify(invite));
@@ -372,6 +375,19 @@ try {
       "localStorage.setItem('aqonaLang', 'fil'); location.reload(); 0", `new Promise(r => setTimeout(() => { const m = (document.body.innerText + ' ' + document.title).match(${english}); window.__left = m && m[0]; r(!m); }, 2500))`]]);
   }
   await setCounterLang("en");
+  // Team: Invite staff opens a pop-up; the invite's link shows in it; Done closes it.
+  await page("team invite pop-up", Q + "/staff#team", owner, [
+    ["the Invite staff button opens the pop-up", `window.confirm = window.prompt = window.alert = () => { window.__native = 1; }; ${q("#teamInviteBtn")}.click(); 0`,
+      later(400, `${q("#invDlg")}.open && document.activeElement === ${q("#teamEmail")} && ${q("#invTitle")}.textContent === 'Invite staff' && getComputedStyle(${q("#teamDone")}).display === 'none'`)],
+    ["a bad email shows the error inside the pop-up", `${q("#teamEmail")}.value = 'not-an-email'; ${q("#teamBtn")}.click(); 0`,
+      later(1200, `${q("#invDlg")}.open && !${q("#teamMsg")}.classList.contains('aqm-hide') && ${q("#teamMsg")}.textContent.trim().length > 0`)],
+    ["creating an invite shows its link", `${q("#teamEmail")}.value = 'pop-${run}@example.com'; ${q("#teamBtn")}.click(); 0`,
+      later(2000, `${q("#invTitle")}.textContent === 'Invite ready' && ${q("#teamLink")}.value.includes('/invite/') && ${q("#teamDoneText")}.textContent.includes('pop-${run}@example.com') && getComputedStyle(${q("#teamInvite")}).display === 'none' && getComputedStyle(${q("#teamDone")}).display !== 'none'`)],
+    ["the new invite is in the list behind", "0", `document.getElementById('teamList').textContent.includes('pop-${run}@example.com')`],
+    ["Invite another: hidden once the team is full, else back to an empty form", `(() => { const b = document.querySelector('#teamDone [data-click=openInvite]'); if (!TEAM_FULL) b.click(); return 0; })()`,
+      later(300, `TEAM_FULL ? document.querySelector('#teamDone [data-click=openInvite]').classList.contains('aqm-hide') : (${q("#invDlg")}.open && ${q("#teamEmail")}.value === '' && !${q("#teamInvite")}.classList.contains('aqm-hide'))`)],
+    ["Close shuts it; no browser pop-ups were used", `document.querySelector('#invDlg .aqm-x').click(); 0`, later(300, `!${q("#invDlg")}.open && !window.__native`)],
+  ]);
   // Print kit (D8): four previews drawn; the files download at their exact sizes.
   {
     const dl = mkdtempSync(join(tmpdir(), "aqona-dl-"));
