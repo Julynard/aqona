@@ -166,7 +166,9 @@
 
   /* Team */
   .teamsec{padding:22px;display:flex;flex-direction:column;gap:10px}
-  .teamrow{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:14px 22px;border-top:1px dashed #CBD0D6}
+  .teamrow{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px;padding:14px 22px;border-top:1px dashed #CBD0D6}
+  /* Long emails wrap instead of pushing the row (and the whole page) wider than a phone; the buttons drop below when there's no room. */
+  .teamrow .who2{flex:1 1 180px;min-width:0;overflow-wrap:anywhere}
   .teamrow .who2 b{display:block}.teamrow .who2 span{font-size:13px;color:var(--mute)}
   .rbadge{font-size:13px;font-weight:700;padding:4px 12px;border-radius:999px;border:1px solid #CBD0D6;background:var(--ground)}
   .rbadge.owner{background:var(--ink);border-color:var(--ink);color:#fff}.rbadge.staff{background:var(--paper);border-color:var(--paper)}

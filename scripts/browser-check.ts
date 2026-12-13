@@ -325,6 +325,19 @@ try {
   ]);
   await localSql(`delete from promo_photo where id like '${"b".repeat(11)}%'`);
   await page("poster", Q + "/qr", owner);
+  // Long words people really type (an email, a name, a counter name) must not make the counter page wider than a phone:
+  // a too-wide page scrolls sideways and puts every pop-up off-centre.
+  const wideOwner = await devLogin(`browser-wide-${run}@example.com`, B);
+  const wide = (await (await site("/api/app/onboard", wideOwner, { method: "POST", body: JSON.stringify({ businessName: "Barangay San Jose Hall Satellite Office" }) })).json()) as { slug: string; workspaceId: string };
+  await site("/api/app/invites", wideOwner, { method: "POST", body: JSON.stringify({ workspaceId: wide.workspaceId, email: `maria.dela.cruz.longname-${run}@example.com` }) });
+  await site("/q/" + wide.slug + "/api/settings", wideOwner, { method: "POST", body: JSON.stringify({ queueName: "Barangay San Jose Hall · Business Permits and Licensing Window" }) });
+  await fetch(B + "/q/" + wide.slug + "/api/join", { method: "POST", headers: { "Content-Type": "application/json", "CF-Connecting-IP": "10.7.7.8", "x-captcha-response": "XXXX.DUMMY.TOKEN.XXXX" }, body: JSON.stringify({ name: "Maximilianofrancisco" }) });
+  for (const tab of ["team", "queue", "qr", "display", "settings"]) {
+    await page(`counter page on a phone: ${tab}`, "/q/" + wide.slug + "/staff#" + tab, wideOwner, [
+      ["the page is no wider than the screen", "0", `document.documentElement.scrollWidth <= innerWidth || (document.documentElement.scrollWidth + ' > ' + innerWidth)`],
+      ...(tab === "queue" ? [["the long name is on the list", "0", `document.body.innerText.includes("Maximilianofrancisco")`] as [string, string, string]] : []),
+    ], false, { w: 390, h: 844 });
+  }
   if (invite.link) await page("staff invite", new URL(invite.link).pathname);
   else check("staff invite made", false, JSON.stringify(invite));
   if (checkout.url) {
