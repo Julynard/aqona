@@ -51,14 +51,19 @@
 .aqm .aqm-spin{animation:aqmSpin .8s linear infinite}
 @keyframes aqmSpin{to{transform:rotate(360deg)}}
 .aqm .aqm-hide{display:none}
+.aqm select{font:inherit;font-size:16px;font-weight:600;min-height:48px;padding:0 10px;width:100%;box-sizing:border-box;border:2px solid #0A2A4A;border-radius:6px;background:#fff;color:#0A2A4A}
+.aqm .aqm-row{display:flex;gap:8px}.aqm .aqm-row input{flex:1;min-width:0}
+.aqm .aqm-ok{padding:10px 12px;border-radius:6px;background:#DCFCE7;color:#14532D;font-size:14px;font-weight:600;line-height:1.4}
 @media (max-width:520px){.aqm{width:calc(100vw - 24px)}.aqm .aqm-btns{flex-direction:column-reverse}.aqm .aqm-btns button{width:100%}.aqm h2{font-size:26px}}
 @media (prefers-reduced-motion:reduce){.aqm .aqm-spin{animation:none}}`;
   const svg = (d, size, extra = '') => `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"${extra}><path d="${d}"/></svg>`;
   let dlg = null, queue = Promise.resolve();
 
+  // The look is added once, when this file loads: page-made pop-ups (class "aqm", like the Team invite) use it too.
+  const st = document.createElement('style'); st.textContent = css; document.head.appendChild(st);
+
   function build(){
-    const st = document.createElement('style'); st.textContent = css; document.head.appendChild(st);
-    dlg = document.createElement('dialog'); dlg.className = 'aqm'; dlg.setAttribute('aria-labelledby', 'aqmTitle');
+    dlg = document.createElement('dialog'); dlg.id = 'aqm'; dlg.className = 'aqm'; dlg.setAttribute('aria-labelledby', 'aqmTitle');
     dlg.innerHTML = '<div class="aqm-h"><button type="button" class="aqm-x" aria-label="Close">' + svg('M18 6 6 18M6 6l12 12', 20) + '</button>' +
       '<div class="aqm-k"><span class="aqm-i"></span><span class="aqm-kt"></span></div><h2 id="aqmTitle"></h2></div>' +
       '<form method="dialog" novalidate><p class="aqm-b" id="aqmBody"></p>' +

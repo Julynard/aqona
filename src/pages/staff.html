@@ -186,6 +186,10 @@
   .locked .body{font-size:16px;line-height:1.55;max-width:560px}
   .tag{font-size:13px;font-weight:800;padding:4px 12px;border-radius:999px;background:var(--ink);color:#fff}
   /* upgrade modal: one for every locked item; Pro by default, Max for limits only Max lifts */
+  /* Team › Invite staff pop-up: the "invite ready" part (hidden while the form shows) */
+  #teamDone{padding:20px 24px 24px;flex-direction:column;gap:16px}
+  #teamDone:not(.aqm-hide){display:flex}
+  #teamDone.aqm-hide,#teamInvite.aqm-hide{display:none}
   dialog.upg{width:min(640px,calc(100vw - 32px));max-height:calc(100vh - 32px);padding:0;border:3px solid var(--ink);border-radius:8px;background:#fff;color:var(--ink);box-shadow:0 24px 60px rgba(10,42,74,.35);overflow:auto}
   dialog.upg::backdrop{background:rgba(10,42,74,.5)}
   .upg .top{position:relative;background:var(--paper);padding:26px 28px 22px;border-bottom:2px dashed var(--ink)}
@@ -429,15 +433,11 @@
 
     <!-- Team (not built yet) -->
     <section data-tab="team" class="hide">
-      <div><h1>Team</h1><div class="sub">Staff run the counter: they notify customers and mark orders done. Only the owner adds or removes staff.<span id="teamPick" class="hide"> Pick which counter each person opens to.</span></div></div>
-      <form class="card teamsec hide" id="teamInvite" style="margin-top:20px" data-submit="teamInvite">
-        <label for="teamEmail" style="font-size:16px;font-weight:800">Invite staff</label>
-        <div class="row" style="flex-wrap:nowrap"><input id="teamEmail" class="field" type="email" placeholder="name@example.com" autocomplete="off" style="flex:1">
-          <select id="teamCounter" class="repsel hide" aria-label="Counter they open to"></select>
-          <button class="btn ink" id="teamBtn">Invite</button></div>
-        <div class="msg" id="teamMsg" role="status"></div>
-        <div class="muted" id="teamSeats"></div>
-      </form>
+      <div class="menuhead">
+        <div><h1>Team</h1><div class="sub">Staff run the counter: they notify customers and mark orders done. Only the owner adds or removes staff.<span id="teamPick" class="hide"> Pick which counter each person opens to.</span></div>
+          <div class="muted" id="teamSeats" style="margin-top:6px"></div></div>
+        <button type="button" class="btn acc" id="teamInviteBtn" data-click="openInvite" disabled><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Invite staff</button>
+      </div>
       <div class="card fullbar hide" id="teamFull"><div style="flex:1"><b style="font-size:16px" id="teamFullHead"></b><div style="font-size:14px;margin-top:4px">Remove someone to invite another person, or move to a bigger plan.</div></div>
         <button class="btn ink" id="teamUpBtn" data-click="openUpgradeTeam">See Pro</button></div>
       <div class="card" id="teamList" style="margin-top:20px"><div class="muted" style="padding:20px 22px">Loading…</div></div>
@@ -642,6 +642,25 @@
   </main>
 </div>
 
+<!-- Team › Invite staff: one pop-up, form first, then the invite link (Aqona's pop-up look from /modal.js) -->
+<dialog class="aqm info" id="invDlg" aria-labelledby="invTitle">
+  <div class="aqm-h"><button type="button" class="aqm-x" aria-label="Close" data-click="closeInvite"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+    <div class="aqm-k"><span class="aqm-i"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM19 8v6M22 11h-6"/></svg></span><span>Team</span></div>
+    <h2 id="invTitle">Invite staff</h2></div>
+  <form id="teamInvite" data-submit="teamInvite" novalidate>
+    <label>Their email<input id="teamEmail" type="email" placeholder="name@example.com" autocomplete="off" required>
+      <span class="aqm-hint" id="teamHint"></span></label>
+    <label id="teamCounterBox" class="aqm-hide">Counter they open to<select id="teamCounter"></select></label>
+    <div class="aqm-hint" id="teamSeatsDlg"></div>
+    <div class="aqm-e aqm-hide" role="alert" id="teamMsg"><span></span></div>
+    <div class="aqm-btns"><button type="button" class="aqm-2" data-click="closeInvite">Cancel</button><button type="submit" class="aqm-1" id="teamBtn">Create invite link</button></div>
+  </form>
+  <div id="teamDone" class="aqm-hide">
+    <p class="aqm-b" id="teamDoneText"></p>
+    <label>Invite link<span class="aqm-row"><input id="teamLink" readonly><button type="button" class="aqm-2" id="teamCopyBtn" data-click="copyNewInvite">Copy</button></span></label>
+    <div class="aqm-btns"><button type="button" class="aqm-2" data-click="openInvite">Invite another</button><button type="button" class="aqm-1" data-click="closeInvite">Done</button></div>
+  </div>
+</dialog>
 <dialog class="upg" id="upg" aria-labelledby="upgTitle">
   <div class="top">
     <button class="x" type="button" aria-label="Close" data-click="closeUpgrade"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
@@ -679,6 +698,9 @@ const ACTIONS = {
   downloadQr,
   copyLink: el => copyLink(el),
   teamInvite: (el, e) => teamInvite(e),
+  openInvite: () => openInvite(),
+  closeInvite: () => $('invDlg').close(),
+  copyNewInvite: () => copyNewInvite(),
   openUpgrade: el => openUpgrade(el.dataset.key),
   openUpgradeTeam: () => openUpgrade(PLAN === 'free' ? 'team' : 'staff'),
   saveSettings: (el, e) => saveSettings(e),
@@ -1295,15 +1317,16 @@ async function loadTeam(){
   const seats = t.limits.people === null ? null : t.limits.people - 1;
   const planName = { free: 'Free', pro: 'Pro', max: 'Max' }[t.plan] || 'Free';
   const full = t.seatsLeft === 0;
-  $('teamInvite').classList.toggle('hide', full);
+  TEAM_FULL = full;
+  $('teamInviteBtn').disabled = false;
   $('teamFull').classList.toggle('hide', !full);
   $('teamFullHead').textContent = 'Your team is full: ' + staff + ' of ' + seats + ' staff on ' + planName + '.';
-  $('teamSeats').textContent = 'They sign in with that email (Google or a code) and go straight to ' + ((t.queues || []).length > 1 ? 'the counter you pick' : 'this counter') + '. ' +
-    (seats === null ? 'Unlimited staff on ' + planName + '.' : staff + ' of ' + seats + ' staff seats used on ' + planName + '.');
+  $('teamHint').textContent = 'They sign in with this email (Google or a code) and go straight to ' + ((t.queues || []).length > 1 ? 'the counter you pick' : 'this counter') + '.';
+  $('teamSeats').textContent = $('teamSeatsDlg').textContent = seats === null ? 'Unlimited staff on ' + planName + '.' : staff + ' of ' + seats + ' staff seats used on ' + planName + '.';
   // Shops with several counters: pick the counter each person opens to (they can still switch).
   const many = (t.queues || []).length > 1;
   $('teamPick').classList.toggle('hide', !many);
-  $('teamCounter').classList.toggle('hide', !many);
+  $('teamCounterBox').classList.toggle('aqm-hide', !many);
   if (many) $('teamCounter').innerHTML = t.queues.map(q => '<option value="' + esc(q.id) + '"' + '>' + esc(cname(q)) + '</option>').join('');
   if (many && ME_HERE) { const cur = ME_HERE.queues.find(q => BASE === '/q/' + q.slug); if (cur) $('teamCounter').value = cur.id; }
   const pick = (kind, id, current) => !many ? '' : '<select class="repsel" style="min-height:40px;font-size:13px" aria-label="Counter they open to" data-change="setHome" data-kind="' + kind + '" data-id="' + esc(id) + '">' +
@@ -1318,18 +1341,42 @@ async function loadTeam(){
       pick('invite', i.id, i.counterId) + '<button class="iconbtn" type="button" title="Copy invite link" aria-label="Copy invite link for ' + esc(i.email) + '" data-click="copyInvite" data-id="' + esc(i.id) + '" data-link="' + esc(i.link) + '">' + COPY_ICON + '</button>' +
       menu('Cancel invite', 'The link stops working.', 'data-click="cancelInvite" data-id="' + esc(i.id) + '"'))).join('');
 }
+// Invite staff (pop-up): the form, then the new invite's link to copy and send.
+let TEAM_FULL = false, NEW_LINK = '';
+function openInvite(){
+  // A full team gets the upgrade box instead (same as the "See Pro" bar).
+  if (TEAM_FULL) { ACTIONS.openUpgradeTeam(); return; }
+  const d = $('invDlg');
+  $('invTitle').textContent = 'Invite staff';
+  $('teamInvite').classList.remove('aqm-hide'); $('teamDone').classList.add('aqm-hide');
+  $('teamMsg').classList.add('aqm-hide'); $('teamEmail').value = ''; $('teamBtn').disabled = false; $('teamBtn').textContent = 'Create invite link';
+  if (!d.open) d.showModal();
+  $('teamEmail').focus();
+}
 async function teamInvite(e){
   e.preventDefault();
-  const msg = $('teamMsg'); msg.className = 'msg'; msg.textContent = ''; $('teamBtn').disabled = true;
+  const err = $('teamMsg'), btn = $('teamBtn');
+  err.classList.add('aqm-hide'); btn.disabled = true; btn.textContent = 'Creating…';
   try {
-    const d = await teamApi('/invites', { method: 'POST', body: JSON.stringify({ workspaceId: TEAM_WS, email: $('teamEmail').value, counterId: $('teamCounter').classList.contains('hide') ? null : $('teamCounter').value }) });
-    $('teamEmail').value = '';
-    try { await navigator.clipboard.writeText(d.link); msg.textContent = 'Invite ready for ' + d.email + '. The link is copied: send it by Messenger or WhatsApp.'; }
-    catch(_) { msg.textContent = 'Invite ready for ' + d.email + '. Copy the link from the list and send it.'; }
-    msg.className = 'msg good';
+    const d = await teamApi('/invites', { method: 'POST', body: JSON.stringify({ workspaceId: TEAM_WS, email: $('teamEmail').value, counterId: $('teamCounterBox').classList.contains('aqm-hide') ? null : $('teamCounter').value }) });
+    NEW_LINK = d.link;
+    let copied = false;
+    try { await navigator.clipboard.writeText(d.link); copied = true; } catch(_) {}
+    $('invTitle').textContent = 'Invite ready';
+    const t = $('teamDoneText'); t.textContent = (copied ? 'The link is copied. Send it to ' : 'Copy the link and send it to ');
+    const b = document.createElement('b'); b.textContent = d.email; t.append(b, ' by Messenger or WhatsApp. It works for 7 days.');
+    $('teamLink').value = d.link; $('teamCopyBtn').textContent = copied ? 'Copied' : 'Copy';
+    $('teamInvite').classList.add('aqm-hide'); $('teamDone').classList.remove('aqm-hide');
+    $('teamCopyBtn').focus();
     await loadTeam();
-  } catch(err) { msg.className = 'msg bad'; msg.textContent = err.message; }
-  $('teamBtn').disabled = false;
+    // That invite may have used the last seat: no "Invite another" then.
+    document.querySelector('#teamDone [data-click=openInvite]').classList.toggle('aqm-hide', TEAM_FULL);
+  } catch(x) { err.querySelector('span').textContent = x.message; err.classList.remove('aqm-hide'); }
+  btn.disabled = false; btn.textContent = 'Create invite link';
+}
+async function copyNewInvite(){
+  try { await navigator.clipboard.writeText(NEW_LINK); $('teamCopyBtn').textContent = 'Copied'; }
+  catch(_) { $('teamLink').select(); $('teamCopyBtn').textContent = 'Press Ctrl+C'; }
 }
 async function setHome(kind, id, counterId){
   try { await teamApi('/home-counter', { method: 'POST', body: JSON.stringify({ workspaceId: TEAM_WS, [kind === 'user' ? 'userId' : 'inviteId']: id, counterId }) }); }
