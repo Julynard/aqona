@@ -154,6 +154,9 @@
   .onbcard .field{max-width:none;height:54px;font-size:17px}
   .onbcard h1{font-size:52px}
   .onbcard label{margin-top:6px}
+  .kinds{display:flex;flex-wrap:wrap;gap:8px}
+  .kind{font:inherit;font-size:14px;font-weight:700;cursor:pointer;background:#fff;color:var(--ink);border:2px solid var(--line);border-radius:999px;padding:8px 14px;min-height:40px}
+  .kind[aria-pressed=true]{border-color:var(--accent);background:var(--paper)}
   .check{display:flex;align-items:center;gap:10px;font-size:15px;min-height:44px}.check input{width:22px;height:22px;margin:0;flex:none;accent-color:var(--accent)}
   .onbcard label.check{margin-top:2px}
   .obwifi{display:flex;flex-direction:column;gap:10px;padding:16px;background:#fff;border:2px solid var(--ink);border-radius:6px}
@@ -220,7 +223,7 @@
     <div class="navfoot">
       <div class="usage" id="usage"></div>
       <details class="shopsw" id="shopsw">
-        <summary aria-label="Switch shop"><span><b id="swShop"></b><span id="swSub"></span></span>
+        <summary aria-label="Switch" id="swSummary"><span><b id="swShop"></b><span id="swSub"></span></span>
           <svg class="caret" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></summary>
         <div class="menu" id="swMenu"></div>
       </details>
@@ -248,9 +251,11 @@
         <button class="btn acc" style="min-width:240px" data-click="onbStep" data-step="2">Continue with Free</button>
       </div>
       <form id="onboard" class="onbcard paper hide" data-submit="onboard">
-        <h1>What's your shop called?</h1>
+        <div id="kindLbl" style="font-size:14px;font-weight:700">What kind of place is it?</div>
+        <div class="kinds" id="kinds" role="group" aria-labelledby="kindLbl"></div>
+        <h1 id="nameHead" style="margin-top:8px">What's your place called?</h1>
         <div class="sub" style="margin:0;font-size:15px">Customers see this on their ticket.</div>
-        <label for="biz">Business name</label>
+        <label for="biz">Name</label>
         <input id="biz" class="field" maxlength="60" required placeholder="Ana's Milk Tea" autocomplete="organization">
         <label for="you">Owner name</label>
         <input id="you" class="field" maxlength="60" placeholder="Ana Reyes" autocomplete="name">
@@ -283,7 +288,7 @@
         <div class="linkbox" id="linkBox"><span><b id="linkTitle">Or send the link yourself</b><br><span style="color:var(--soft)" id="linkNote">Paste it in Messenger or WhatsApp. Works for 7 days.</span></span>
           <button type="button" class="iconbtn" id="linkCopy" title="Copy invite link" aria-label="Copy invite link"></button></div>
         <div class="row" style="justify-content:space-between;margin-top:8px"><a class="linkbtn" href="/app#home" data-click="openShop">Skip for now</a>
-          <a class="btn acc" href="/app#home" data-click="openShop">Finish and open my shop</a></div>
+          <a class="btn acc" href="/app#home" data-click="openShop">Finish and open my <span data-word>place</span></a></div>
       </div>
     </section>
 
@@ -298,6 +303,7 @@
 const ACTIONS = {
   signOut,
   onbStep: el => onbStep(Number(el.dataset.step)),
+  pickKind: el => pickKind(el.dataset.kind),
   obWifi,
   toggleObPass: el => { const p = $('obPass'); p.type = p.type === 'password' ? 'text' : 'password'; el.textContent = p.type === 'password' ? 'Show' : 'Hide'; },
   onboard: (el, e) => onboard(e),
@@ -333,6 +339,20 @@ const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>'
 const LOCK = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#6B7280" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-label="Locked, Pro plan"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>';
 const CHEV = '<svg class="chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>';
 const counterName = q => (q.name.split(' · ')[1] || 'Counter 1');
+// Kinds of place (D9): [kind, label, word]. Same list as src/place-kind.ts (test/place-kind.test.ts checks).
+const KINDS = [["shop","Shop or food","shop"],["clinic","Clinic","clinic"],["office","Office","office"],["government","Barangay or government","office"],["event","Event","event"],["other","Other","place"]];
+let KIND = 'other';
+// The word for the place being looked at: the open workspace's, or the one picked in onboarding.
+const W = () => (shop && shop.word) || (KINDS.find(k => k[0] === KIND) || KINDS[5])[2];
+// "Your shops" / "Your clinics", or "Your places" when they differ.
+const WS_WORD = () => { const w = [...new Set(me.workspaces.map(x => x.word || 'shop'))]; return w.length === 1 ? w[0] : 'place'; };
+const applyWord = () => document.querySelectorAll('[data-word]').forEach(el => { el.textContent = W(); });
+function pickKind(k){
+  KIND = KINDS.some(x => x[0] === k) ? k : 'other';
+  document.querySelectorAll('#kinds .kind').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.kind === KIND)));
+  $('nameHead').textContent = "What's your " + W() + ' called?';
+  applyWord();
+}
 // The counter someone opens to: the one the owner picked for them (staff), else the first.
 const homeQ = w => w.queues.find(q => q.id === w.home) || w.queues[0];
 let me = null, shop = null, tab = 'home';
@@ -417,8 +437,10 @@ function renderShell(){
       '<span style="font-size:12px;font-weight:500">' + esc(homeQ(w) ? counterName(homeQ(w)) : 'No counter') + '</span></span>' +
       '<span class="role' + (w.role === 'owner' ? ' owner' : '') + '">' + (w.role === 'owner' ? 'Owner' : 'Staff') + '</span></a>';
   }).join('');
-  $('swMenu').innerHTML = '<div class="mtitle">Your shops</div>' + shopLinks;
-  $('menuShops').innerHTML = me.workspaces.length > 1 ? '<div class="mtitle">Your shops</div>' + shopLinks : '';
+  $('swSummary').setAttribute('aria-label', 'Switch ' + W());
+  $('swMenu').innerHTML = '<div class="mtitle">Your ' + WS_WORD() + 's</div>' + shopLinks;
+  $('menuShops').innerHTML = me.workspaces.length > 1 ? '<div class="mtitle">Your ' + WS_WORD() + 's</div>' + shopLinks : '';
+  applyWord();
 }
 
 // Today's numbers come from the counter itself (tickets so far, people waiting).
@@ -550,10 +572,12 @@ function showOnboarding(n = 1){
   $('acct').classList.add('hide'); $('signedAs').classList.remove('hide'); $('signedEmail').textContent = me.user.email;
   $('tab-home').classList.add('hide'); $('tab-account').classList.add('hide'); $('tab-billing').classList.add('hide');
   $('you').value = me.user.name || '';
-  renderInvited($('invitedBox'), ' Or set up your own shop below.');
+  renderInvited($('invitedBox'), ' Or set up your own below.');
+  $('kinds').innerHTML = KINDS.map(k => '<button type="button" class="kind" data-click="pickKind" data-kind="' + k[0] + '" aria-pressed="false">' + esc(k[1]) + '</button>').join('');
+  pickKind(KIND);
   document.querySelectorAll('.plancard').forEach(c => c.onclick = () => {
     const paid = c.dataset.plan !== 'free';
-    $('planNotice').textContent = paid ? (c.dataset.plan === 'pro' ? 'Pro' : 'Max') + ' opens soon. For now every shop starts on Free; we\'ll tell you when you can switch.' : '';
+    $('planNotice').textContent = paid ? (c.dataset.plan === 'pro' ? 'Pro' : 'Max') + ' opens soon. For now everyone starts on Free; we\'ll tell you when you can switch.' : '';
     $('planNotice').classList.toggle('hide', !paid);
   });
   $('linkCopy').innerHTML = COPY; $('linkCopy').onclick = copyInviteLink;
@@ -564,18 +588,18 @@ function showOnboarding(n = 1){
 function showSlug(){
   const slug = $('biz').value.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
     .replace(/['’]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 35).replace(/-+$/g, '');
-  $('slugPreview').textContent = location.host + '/q/' + (slug || 'your-shop');
+  $('slugPreview').textContent = location.host + '/q/' + (slug || 'your-place');
 }
 function onbStep(n){
   $('onb1').classList.toggle('hide', n !== 1); $('onboard').classList.toggle('hide', n !== 2); $('onb3').classList.toggle('hide', n !== 3);
-  $('stepsbar').innerHTML = ['Plan', 'Your shop', 'Your team'].map((t, i) =>
+  $('stepsbar').innerHTML = ['Plan', 'Your place', 'Your team'].map((t, i) =>
     '<span class="s' + (i + 1 < n ? ' done' : i + 1 === n ? ' on' : '') + '"><i>' + (i + 1 < n ? '✓' : i + 1) + '</i>' + t + '</span>' +
     (i < 2 ? '<span class="line' + (i + 2 <= n ? ' done' : '') + '"></span>' : '')).join('');
   if (location.hash.slice(1) !== SETUP_STEPS[n - 1]) history.replaceState(null, '', location.pathname + location.search + '#' + SETUP_STEPS[n - 1]);
   if (n === 2) $('biz').focus();
   if (n === 3) $('invEmail').focus();
 }
-// Free Wi-Fi on the "Your shop" step: off by default; the fields show only when ticked.
+// Free Wi-Fi on the "Your place" step: off by default; the fields show only when ticked.
 function obWifi(){
   const on = $('obWifiOn').checked, open = $('obOpen').checked;
   $('obWifiBox').classList.toggle('hide', !on);
@@ -590,7 +614,7 @@ async function onboard(e){
   $('onboardBtn').disabled = true; $('onboardMsg').textContent = '';
   const wifi = $('obWifiOn').checked ? { ssid: $('obSsid').value, pass: $('obPass').value, open: $('obOpen').checked, stable: $('obStable').checked } : null;
   try {
-    newShop = await api('/onboard', { method: 'POST', body: JSON.stringify({ businessName: $('biz').value, yourName: $('you').value, wifi }) });
+    newShop = await api('/onboard', { method: 'POST', body: JSON.stringify({ businessName: $('biz').value, yourName: $('you').value, wifi, kind: KIND }) });
     $('onboardBtn').disabled = false;
     onbStep(3);
   } catch(err) { $('onboardMsg').textContent = err.message; $('onboardBtn').disabled = false; }
@@ -645,7 +669,7 @@ function renderInvited(box, extra){
 // The owner's plan warning on Home (ending soon, grace, or counters paused on Free).
 function planBarHtml(){
   // Aqona turned this shop off: that comes first, and is the same for owner and staff.
-  if (shop.blocked) return '<div class="card planbar offbar" role="alert"><b style="flex:1;font-size:15px">Aqona turned this shop off. Message Aqona if you think this is a mistake.</b></div>';
+  if (shop.blocked) return '<div class="card planbar offbar" role="alert"><b style="flex:1;font-size:15px">Aqona turned this ' + W() + ' off. Message Aqona if you think this is a mistake.</b></div>';
   if (!shop.banner) return '';
   const q = shop.queues[0], href = shop.canPay ? '#billing' : q ? '/q/' + q.slug + '/staff#plan' : '/#pricing';
   return '<div class="card planbar" role="status"><b style="flex:1;font-size:15px">' + esc(shop.banner) + '</b>' +
@@ -733,7 +757,7 @@ function render(){
           '<button class="btn" id="copyLink">Copy link</button></div></div>' +
       '</section>' +
       '<section class="card steps" aria-label="Getting started"><div class="eyebrow">Getting started</div>' +
-        '<div class="step done"><span class="n">✓</span><div style="flex:1"><div class="t">Create your shop</div><div class="d">' + esc(counterName(q)) + ' is ready.</div></div></div>' +
+        '<div class="step done"><span class="n">✓</span><div style="flex:1"><div class="t">Create your ' + W() + '</div><div class="d">' + esc(counterName(q)) + ' is ready.</div></div></div>' +
         '<div class="step"><span class="n">2</span><div style="flex:1"><div class="t">Invite your staff</div><div class="d">They\'ll go straight to ' + esc(counterName(q)) + ' when they sign in.</div></div>' +
           (shop.role === 'owner' ? '<a class="btn sm" href="' + esc(staffUrl) + '#team">Invite</a>' : '') + '</div>' +
         '<div class="step"><span class="n">3</span><div style="flex:1"><div class="t">Try it with your phone</div><div class="d">Scan the poster, take a number, then tap Notify.</div></div>' +
@@ -741,7 +765,7 @@ function render(){
       '</section></div>' +
       '<section class="card nowcard"><span class="num" id="nowNum">0</span><span style="flex:1;font-size:15px">people waiting at <b>' + esc(counterName(q)) + '</b> right now.</span>' +
         '<a class="btn acc" href="' + esc(staffUrl) + '#queue">Open counter</a></section>'
-    : '<div class="card sec"><b>This shop has no counter yet.</b></div>');
+    : '<div class="card sec"><b>This ' + W() + ' has no counter yet.</b></div>');
 
   // Account: details first; deleting is closed at the bottom.
   const owned = me.workspaces.filter(w => w.role === 'owner');
@@ -752,7 +776,7 @@ function render(){
         '<label for="accName">Name</label><input id="accName" class="field" readonly value="' + esc(me.user.name || '') + '">' +
         '<label for="accEmail">Email</label><input id="accEmail" class="field" readonly value="' + esc(me.user.email) + '">' +
         '<div class="sub" style="margin:0">These come from the account you signed in with.</div></div>' +
-      '<div class="sec"><h2>Your shops</h2>' +
+      '<div class="sec"><h2>Your ' + WS_WORD() + 's</h2>' +
         me.workspaces.map(w => '<div class="row" style="justify-content:space-between"><span><b>' + esc(w.name) + '</b> <span class="sub" style="margin:0">· ' +
           (w.queues[0] ? esc(counterName(w.queues[0])) : 'No counter') + '</span></span><span class="role' + (w.role === 'owner' ? ' owner' : '') + '">' + (w.role === 'owner' ? 'Owner' : 'Staff') + '</span></div>').join('') +
       '</div>' +
@@ -763,7 +787,7 @@ function render(){
         '<div class="sub" style="margin:0">Removes its QR address, every ticket and all its settings. Printed QR codes stop working.</div>' +
         '<div><button class="btn danger" data-del="' + esc(qq.id) + '" data-name="' + esc(qq.name) + '">Delete this counter</button></div></div>').join('')).join('') +
       '<form class="riskrow" data-submit="deleteAccount"><b>Delete my account</b>' +
-        '<div class="sub" style="margin:0">Deletes your account, your shop, every counter in it and all their data. This cannot be undone.</div>' +
+        '<div class="sub" style="margin:0">Deletes your account, your ' + W() + ', every counter in it and all their data. This cannot be undone.</div>' +
         '<label for="confirmDel">Type DELETE to confirm</label>' +
         '<div class="row"><input id="confirmDel" class="field" style="max-width:220px" autocomplete="off"><button class="btn danger">Delete my account</button></div>' +
         '<span class="msg bad" id="delMsg" role="alert"></span></form>' +
@@ -796,7 +820,7 @@ async function signOut(){
   try { await fetch('/api/auth/sign-out', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }); } catch(e){}
   location.href = '/';
 }
-load().catch(err => { if (err.message !== 'log in') $('loading').textContent = 'Could not load your shop. Please refresh.'; });
+load().catch(err => { if (err.message !== 'log in') $('loading').textContent = 'Could not load your page. Please refresh.'; });
 
 </script>
 </body></html>

@@ -342,9 +342,9 @@
     <div class="navfoot">
       <div class="usage" id="usage"></div>
       <details class="shopsw" id="shopsw">
-        <summary aria-label="Switch shop"><span><b id="qShop">Your shop</b><span id="qCounter"></span></span>
+        <summary aria-label="Switch" id="swSummary"><span><b id="qShop">Your <span data-word>shop</span></b><span id="qCounter"></span></span>
           <svg class="caret" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></summary>
-        <div class="menu" id="swMenu"><div class="mtitle">Your shops</div></div>
+        <div class="menu" id="swMenu"><div class="mtitle">Your <span data-word>shop</span>s</div></div>
       </details>
     </div>
   </nav>
@@ -453,6 +453,14 @@
           <input id="qname" class="field" maxlength="60" placeholder="Ana's Milk Tea · Counter 1" style="max-width:420px">
           <div class="muted">Shown on the customer ticket and the poster. Put " · " before a counter name to show it on the right. The join address stays the same, so printed QR codes keep working.</div>
         </div>
+        <div class="sec" style="gap:10px">
+          <h2>Kind of place</h2>
+          <select id="placeKind" class="field" aria-label="Kind of place" style="width:auto;height:44px;font-size:15px;max-width:320px" data-change="savePlaceKind">
+            <option value="shop">Shop or food</option><option value="clinic">Clinic</option><option value="office">Office</option>
+            <option value="government">Barangay or government</option><option value="event">Event</option><option value="other">Other</option>
+          </select>
+          <div class="muted" id="placeKindNote">Changes a few words on your pages, like "Your clinic". Every counter follows it. Customers always see your name.</div>
+        </div>
         <div class="sec" style="gap:12px">
           <h2>Free Wi-Fi</h2>
           <label class="check"><input type="checkbox" id="wifiOn" data-change="wifiForm">Show free Wi-Fi to customers</label>
@@ -479,8 +487,8 @@
           <div><button type="button" class="btn" style="min-height:46px;padding:0 16px" data-click="startNewDay">Start new day now</button></div>
         </div>
         <div class="sec" style="gap:12px">
-          <h2>Only people at the shop</h2>
-          <label class="check"><input type="checkbox" id="nearbyOnly">Only phones at the shop can take a number</label>
+          <h2>Only people at the <span data-word>shop</span></h2>
+          <label class="check"><input type="checkbox" id="nearbyOnly">Only phones at the <span data-word>shop</span> can take a number</label>
           <div class="muted">Stops people joining from a photo of your QR code. Customers share their location once (it is never saved). Phones within about 300 m count as here. Anyone who can't share location joins with today's code, shown on the Counter page. The code changes every new day.</div>
           <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
             <button type="button" class="btn" style="min-height:46px;padding:0 16px" data-click="setShopLocation">Use this phone's location</button>
@@ -507,7 +515,7 @@
     <!-- Menu photos (owner, every plan): customers browse them while they wait -->
     <section data-tab="menu" class="hide">
       <div class="menuhead">
-        <div><h1>Menu</h1><div class="sub" style="max-width:720px">Customers see a <b>See the menu</b> button on the Take a number page and on their ticket, so they can browse while they wait. Every counter in this shop shows the same menu.</div></div>
+        <div><h1>Menu</h1><div class="sub" style="max-width:720px">Customers see a <b>See the menu</b> button on the Take a number page and on their ticket, so they can browse while they wait. Every counter in this <span data-word>shop</span> shows the same menu.</div></div>
         <label class="btn acc"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14"/><path d="M5 12h14"/></svg>Add photos<input type="file" id="menuFile" multiple accept="image/png,image/jpeg,image/webp" class="hide" data-change="menuPick"></label>
       </div>
       <div class="card menucard">
@@ -523,7 +531,7 @@
     <!-- Promos (owner; Free shows 1, Pro and Max up to 3): the shop's promo posters on the ticket and the TV -->
     <section data-tab="promos" class="hide">
       <div class="menuhead">
-        <div><h1>Promos</h1><div class="sub" style="max-width:720px">Customers see your promos under their ticket while they wait, one at a time, and the display screen shows them beside the numbers. Every counter in this shop shows the same promos.</div></div>
+        <div><h1>Promos</h1><div class="sub" style="max-width:720px">Customers see your promos under their ticket while they wait, one at a time, and the display screen shows them beside the numbers. Every counter in this <span data-word>shop</span> shows the same promos.</div></div>
         <label class="btn acc"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14"/><path d="M5 12h14"/></svg>Add promos<input type="file" id="promoFile" multiple accept="image/png,image/jpeg,image/webp" class="hide" data-change="promoPick"></label>
       </div>
       <div class="card menucard">
@@ -661,6 +669,7 @@
 <script nonce="__NONCE__">
 const ACTIONS = {
   go: el => go(el.dataset.key),
+  savePlaceKind,
   signOut,
   clearWaiting,
   exitKiosk,
@@ -770,6 +779,26 @@ const navGroups = (canManage, plan) => [
 const groups = () => navGroups(CAN_MANAGE, PLAN);
 // PLAN_KNOWN: /api/app/me has answered. Until then a locked tab can't be told apart from a paid one.
 let state = null, settingsShown = false, tab = 'queue', PLAN = 'free', PLAN_KNOWN = false, ME_HERE = null, PENDING = '';
+// The word for this workspace's kind of place (D9): "shop", "clinic", "office", "event" or "place".
+const W = () => (ME_HERE && ME_HERE.word) || 'shop';
+function applyWord(){
+  document.querySelectorAll('[data-word]').forEach(el => { el.textContent = W(); });
+  $('swSummary').setAttribute('aria-label', 'Switch ' + W());
+}
+async function savePlaceKind(){
+  const sel = $('placeKind'), note = $('placeKindNote');
+  if (!ME_HERE) return;
+  sel.disabled = true;
+  try {
+    const r = await fetch('/api/app/place-kind', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ workspaceId: ME_HERE.id, kind: sel.value }) });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(d.error || 'Could not save. Try again.');
+    ME_HERE.kind = d.kind; ME_HERE.word = d.word;
+    applyWord();
+    note.textContent = 'Saved. Your pages now say "your ' + d.word + '".';
+  } catch (e) { sel.value = ME_HERE.kind || 'shop'; aqError(e.message); }
+  finally { sel.disabled = false; }
+}
 let KIOSK = false, kioskLock = null, kioskTimer = null; // kiosk mode (#kiosk)
 
 // ---------- upgrade modal (Pro by default; Max for the limits only Max lifts) ----------
@@ -842,7 +871,7 @@ function renderBranding(keepMsg){
   if (!BR) return;
   swatches($('accSw'), BR.accents, pick.accent, 'accent');
   swatches($('papSw'), BR.papers, pick.paper, 'paper');
-  const shop = ME_HERE ? ME_HERE.name : 'Your shop';
+  const shop = ME_HERE ? ME_HERE.name : 'Your ' + W();
   $('prevShop').innerHTML = (BR.logo ? '<img src="' + esc(BR.logo) + '" alt="">' : '') + esc(shop);
   $('prevTicket').style.background = pick.paper;
   $('prevPill').style.background = pick.accent;
@@ -1216,7 +1245,7 @@ async function addCounterHere(){
 // ---------- Your plan (paid shops) ----------
 async function renderPlan(){
   const p = PLANS_INFO[PLAN] || PLANS_INFO.pro, max = PLAN === 'max';
-  const shop = ME_HERE ? ME_HERE.name : 'Your shop';
+  const shop = ME_HERE ? ME_HERE.name : 'Your ' + W();
   $('ypTag').textContent = p.name; $('ypName').textContent = p.name; $('ypPrice').textContent = p.price;
   if (ME_HERE && ME_HERE.canPay) $('ypFoot').innerHTML = 'Change your plan, turn auto-renew on or off, and see payments in <a href="' + esc(billingUrl('')) + '" style="color:var(--ink);font-weight:700">Billing</a>.';
   $('ypPer').textContent = '/ month · or ' + p.year + ' a year';
@@ -1418,8 +1447,12 @@ fetch('/api/app/me', {cache:'no-store'}).then(r => r.ok ? r.json() : null).then(
       '<span style="font-size:12px;font-weight:500">' + esc(q ? (q.name.split(' · ')[1] || 'Counter 1') : 'No counter') + '</span></span>' +
       '<span class="role' + (w.role === 'owner' ? ' owner' : '') + '">' + (w.role === 'owner' ? 'Owner' : 'Staff') + '</span></a>';
   }).join('');
-  $('swMenu').innerHTML = '<div class="mtitle">Your shops</div>' + links;
-  if (me.workspaces.length > 1) $('menuShops').innerHTML = '<div class="mtitle">Your shops</div>' + links;
+  // "Your clinics", or "Your places" when the workspaces are different kinds.
+  const words = [...new Set(me.workspaces.map(w => w.word || 'shop'))], ws = 'Your ' + (words.length === 1 ? words[0] : 'place') + 's';
+  $('swMenu').innerHTML = '<div class="mtitle">' + ws + '</div>' + links;
+  if (me.workspaces.length > 1) $('menuShops').innerHTML = '<div class="mtitle">' + ws + '</div>' + links;
+  applyWord();
+  if (here) $('placeKind').value = here.kind || 'shop';
 }).catch(() => {});
 go(location.hash.slice(1));
 
@@ -1572,7 +1605,7 @@ function render(d){
   $('queueSub').innerHTML = '<b>' + open + '</b> waiting or called · ' + (s.autoReset ? 'daily reset at ' + time12(s.resetTime) : 'automatic reset off');
   renderUsage();
   const [shop, ...counter] = (s.queueName || '').split(' · ');
-  $('qShop').textContent = shop || 'Your shop';
+  if (shop) $('qShop').textContent = shop; else { $('qShop').innerHTML = 'Your <span data-word></span>'; applyWord(); }
   $('qCounter').textContent = (counter.join(' · ') || 'Counter 1') + ' · ' + (CAN_MANAGE ? 'Owner' : 'Staff');
   $('joinCodeLine').classList.toggle('hide', !s.nearbyOnly);
   $('joinCodeVal').textContent = d.joinCode || '';
@@ -1633,7 +1666,7 @@ function showSettings(s){
   $('claimMinutes').value = s.claimMinutes;
   $('nearbyOnly').checked = !!s.nearbyOnly;
   $('language').value = s.language === 'fil' ? 'fil' : 'en';
-  $('shopLoc').textContent = s.shopLat != null ? 'Shop location saved.' : 'Not set yet. Tap this at the counter.';
+  $('shopLoc').textContent = s.shopLat != null ? 'Location saved.' : 'Not set yet. Tap this at the counter.';
 }
 // Saves where the shop is, from this phone. Do it at the counter: customers are compared with this spot.
 function setShopLocation(){
@@ -1646,7 +1679,7 @@ function setShopLocation(){
       const d = await r.json();
       if (!r.ok) { $('shopLoc').textContent = d.error || 'Could not save'; return; }
       if (state) { state.settings = d.settings; render(state); }
-      $('shopLoc').textContent = 'Shop location saved (accurate to about ' + acc + ' m).' + (acc > 100 ? ' GPS is rough here; try again near a window or door.' : '');
+      $('shopLoc').textContent = 'Location saved (accurate to about ' + acc + ' m).' + (acc > 100 ? ' GPS is rough here; try again near a window or door.' : '');
     } catch(e) { $('shopLoc').textContent = 'Could not save. Check the connection.'; }
   }, (err) => {
     $('shopLoc').textContent = err.code === 1 ? 'Location is blocked. Allow it for this site in the browser settings.' : "Couldn't get a location. Try again.";

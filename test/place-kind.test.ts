@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { KIND_LABELS, PLACE_KINDS, kindFromMetadata, parseKind, placeWord } from "../src/place-kind.ts";
 
 test("each kind has its word; no kind (older shops) says shop", () => {
@@ -21,4 +22,10 @@ test("only known kinds are accepted", () => {
 test("the kind is read from the shop's stored details, and anything odd reads as none", () => {
   assert.equal(kindFromMetadata('{"kind":"event","a":1}'), "event");
   for (const bad of [null, undefined, "", "not json", '{"kind":"nope"}', "[]", '"clinic"', "null"]) assert.equal(kindFromMetadata(bad), null, String(bad));
+});
+
+test("the owner page's list of kinds matches this one (labels and words)", () => {
+  const page = readFileSync(import.meta.dirname + "/../src/pages/app.html", "utf8");
+  const list = JSON.parse(page.match(/^const KINDS = (\[.*\]);$/m)?.[1] ?? "null") as [string, string, string][];
+  assert.deepEqual(list, PLACE_KINDS.map((k) => [k, KIND_LABELS[k], placeWord(k)]));
 });
