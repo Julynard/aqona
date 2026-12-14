@@ -214,7 +214,8 @@ export class QueueDO extends DurableObject<Env> {
     // The plan's windows per counter, from the Worker (it alone sets the header). Saved, so the TV, phones and the
     // claim timer use the last one known.
     const limit = parseLimitHeader(request.headers.get(WINDOWS_HEADER));
-    if (limit != null && limit !== this.core.windowLimit()) { this.core.setWindowLimit(limit); this.#save(); }
+    // A changed limit changes which windows are active: open staff screens and the TV are told at once.
+    if (limit != null && limit !== this.core.windowLimit()) { this.core.setWindowLimit(limit); this.#save(); this.#broadcastStaff(); }
 
     const now = Date.now();
     const cleared = this.core.autoResetIfDue(now);

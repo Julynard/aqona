@@ -645,8 +645,12 @@ const wlog = await (await site("/api/app/log?workspaceId=" + WS, cookieA)).json(
 check("windows: the activity log says which window", wlog.rows.some((r) => r.what === "Notified · Room 2"), JSON.stringify(wlog.rows.slice(0, 3)));
 check("windows: the staff page script still parses", parses(scripts(await pageText("/staff"))));
 check("windows: a third window, then back on Free only the first is active", (await saveWins([...ws1.windows, { name: "Room 3" }])).ok);
+const winSock = new Socket("/ws/staff");
+await winSock.opened;
 await setPlan("free");
 const ws2 = await getJson<WinState>("/api/state");
+check("windows: open staff screens are told when the plan's window limit changes", await winSock.next((m) => m.type === "state" && (m as unknown as WinState).windowLimit === 1).then(() => true, () => false));
+winSock.close();
 check("windows: on Free the limit is 1 and the rest are paused (kept)", ws2.windowLimit === 1 && ws2.activeWindows.length === 1 && ws2.windows.length === 3, JSON.stringify(ws2));
 const wt2 = await postJson<TicketJson>("/api/join", {});
 check("windows: on Free, Notify works without a window", (await post("/api/buzz/" + wt2.id)).ok);

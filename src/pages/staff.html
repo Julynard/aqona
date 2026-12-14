@@ -1618,8 +1618,13 @@ async function act(a, id, btn, win){
   if (a === 'buzz') {
     notifying.delete(id);
     if (state) render(state);
-    // The window was removed or paused since this device picked it.
-    if (r && r.status === 409) { setMyWindow(''); openWindowPick({ note: 'Pick your window again.', then: () => act('buzz', id) }); }
+    // Refused: the window was removed or paused (or this screen's list is out of date). Get the current list first.
+    if (r && r.status === 409) {
+      await poll();
+      const sending = win && win !== MY_WIN; // "Send to…" picked another window: keep this device's own window
+      if (sending) sendTo(id, 'That window was removed or paused. Pick another.');
+      else { setMyWindow(''); openWindowPick({ note: 'Pick your window again.', then: () => act('buzz', id) }); }
+    }
   }
   if (!ws || ws.readyState !== 1) poll();
 }
@@ -1657,10 +1662,10 @@ function chooseWindow(id){
   if (f) f(id);
 }
 // "Send to…": call a notified / on-the-way customer to another window (new alert, the claim time starts again).
-function sendTo(id){
+function sendTo(id, note){
   const t = state && (state.tickets || []).find(x => x.id === id);
   if (!t) return;
-  openWindowPick({ title: 'Send #' + pad(t.num) + ' to…', note: 'Their phone and the TV switch to this window, and the claim time starts again.', exclude: t.windowName, pick: w => act('buzz', id, null, w) });
+  openWindowPick({ title: 'Send #' + pad(t.num) + ' to…', note: note || 'Their phone and the TV switch to this window, and the claim time starts again.', exclude: t.windowName, pick: w => act('buzz', id, null, w) });
 }
 
 // Settings › Windows (owner): the whole list is saved at once; the plan sets how many are active.

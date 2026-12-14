@@ -456,6 +456,11 @@ try {
       later(1500, `!${q("#winDlg")}.open && ${q("#winName")}.textContent === 'Room 2' && /Notified · Room 2|Ringing · Room 2/.test(${q("#list")}.textContent)`)],
     ["Send to… offers only the other window", `${q("#list [data-click=sendTo]")}.click(); 0`, later(300, `${q("#winDlg")}.open && document.querySelectorAll('#winList button').length === 1`)],
     ["sending moves the customer", `${q("#winList button")}.click(); 0`, later(1500, `/· <b>Room<\\/b> 1/.test(${q("#list")}.textContent)`)],
+    ["a refused Send to… keeps this device's window and asks where to send", `window.__mine = MY_WIN; act('buzz', ${q("#list [data-click=sendTo]")}.dataset.id, null, 'nope00000000'); 0`,
+      later(1500, `MY_WIN === window.__mine && ${q("#winDlg")}.open && ${q("#winTitle")}.textContent.startsWith('Send #')`)],
+    ["a screen with an old window list refreshes when Notify is refused", `${q("#winDlg")}.close(); setMyWindow(''); state.activeWindows = state.activeWindows.slice(0, 1); render(state); [...document.querySelectorAll('#list button')].find(b => /Notify/.test(b.textContent)).click(); 0`,
+      later(2000, `${q("#winDlg")}.open && document.querySelectorAll('#winList button').length === 2`)],
+    ["close the picker", `${q("#winDlg")}.close(); 0`, `!${q("#winDlg")}.open`],
     ["Settings lists the windows with their buttons", `${q("[data-click=go][data-key=settings]")}.click()`, later(500, `document.querySelectorAll('#winRows [data-click=renameWindow]').length === 2 && ${q("#winRows")}.textContent.includes('<b>Room</b> 1')`)],
   ]);
   await page("ticket: called to a window", W + "/t/" + wTicket.id, "", [
