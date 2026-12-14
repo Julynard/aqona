@@ -70,7 +70,7 @@
     .emptyCall{padding:6vw 0}.emptyCall svg{width:70vw}.emptyCall b{font-size:5vw}.emptyCall span,.emptyLine span{font-size:3.4vw}.emptyLine{padding:4vw 0}.emptyLine svg.stack{width:44vw}.emptyLine b{font-size:4.6vw}.emptyLine svg.down{width:5vw;height:5vw}
     .qr{width:22vw;height:22vw}.join .t{font-size:6vw}
   }
-  .tk .n{flex-direction:column}.tk .n small{font-family:Inter,system-ui,sans-serif;font-weight:800;font-size:1.6vw;line-height:1.2;margin-top:.3vw;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .tk .n{flex-direction:column}.tk .n small.win{color:var(--accent)}.tk .n small{font-family:Inter,system-ui,sans-serif;font-weight:800;font-size:1.6vw;line-height:1.2;margin-top:.3vw;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .grid3 div small{display:block;font-family:Inter,system-ui,sans-serif;font-weight:700;font-size:1vw;line-height:1.2;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:0 .4vw}
   .wifibox{display:flex;align-items:center;gap:1.2vw;background:#fff;border-radius:12px;box-shadow:0 24px 60px rgba(0,0,0,.35);padding:1vw 1.4vw}
   .wifibox #wqr{flex:none;width:6.5vw;height:6.5vw}.wifibox #wqr canvas,.wifibox #wqr img{width:100%!important;height:100%!important}
@@ -183,6 +183,7 @@ const WORDS = {
     nowCalling: 'Now calling',
     promoTag: 'Promo',
     comeCounter: 'Please come to the counter',
+    goShown: 'Go where it says next to your number',
     noCalls: 'No one is being called right now.',
     hintJoin: 'Take a number and we’ll call you here.',
     hintSoon: 'Numbers show here when staff call them.',
@@ -211,6 +212,7 @@ const WORDS = {
     promoTag: 'Promo',
     nowCalling: 'Tinatawag na',
     comeCounter: 'Pumunta na sa counter',
+    goShown: 'Pumunta sa nakasulat sa tabi ng number mo',
     noCalls: 'Wala pang tinatawag.',
     hintJoin: 'Kumuha ng numero, dito ka namin tatawagin.',
     hintSoon: 'Dito lalabas ang numero kapag tinawag na.',
@@ -352,10 +354,13 @@ function render(v){
   const nm = n => v.names && v.names[n] ? '<small>' + esc(v.names[n]) + '</small>' : '';
   const calling = v.calling.slice(0, 4);
   const fresh = calling.filter(n => !shown.includes(n));
-  $('calling').innerHTML = calling.map(n => '<div class="tk' + (fresh.includes(n) && shown.length ? ' fresh' : '') + '"><div class="bell">' + BELL + '</div><div class="n">' + pad(n) + nm(n) + '</div></div>').join('');
+  // Several windows: each called number says where to go (the window's name, as text).
+  const wn = n => v.windows && v.windows[n] ? '<small class="win">' + esc(v.windows[n]) + '</small>' : '';
+  $('calling').innerHTML = calling.map(n => '<div class="tk' + (fresh.includes(n) && shown.length ? ' fresh' : '') + '"><div class="bell">' + BELL + '</div><div class="n">' + pad(n) + nm(n) + wn(n) + '</div></div>').join('');
   $('noCalls').classList.toggle('hide', calling.length > 0);
   // "Please come to the counter" and "Not called yet?" only while a number is being called (owner, 2026-12-06).
   $('comeCounter').classList.toggle('hide', !calling.length); $('notYet').classList.toggle('hide', !calling.length);
+  $('comeCounter').dataset.t = v.windows ? 'goShown' : 'comeCounter'; $('comeCounter').textContent = t($('comeCounter').dataset.t);
   $('noCallsHint').textContent = t(v.preparing.length ? 'hintSoon' : 'hintJoin');
   if (fresh.length && shown.length) chime();
   shown = v.calling.slice();

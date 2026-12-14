@@ -419,6 +419,7 @@ const WORDS = {
     warnScreen: 'Your screen may turn off. Keep this page open.',
     ready: 'Your order is ready.',
     comeCounter: 'Come to the counter.',
+    goTo: 'Go to {w}.',
     leftToClaim: 'left to claim it',
     onMyWay: "I'm on my way",
     tapToHear: 'Tap to hear the alert',
@@ -516,6 +517,7 @@ const WORDS = {
     warnScreen: 'Baka mamatay ang screen mo. Huwag isara ang page na ito.',
     ready: 'Ready na ang order mo.',
     comeCounter: 'Pumunta na sa counter.',
+    goTo: 'Pumunta sa {w}.',
     leftToClaim: 'para kunin ito',
     onMyWay: 'Papunta na ako',
     tapToHear: 'I-tap para marinig ang alert',
@@ -782,11 +784,13 @@ function setBtn(text, fn){ const b=$('btn'); b.textContent=text; b.onclick=fn; s
 
 // ---------- what the phone shows, from the server's view of the ticket ----------
 let lastWaiting = null, finished = null, liveOn = null, joinErrKey = null;
+let winName = null; // the window this ticket was called to (counters with several windows)
 let state = null, ended = false, claimEnd = null, clockTimer = null, tearTimer = null, needsTap = false;
 function showOnly(id){ for (const v of ['joinView','waitView','readyView','endView']) show(v, v === id); promoScreen(id === 'joinView' || id === 'waitView'); }
 
 function applyView(v){
   if (ended) return;
+  winName = v.windowName || null;
   const prev = state;
   state = v.status;
   if (v.status === 'waiting') { showWaiting(v); if (menuOpen()) menuTexts(); return; }
@@ -841,7 +845,8 @@ function tick(){
   // Claim time over: the headline changes too, so it no longer says the order is ready.
   $('readyHead').textContent = left === 0 ? t('timesUp') : t('ready');
   $('readyView').classList.toggle('timesup', left === 0);
-  $('readySub').textContent = left === 0 ? t('talkStaff') : t('comeCounter');
+  // A counter served from several windows: say which one (the name is the owner's, shown as text).
+  $('readySub').textContent = left === 0 ? t('talkStaff') : winName ? t('goTo', { w: winName }) : t('comeCounter');
   if (left == null) return;
   $('clock').textContent = Math.floor(left / 60) + ':' + String(left % 60).padStart(2, '0');
   $('clockLabel').textContent = left > 0 ? t('leftToClaim') : t('noShow');

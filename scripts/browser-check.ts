@@ -458,6 +458,15 @@ try {
     ["sending moves the customer", `${q("#winList button")}.click(); 0`, later(1500, `/· <b>Room<\\/b> 1/.test(${q("#list")}.textContent)`)],
     ["Settings lists the windows with their buttons", `${q("[data-click=go][data-key=settings]")}.click()`, later(500, `document.querySelectorAll('#winRows [data-click=renameWindow]').length === 2 && ${q("#winRows")}.textContent.includes('<b>Room</b> 1')`)],
   ]);
+  await page("ticket: called to a window", W + "/t/" + wTicket.id, "", [
+    ["says which window, as text", "setLang('en'); 0", later(800, `${shown("#readyView")} && ${q("#readySub")}.textContent === 'Go to <b>Room</b> 1.'`)],
+    ["in Taglish too", `applyView({ status: 'buzzing', place: null, waitMin: null, claimLeftMs: 240000, windowName: 'Room 2' }); setLang('fil'); 0`, later(300, `${q("#readySub")}.textContent === 'Pumunta sa Room 2.'`)],
+    ["no window: today's words", `setLang('en'); applyView({ status: 'buzzing', place: null, waitMin: null, claimLeftMs: 240000, windowName: null }); 0`, later(300, `${q("#readySub")}.textContent === 'Come to the counter.'`)],
+  ]);
+  await page("TV: windows", W + "/display", "", [
+    ["shows the window next to the number, as text", "0", later(1500, `/<b>Room<\\/b> 1/.test(${q("#calling")}.textContent) && !${q("#calling")}.querySelector('b')`)],
+    ["the top line says to go where it says", "0", `${q("#comeCounter")}.textContent === 'Go where it says next to your number'`],
+  ]);
   // A shop Aqona turned off: the unavailable page (it checks back once a minute).
   await site(`/api/admin/shops/${shop.workspaceId}/block`, admin, { method: "POST", body: JSON.stringify({ reason: "browser check" }) });
   await page("unavailable", Q);
