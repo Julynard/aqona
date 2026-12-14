@@ -86,7 +86,9 @@ screen, lock-screen alert and the TV all say which room to go to.
 - Display view: `calling` entries carry the window name when there is more than one active window.
 - Plan limit reaches the Durable Object from the Worker, which already knows the plan for every queue request
   (`access`): the Worker passes the active-window limit on staff calls (a header set only by the Worker, like the admin
-  header), and the DO uses it for add-window and for which windows are paused.
+  header), and the DO uses it for add-window and for which windows are paused. The DO saves the last limit it was
+  given, so customer views, the TV and the claim timer (which run without a staff call) use it; a changed plan takes
+  effect at the next staff action. Builder's call.
 - Device choice: `localStorage`, key per counter (e.g. `aqWindow:<queueId>`). Staff on a 1-window counter never see it.
 
 ## Screens (text sketches)
@@ -128,7 +130,8 @@ Free: the card shows "1 window. More windows come with Pro." and the upgrade lin
 - Ready screen: "Go to {name}." / "Pumunta sa {name}."
 - Alert body: "{Name}, go to {name}." / "{Name}, pumunta sa {name}." (falls back to today's text with one window)
 - TV: the name next to the number; the header line "Please come to the counter" stays only with one window,
-  otherwise "Please go to the window shown" / "Pumunta sa window na nakalagay".
+  otherwise a line that doesn't say "window" (places may call them rooms or tellers), e.g. "Go where it says next to
+  your number" / "Pumunta sa nakasulat sa tabi ng number mo". Builder's call; the owner reviews it in the PR.
 - Exact Taglish wording is the builder's draft; the owner reviews it in the PR (as with D2).
 
 ## Constraints
