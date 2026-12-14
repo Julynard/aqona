@@ -139,3 +139,9 @@ test("Bing Webmaster Tools' verification file is served at its exact path", () =
   });
   assert.equal(siteVerificationFile("/bingsiteauth.xml"), null);
 });
+
+test("home plan cards list windows per counter (one QR for the whole counter)", () => {
+  assert.ok(HOME.includes("Up to 5 windows per counter, still 1 QR code"));
+  assert.ok(HOME.includes("Up to 10 windows per counter"));
+  assert.ok(!HOME.includes("Up to 5 counters, still 1 QR code"), "each counter has its own QR code");
+});
