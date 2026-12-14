@@ -35,6 +35,8 @@ const RULES: { re: RegExp; method: "GET" | "POST"; need: Need }[] = [
   { re: /^\/api\/clear-waiting$/, method: "POST", need: "staff" },
   // Settings and "Start new day"
   { re: /^\/api\/(reset|settings)$/, method: "POST", need: "owner" },
+  // Serving windows of this counter (the whole list at once)
+  { re: /^\/api\/windows$/, method: "POST", need: "owner" },
 ];
 
 /** `rest` is the path after /q/<slug>. Returns null for anything not allowed (including /internal/*). */

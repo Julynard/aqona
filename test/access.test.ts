@@ -104,3 +104,9 @@ test("a customer can change their ticket's language", () => {
   assert.deepEqual(classifyQueuePath("/api/lang/abcdef012345", "POST"), { need: "public", forward: "/api/lang/abcdef012345" });
   assert.equal(classifyQueuePath("/api/lang/abcdef012345", "GET"), null);
 });
+
+test("saving a counter's windows needs the owner", () => {
+  assert.deepEqual(classifyQueuePath("/api/windows", "POST"), { need: "owner", forward: "/api/windows" });
+  assert.equal(classifyQueuePath("/api/windows", "GET"), null);
+  assert.equal(allows("owner", "member"), false);
+});

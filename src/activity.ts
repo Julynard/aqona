@@ -6,7 +6,8 @@ export const ACTOR_HEADER = "X-Aqona-Actor";
 
 export type EventKind = "join" | "notify" | "coming" | "done" | "remove" | "noshow" | "newday" | "autoreset" | "settings" | "clearwaiting";
 
-export interface LogEvent { at: number; kind: EventKind; num: number | null; actor: string }
+/** place: the serving window a Notify called to ("" or missing when the counter has one). */
+export interface LogEvent { at: number; kind: EventKind; num: number | null; actor: string; place?: string }
 
 /** What each event says on the screen and in the CSV, and who it shows when no one signed in did it. */
 export const EVENT_TEXT: Record<EventKind, { what: string; who: string }> = {
@@ -33,7 +34,7 @@ export interface LogRow { at: number; counter: string; num: number | null; what:
 
 export function toRows(events: (LogEvent & { counter: string })[]): LogRow[] {
   return events
-    .map((e) => ({ at: e.at, counter: e.counter, num: e.num, what: EVENT_TEXT[e.kind]?.what ?? e.kind, who: e.actor || EVENT_TEXT[e.kind]?.who || "Staff" }))
+    .map((e) => ({ at: e.at, counter: e.counter, num: e.num, what: (EVENT_TEXT[e.kind]?.what ?? e.kind) + (e.place ? " · " + e.place : ""), who: e.actor || EVENT_TEXT[e.kind]?.who || "Staff" }))
     .sort((a, b) => b.at - a.at);
 }
 

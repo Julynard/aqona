@@ -32,6 +32,7 @@ import { KIND_SQL, parseKind } from "./place-kind.ts";
 import type { QueueRow } from "./queues.ts";
 import type { CustomerView, PublicTicket, Settings } from "./queue-core.ts";
 import { ADMIN_HEADER, wifiInfo } from "./queue-core.ts";
+import { WINDOWS_HEADER } from "./windows.ts";
 import { safeJson, fill, escHtml, safeNext, withPageNonce } from "./html.ts";
 import { guardJoin } from "./join-guard.ts";
 import { inviteById, isLive } from "./team.ts";
@@ -404,6 +405,9 @@ async function queueRoute(request: Request, env: Env, row: QueueRow, forward: st
   // Aqona's own people may look at a shop that's turned off; set here only, never taken from outside.
   fwd.headers.delete(ADMIN_HEADER);
   if (admin) fwd.headers.set(ADMIN_HEADER, "1");
+  // The plan's serving windows per counter, so the queue knows which windows are active; set here only.
+  fwd.headers.delete(WINDOWS_HEADER);
+  if (access) fwd.headers.set(WINDOWS_HEADER, String(access.limits.windows));
   const res = await stub.fetch(fwd);
   if (res.status === 410) return isPage(forward) ? notFound() : json({ error: "This queue doesn't exist" }, 404);
   // A Free counter passing its 300 tickets a day: customers keep getting numbers; the day is recorded for admins

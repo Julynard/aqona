@@ -39,3 +39,12 @@ test("Clear waiting is logged per ticket", () => {
   assert.equal(EVENT_TEXT.clearwaiting.what, "Removed (Clear waiting)");
   assert.equal(toRows([{ at: AT, kind: "clearwaiting", num: 12, actor: "Marco", counter: "Counter 1" }])[0]!.who, "Marco");
 });
+
+test("Notify rows say which window called the number", () => {
+  const rows = toRows([
+    { at: AT, kind: "notify", num: 7, actor: "Marco", counter: "Counter 1", place: "Room 3" },
+    { at: AT + 1, kind: "notify", num: 8, actor: "Marco", counter: "Counter 1", place: "" },
+    { at: AT + 2, kind: "notify", num: 9, actor: "Marco", counter: "Counter 1" },
+  ]);
+  assert.deepEqual(rows.map((r) => r.what), ["Notified", "Notified", "Notified · Room 3"]);
+});
