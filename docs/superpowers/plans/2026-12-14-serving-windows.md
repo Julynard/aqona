@@ -110,7 +110,7 @@ can still rename, reorder and remove).
     Exact copy: EN `"{Name}, go to {window} at {queue}."` / `"Go to {window} at {queue}."` (drop `" at {queue}"` when no
     queue name); FIL `"{Name}, pumunta sa {window} ng {queue}."` / `"Pumunta sa {window} ng {queue}."`. No window = today's text.
 
-- [ ] **Step 1: Write failing tests** in `test/queue-core.test.ts` (use the file's `join`, `NOW`, `newId` helpers):
+- [ ] **Step 1: Write failing tests** in `test/queue-core.test.ts` (use the file's `join`, `NOW`, `newId` helpers; call `setWindowLimit(5)` before adding several windows):
   - `with one window, Notify works as before and stores no window` — no windows set; `act("buzz", id, NOW)` ok, `window` null.
   - `with several windows, Notify must name an active window` — limit 5, windows A,B; buzz without window → `error:"window"`, status still `waiting`; buzz with B → `windowName === "B"`.
   - `buzz with a removed window is refused` — set A,B; remove B via `setWindows`; buzz with B's id → `error:"window"`.
