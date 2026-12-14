@@ -3,7 +3,7 @@
 
 import type { Auth, SessionInfo } from "./auth.ts";
 import { uniqueSlug, randomSuffix } from "./slug.ts";
-import { createQueue, deleteQueueRow, memberRole, queuesOf, roleIn, slugTaken } from "./queues.ts";
+import { createQueue, deleteQueueRow, forgetSlug, memberRole, queuesOf, roleIn, slugTaken } from "./queues.ts";
 import { acceptProblem, seatsForAccept, addMember, createInvite, homeCountersOf, inviteById, inviteKey, inviteProblem, invitesForEmail, invitesOf, membersOf, moveInviteHome, normEmail, removeMember, seatsLeft, setHomeCounter, setInviteStatus } from "./team.ts";
 import { allows, isSuperadmin } from "./access.ts";
 import { shopAccess } from "./periods.ts";
@@ -258,6 +258,9 @@ export async function handleAppApi(request: Request, env: Env, auth: Auth, sessi
     const kind = parseKind(body.kind);
     if (!kind) return json({ error: "Pick what kind of place it is." }, 400);
     await setPlaceKind(env.DB, w.id, kind);
+    // The kind picks the customer words, and rides along with the cached queue lookup: drop it here at once
+    // (other Worker instances catch up within 30 s).
+    for (const q of await queuesOf(env.DB, w.id)) forgetSlug(q.slug);
     return json({ ok: true, kind, word: placeWord(kind) });
   }
 

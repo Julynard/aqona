@@ -466,7 +466,10 @@ try {
   await page("ticket: called to a window", W + "/t/" + wTicket.id, "", [
     ["says which window, as text", "setLang('en'); 0", later(800, `${shown("#readyView")} && ${q("#readySub")}.textContent === 'Go to <b>Room</b> 1.'`)],
     ["in Taglish too", `applyView({ status: 'buzzing', place: null, waitMin: null, claimLeftMs: 240000, windowName: 'Room 2' }); setLang('fil'); 0`, later(300, `${q("#readySub")}.textContent === 'Pumunta sa Room 2.'`)],
-    ["no window: today's words", `setLang('en'); applyView({ status: 'buzzing', place: null, waitMin: null, claimLeftMs: 240000, windowName: null }); 0`, later(300, `${q("#readySub")}.textContent === 'Come to the counter.'`)],
+    ["no window: today's words", `setLang('en'); applyView({ status: 'buzzing', place: null, waitMin: null, claimLeftMs: 240000, windowName: null }); 0`, later(300, `${q("#readySub")}.textContent === 'Come to the counter.'`)],    // This place's kind is Other, so the headline uses turn words, not "order" words.
+    ["not a shop: the headline says it's your turn", "setLang('en'); 0", later(1200, `${q("#readyHead")}.textContent === "It's your turn."`)],
+    ["…and in Taglish", "setLang('fil'); 0", later(1200, `${q("#readyHead")}.textContent === 'Ikaw na!'`)],
+    ["back to English", "setLang('en'); 0", "true"],
   ]);
   await page("TV: windows", W + "/display", "", [
     ["shows the window next to the number, as text", "0", later(1500, `/<b>Room<\\/b> 1/.test(${q("#calling")}.textContent) && !${q("#calling")}.querySelector('b')`)],

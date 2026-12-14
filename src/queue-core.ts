@@ -6,6 +6,7 @@
 
 import { isLang, serverText } from "./i18n.ts";
 import type { Lang } from "./i18n.ts";
+import type { PlaceWords } from "./place-kind.ts";
 
 import { nextResetAfter, isValidResetTime, isValidTimeZone } from "./reset-time.ts";
 import { summarizeDay } from "./reports.ts";
@@ -93,6 +94,8 @@ export interface Meta {
   joinCode?: string;
   /** The plan's windows per counter, last told by the Worker (WINDOWS_HEADER). Missing = 1. */
   windowLimit?: number;
+  /** The place's customer words, last told by the Worker (WORDS_HEADER). Missing = "food". */
+  words?: PlaceWords;
 }
 
 export interface Changes {
@@ -254,10 +257,10 @@ export function distanceM(lat1: number, lng1: number, lat2: number, lng2: number
 interface PendingChanges { put: Set<string>; del: Set<string>; clearAll: boolean; meta: boolean; days: DaySummary[] }
 
 /** Lock-screen notification for a notified ticket. `base` is the queue's address prefix. */
-export function pushPayload(t: Ticket, base: string, queueName: string, counterLang: Lang = "en"): { title: string; body: string; url: string; tag: string } {
+export function pushPayload(t: Ticket, base: string, queueName: string, counterLang: Lang = "en", placeWords: PlaceWords = "food"): { title: string; body: string; url: string; tag: string } {
   const no = String(t.num).padStart(3, "0");
   // The customer's own choice, else the counter's language.
-  const words = serverText(t.lang ?? counterLang);
+  const words = serverText(t.lang ?? counterLang, placeWords);
   return {
     title: words.alertTitle(no),
     body: words.alertBody(t.name, queueName, t.windowName),
@@ -384,6 +387,11 @@ export class QueueCore {
   windowLimit(): number { return this.meta.windowLimit ?? 1; }
   setWindowLimit(n: number): void {
     if (n !== this.windowLimit()) { this.meta.windowLimit = n; this.#touchMeta(); }
+  }
+  /** "food" or "general" customer words, as the Worker last said (WORDS_HEADER). Picks the alert title. */
+  placeWords(): PlaceWords { return this.meta.words ?? "food"; }
+  setPlaceWords(w: PlaceWords): void {
+    if (w !== this.placeWords()) { this.meta.words = w; this.#touchMeta(); }
   }
   /** Windows staff may call to now (the rest are paused by the plan). */
   activeWindows(): ServingWindow[] { return activeWindows(this.meta.settings.windows, this.windowLimit()); }

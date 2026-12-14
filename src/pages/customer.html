@@ -564,6 +564,12 @@ const WORDS = {
     promoFailed: 'Hindi ma-load ang promo na ito.',
   },
 };
+// Clinics, offices and every place that isn't a shop or food get turn words instead of "order" words (set by the server).
+const PLACE_WORDS = __PLACE_WORDS__;
+if (PLACE_WORDS === 'general') {
+  Object.assign(WORDS.en, { ready: "It's your turn.", buzzKeepOpen: "We'll buzz this phone when it's your turn. Keep this page open." });
+  Object.assign(WORDS.fil, { ready: 'Ikaw na!', buzzKeepOpen: 'Ibu-buzz namin ang phone na ito pag ikaw na. Huwag isara ang page na ito.' });
+}
 // The phone's own choice (EN | FIL), else the ticket's (an iPhone Home Screen app starts with empty storage, and the
 // alert uses the ticket's), else the counter's language, else English. CHOSEN is only a choice made on this phone:
 // a ticket gets a language of its own only then, so otherwise its alert follows the counter.

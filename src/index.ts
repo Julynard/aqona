@@ -28,7 +28,7 @@ import { recheckCheckouts, recheckRenewals, stopCancelledRenewals } from "./bill
 import { allows, canManage, classifyQueuePath, isSuperadmin } from "./access.ts";
 import type { Role } from "./access.ts";
 import { findQueueBySlug, renameQueue, roleIn } from "./queues.ts";
-import { KIND_SQL, parseKind } from "./place-kind.ts";
+import { KIND_SQL, parseKind, WORDS_HEADER, wordsOfKind } from "./place-kind.ts";
 import type { QueueRow } from "./queues.ts";
 import type { CustomerView, PublicTicket, Settings } from "./queue-core.ts";
 import { ADMIN_HEADER, wifiInfo } from "./queue-core.ts";
@@ -374,6 +374,7 @@ async function queueRoute(request: Request, env: Env, row: QueueRow, forward: st
       VAPID: env.VAPID_PUBLIC_KEY || "", MANIFEST: ticket ? `${base}/manifest/${ticket.id}.json` : "/manifest.json",
       TURNSTILE_SITE: env.TURNSTILE_SITE_KEY, MENU: safeJson(publicMenu(await menuForPage(env.DB, row.workspace_id))),
       PROMOS: safeJson(await promosForPage(env.DB, row.workspace_id, access?.state.plan ?? "free")),
+      PLACE_WORDS: safeJson(wordsOfKind(row.kind)),
     }));
   }
 
@@ -408,6 +409,9 @@ async function queueRoute(request: Request, env: Env, row: QueueRow, forward: st
   // The plan's serving windows per counter, so the queue knows which windows are active; set here only.
   fwd.headers.delete(WINDOWS_HEADER);
   if (access) fwd.headers.set(WINDOWS_HEADER, String(access.limits.windows));
+  // The place's customer words ("Your order is ready" or "It's your turn"), for the lock-screen alert; set here only.
+  fwd.headers.delete(WORDS_HEADER);
+  if (row.kind !== undefined) fwd.headers.set(WORDS_HEADER, wordsOfKind(row.kind));
   const res = await stub.fetch(fwd);
   if (res.status === 410) return isPage(forward) ? notFound() : json({ error: "This queue doesn't exist" }, 404);
   // A Free counter passing its 300 tickets a day: customers keep getting numbers; the day is recorded for admins

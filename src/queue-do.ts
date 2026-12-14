@@ -10,6 +10,7 @@ import type { VapidKeys } from "./push.ts";
 import { localDate, mergeDay } from "./reports.ts";
 import { ACTIONS_LOGGED, ACTOR_HEADER, decodeActor } from "./activity.ts";
 import { parseLimitHeader, WINDOWS_HEADER } from "./windows.ts";
+import { parseWordsHeader, WORDS_HEADER } from "./place-kind.ts";
 import type { EventKind, LogEvent } from "./activity.ts";
 import type { DaySummary } from "./reports.ts";
 
@@ -185,7 +186,7 @@ export class QueueDO extends DurableObject<Env> {
     if (!publicKey || !privateKey || !subject) console.log("push skipped: VAPID keys not set");
     else {
       const vapid: VapidKeys = { publicKey, privateKey, subject };
-      const payload = JSON.stringify(pushPayload(t, this.core.meta.base ?? "", this.core.meta.settings.queueName, this.core.meta.settings.language));
+      const payload = JSON.stringify(pushPayload(t, this.core.meta.base ?? "", this.core.meta.settings.queueName, this.core.meta.settings.language, this.core.placeWords()));
       for (const sub of [...t.subs]) {
         try {
           const r = await sendPush(sub, payload, vapid);
@@ -216,6 +217,9 @@ export class QueueDO extends DurableObject<Env> {
     const limit = parseLimitHeader(request.headers.get(WINDOWS_HEADER));
     // A changed limit changes which windows are active: open staff screens and the TV are told at once.
     if (limit != null && limit !== this.core.windowLimit()) { this.core.setWindowLimit(limit); this.#save(); this.#broadcastStaff(); }
+    // The place's customer words, from the Worker too: the lock-screen alert says "It's your turn" outside food places.
+    const words = parseWordsHeader(request.headers.get(WORDS_HEADER));
+    if (words && words !== this.core.placeWords()) { this.core.setPlaceWords(words); this.#save(); }
 
     const now = Date.now();
     const cleared = this.core.autoResetIfDue(now);

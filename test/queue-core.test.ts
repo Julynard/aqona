@@ -861,3 +861,17 @@ test("pushPayload names the window", () => {
   assert.equal(pushPayload(nameless, "", "Clinic").body, "Go to Room 3 at Clinic.");
   assert.equal(pushPayload(nameless, "", "", "fil").body, "Pumunta sa Room 3.");
 });
+
+test("the queue keeps the place's customer words; the alert title follows them", () => {
+  const q = new QueueCore();
+  assert.equal(q.placeWords(), "food");
+  const t = join(q, { name: "Ana" }).ticket;
+  q.act("buzz", t.id, NOW);
+  assert.equal(pushPayload(t, "", "Clinic", "en", q.placeWords()).title, "Your order is ready · No. 001");
+  q.setPlaceWords("general");
+  assert.equal(q.placeWords(), "general");
+  assert.equal(pushPayload(t, "", "Clinic", "en", q.placeWords()).title, "It's your turn · No. 001");
+  assert.equal(pushPayload(t, "", "Clinic", "fil", q.placeWords()).title, "Ikaw na · No. 001");
+  // Saved with the queue's state.
+  assert.equal(new QueueCore({ meta: JSON.parse(JSON.stringify(q.meta)) }).placeWords(), "general");
+});

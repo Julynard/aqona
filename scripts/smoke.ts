@@ -431,7 +431,10 @@ check("setting a kind over odd metadata works", (await placeKind("shop")).ok && 
 check("print kit: the page knows the kind (shop)", (await pageText("/qr")).includes('const KIND = "shop";'));
 check("print kit: the page knows the kind (clinic)", (await placeKind("clinic")).ok && (await pageText("/qr")).includes('const KIND = "clinic";'));
 check("print kit: language and slug", (await pageText("/qr")).includes('const LANG = "en";') && (await pageText("/qr")).includes(`const SLUG = "${Q.slice(3)}";`));
+// The ticket page's words follow the kind too: turn words for a clinic, order words for a shop (at once, not after the cache).
+check("ticket page: a clinic gets turn words", (await pageText("")).includes('const PLACE_WORDS = "general";'));
 await placeKind("shop");
+check("ticket page: a shop gets order words", (await pageText("")).includes('const PLACE_WORDS = "food";'));
 const setPeriod = (startsAt: number, endsAt: number) => localSql(
   `update "plan_period" set voided_at = ${Date.now()}, voided_by = 'smoke' where workspace_id = '${WS_SQL}' and voided_at is null; ` +
   `insert into "plan_period" (id, workspace_id, plan, cycle, starts_at, ends_at, amount_php, method, recorded_by, created_at) ` +
