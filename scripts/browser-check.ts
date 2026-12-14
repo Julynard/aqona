@@ -36,7 +36,7 @@ const promoUp = await fetch(B + "/api/app/promos/photo?workspaceId=" + shop.work
 const execFileAsync = promisify(execFile);
 const localSql = async (sql: string): Promise<void> => { await execFileAsync("npx", ["wrangler", "d1", "execute", "aqona", "--local", "--command", sql]); };
 const bareOwner = await devLogin(`browser-bare-${run}@example.com`, B);
-const bare = (await (await site("/api/app/onboard", bareOwner, { method: "POST", body: JSON.stringify({ businessName: `Bare Shop ${run}` }) })).json()) as { slug: string };
+const bare = (await (await site("/api/app/onboard", bareOwner, { method: "POST", body: JSON.stringify({ businessName: `Bare Shop ${run}` }) })).json()) as { slug: string; workspaceId: string };
 const newcomer = await devLogin(`browser-new-${run}@example.com`, B); // signed up, no shop yet: sees onboarding
 
 // ---------- Chrome ----------
@@ -441,6 +441,23 @@ try {
     await reader.close();
     rmSync(dl, { recursive: true, force: true });
   }
+  // Serving windows (Pro): on the bare shop, two windows, one with HTML characters in its name.
+  const W = "/q/" + bare.slug;
+  await localSql(`insert into "plan_period" (id, workspace_id, plan, cycle, starts_at, ends_at, amount_php, method, recorded_by, created_at) ` +
+    `values (lower(hex(randomblob(16))), '${bare.workspaceId}', 'pro', 'custom', ${Date.now() - 60_000}, ${Date.now() + 86_400_000}, 0, 'comp', 'browser-check', ${Date.now()})`);
+  const winSaved = await site(W + "/api/windows", bareOwner, { method: "POST", body: JSON.stringify({ windows: [{ name: "<b>Room</b> 1" }, { name: "Room 2" }] }) });
+  check("windows: saved on the Pro shop", winSaved.ok, String(winSaved.status));
+  const wTicket = (await (await fetch(B + W + "/api/join", { method: "POST", headers: { "Content-Type": "application/json", "CF-Connecting-IP": "10.7.7.8", "x-captcha-response": "XXXX.DUMMY.TOKEN.XXXX" }, body: "{}" })).json()) as { id: string };
+  await page("counter page: windows", W + "/staff", bareOwner, [
+    ["This device shows, no window picked yet", "0", later(1500, `${shown("#winBtn")} && ${q("#winName")}.textContent === 'Pick one'`)],
+    ["Notify asks which window first", `[...document.querySelectorAll('#list button')].find(b => /Notify/.test(b.textContent)).click(); 0`, later(300, `${q("#winDlg")}.open && document.querySelectorAll('#winList button').length === 2`)],
+    ["the name shows as text, not HTML", "0", `${q("#winList button")}.textContent.startsWith('<b>Room</b> 1')`],
+    ["picking Room 2 saves it and notifies there", `[...document.querySelectorAll('#winList button')][1].click(); 0`,
+      later(1500, `!${q("#winDlg")}.open && ${q("#winName")}.textContent === 'Room 2' && /Notified · Room 2|Ringing · Room 2/.test(${q("#list")}.textContent)`)],
+    ["Send to… offers only the other window", `${q("#list [data-click=sendTo]")}.click(); 0`, later(300, `${q("#winDlg")}.open && document.querySelectorAll('#winList button').length === 1`)],
+    ["sending moves the customer", `${q("#winList button")}.click(); 0`, later(1500, `/· <b>Room<\\/b> 1/.test(${q("#list")}.textContent)`)],
+    ["Settings lists the windows with their buttons", `${q("[data-click=go][data-key=settings]")}.click()`, later(500, `document.querySelectorAll('#winRows [data-click=renameWindow]').length === 2 && ${q("#winRows")}.textContent.includes('<b>Room</b> 1')`)],
+  ]);
   // A shop Aqona turned off: the unavailable page (it checks back once a minute).
   await site(`/api/admin/shops/${shop.workspaceId}/block`, admin, { method: "POST", body: JSON.stringify({ reason: "browser check" }) });
   await page("unavailable", Q);

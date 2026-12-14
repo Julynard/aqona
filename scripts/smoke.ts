@@ -624,6 +624,33 @@ check("activity log: a header sent from outside can't fake who did it", await (a
 const csv = await site("/api/app/log?workspaceId=" + WS + "&format=csv", cookieA);
 check("activity log downloads as CSV", csv.ok && (csv.headers.get("Content-Type") ?? "").startsWith("text/csv") && (await csv.text()).startsWith("Time,Counter,Ticket,What,Who"));
 check("another shop's owner can't see the activity log (403)", (await site("/api/app/log?workspaceId=" + WS, cookieB)).status === 403);
+// ---------- serving windows (Pro: up to 5 per counter) ----------
+interface WinState { windows: { id: string; name: string }[]; activeWindows: { id: string; name: string }[]; windowLimit: number }
+const saveWins = (windows: unknown, headers: Record<string, string> = asPhone()) => post("/api/windows", { windows }, headers);
+check("windows: owner saves two windows on Pro", (await saveWins([{ name: "Room 1" }, { name: "Room 2" }])).ok);
+const ws1 = await getJson<WinState>("/api/state");
+check("windows: staff state lists them, plan limit 5", ws1.activeWindows.length === 2 && ws1.windowLimit === 5, JSON.stringify(ws1.windows));
+const [room1, room2] = ws1.windows;
+check("windows: someone not the owner can't change them (403)", (await site(Q + "/api/windows", cookieB, { method: "POST", body: JSON.stringify({ windows: [] }) })).status === 403);
+check("windows: a limit header sent from outside is ignored (6 windows -> 402)",
+  (await saveWins(Array.from({ length: 6 }, (_, i) => ({ name: "W" + i })), { ...asPhone(), "X-Aqona-Windows": "100" })).status === 402);
+const wt = await postJson<TicketJson>("/api/join", {});
+check("windows: Notify without a window -> 409 (pick again)", (await post("/api/buzz/" + wt.id)).status === 409);
+check("windows: Notify to Room 2", (await post("/api/buzz/" + wt.id, { window: room2!.id })).ok);
+check("windows: the phone is told Room 2", (await getJson<{ windowName: string | null }>("/api/status/" + wt.id)).windowName === "Room 2");
+check("windows: the TV shows Room 2 next to the number", JSON.stringify((await (await site(Q + "/api/display")).json() as { windows?: Record<string, string> }).windows) === JSON.stringify({ [wt.num]: "Room 2" }));
+check("windows: renaming updates the phone", (await saveWins([{ id: room1!.id, name: "Room 1" }, { id: room2!.id, name: "Kuwarto 2" }])).ok &&
+  (await getJson<{ windowName: string | null }>("/api/status/" + wt.id)).windowName === "Kuwarto 2");
+const wlog = await (await site("/api/app/log?workspaceId=" + WS, cookieA)).json() as LogJson;
+check("windows: the activity log says which window", wlog.rows.some((r) => r.what === "Notified · Room 2"), JSON.stringify(wlog.rows.slice(0, 3)));
+check("windows: the staff page script still parses", parses(scripts(await pageText("/staff"))));
+check("windows: a third window, then back on Free only the first is active", (await saveWins([...ws1.windows, { name: "Room 3" }])).ok);
+await setPlan("free");
+const ws2 = await getJson<WinState>("/api/state");
+check("windows: on Free the limit is 1 and the rest are paused (kept)", ws2.windowLimit === 1 && ws2.activeWindows.length === 1 && ws2.windows.length === 3, JSON.stringify(ws2));
+const wt2 = await postJson<TicketJson>("/api/join", {});
+check("windows: on Free, Notify works without a window", (await post("/api/buzz/" + wt2.id)).ok);
+check("windows: on Free the owner can't add one (402) but can remove them", (await saveWins([...ws2.windows, { name: "Room 4" }])).status === 402 && (await saveWins([])).ok);
 await setPlan("free");
 check("activity log on Free -> 402", (await site("/api/app/log?workspaceId=" + WS, cookieA)).status === 402);
 check("back on Free, the shop's colours stop showing", !(await pageText("")).includes("--accent:#0F766E"));
