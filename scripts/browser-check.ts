@@ -36,7 +36,7 @@ const promoUp = await fetch(B + "/api/app/promos/photo?workspaceId=" + shop.work
 const execFileAsync = promisify(execFile);
 const localSql = async (sql: string): Promise<void> => { await execFileAsync("npx", ["wrangler", "d1", "execute", "aqona", "--local", "--command", sql]); };
 const bareOwner = await devLogin(`browser-bare-${run}@example.com`, B);
-const bare = (await (await site("/api/app/onboard", bareOwner, { method: "POST", body: JSON.stringify({ businessName: `Bare Shop ${run}` }) })).json()) as { slug: string };
+const bare = (await (await site("/api/app/onboard", bareOwner, { method: "POST", body: JSON.stringify({ businessName: `Bare Shop ${run}` }) })).json()) as { slug: string; workspaceId: string };
 const newcomer = await devLogin(`browser-new-${run}@example.com`, B); // signed up, no shop yet: sees onboarding
 
 // ---------- Chrome ----------
@@ -441,6 +441,40 @@ try {
     await reader.close();
     rmSync(dl, { recursive: true, force: true });
   }
+  // Serving windows (Pro): on the bare shop, two windows, one with HTML characters in its name.
+  const W = "/q/" + bare.slug;
+  await localSql(`insert into "plan_period" (id, workspace_id, plan, cycle, starts_at, ends_at, amount_php, method, recorded_by, created_at) ` +
+    `values (lower(hex(randomblob(16))), '${bare.workspaceId}', 'pro', 'custom', ${Date.now() - 60_000}, ${Date.now() + 86_400_000}, 0, 'comp', 'browser-check', ${Date.now()})`);
+  const winSaved = await site(W + "/api/windows", bareOwner, { method: "POST", body: JSON.stringify({ windows: [{ name: "<b>Room</b> 1" }, { name: "Room 2" }] }) });
+  check("windows: saved on the Pro shop", winSaved.ok, String(winSaved.status));
+  const wTicket = (await (await fetch(B + W + "/api/join", { method: "POST", headers: { "Content-Type": "application/json", "CF-Connecting-IP": "10.7.7.8", "x-captcha-response": "XXXX.DUMMY.TOKEN.XXXX" }, body: "{}" })).json()) as { id: string };
+  await page("counter page: windows", W + "/staff", bareOwner, [
+    ["This device shows, no window picked yet", "0", later(1500, `${shown("#winBtn")} && ${q("#winName")}.textContent === 'Pick one'`)],
+    ["Notify asks which window first", `[...document.querySelectorAll('#list button')].find(b => /Notify/.test(b.textContent)).click(); 0`, later(300, `${q("#winDlg")}.open && document.querySelectorAll('#winList button').length === 2`)],
+    ["the name shows as text, not HTML", "0", `${q("#winList button")}.textContent.startsWith('<b>Room</b> 1')`],
+    ["picking Room 2 saves it and notifies there", `[...document.querySelectorAll('#winList button')][1].click(); 0`,
+      later(1500, `!${q("#winDlg")}.open && ${q("#winName")}.textContent === 'Room 2' && /Notified · Room 2|Ringing · Room 2/.test(${q("#list")}.textContent)`)],
+    ["Send to… offers only the other window", `${q("#list [data-click=sendTo]")}.click(); 0`, later(300, `${q("#winDlg")}.open && document.querySelectorAll('#winList button').length === 1`)],
+    ["sending moves the customer", `${q("#winList button")}.click(); 0`, later(1500, `/· <b>Room<\\/b> 1/.test(${q("#list")}.textContent)`)],
+    ["a refused Send to… keeps this device's window and asks where to send", `window.__mine = MY_WIN; act('buzz', ${q("#list [data-click=sendTo]")}.dataset.id, null, 'nope00000000'); 0`,
+      later(1500, `MY_WIN === window.__mine && ${q("#winDlg")}.open && ${q("#winTitle")}.textContent.startsWith('Send #')`)],
+    ["a screen with an old window list refreshes when Notify is refused", `${q("#winDlg")}.close(); setMyWindow(''); state.activeWindows = state.activeWindows.slice(0, 1); render(state); [...document.querySelectorAll('#list button')].find(b => /Notify/.test(b.textContent)).click(); 0`,
+      later(2000, `${q("#winDlg")}.open && document.querySelectorAll('#winList button').length === 2`)],
+    ["close the picker", `${q("#winDlg")}.close(); 0`, `!${q("#winDlg")}.open`],
+    ["Settings lists the windows with their buttons", `${q("[data-click=go][data-key=settings]")}.click()`, later(500, `document.querySelectorAll('#winRows [data-click=renameWindow]').length === 2 && ${q("#winRows")}.textContent.includes('<b>Room</b> 1')`)],
+  ]);
+  await page("ticket: called to a window", W + "/t/" + wTicket.id, "", [
+    ["says which window, as text", "setLang('en'); 0", later(800, `${shown("#readyView")} && ${q("#readySub")}.textContent === 'Go to <b>Room</b> 1.'`)],
+    ["in Taglish too", `applyView({ status: 'buzzing', place: null, waitMin: null, claimLeftMs: 240000, windowName: 'Room 2' }); setLang('fil'); 0`, later(300, `${q("#readySub")}.textContent === 'Pumunta sa Room 2.'`)],
+    ["no window: today's words", `setLang('en'); applyView({ status: 'buzzing', place: null, waitMin: null, claimLeftMs: 240000, windowName: null }); 0`, later(300, `${q("#readySub")}.textContent === 'Come to the counter.'`)],    // This place's kind is Other, so the headline uses turn words, not "order" words.
+    ["not a shop: the headline says it's your turn", "setLang('en'); 0", later(1200, `${q("#readyHead")}.textContent === "It's your turn."`)],
+    ["…and in Taglish", "setLang('fil'); 0", later(1200, `${q("#readyHead")}.textContent === 'Ikaw na!'`)],
+    ["back to English", "setLang('en'); 0", "true"],
+  ]);
+  await page("TV: windows", W + "/display", "", [
+    ["shows the window next to the number, as text", "0", later(1500, `/<b>Room<\\/b> 1/.test(${q("#calling")}.textContent) && !${q("#calling")}.querySelector('b')`)],
+    ["the top line says to go where it says", "0", `${q("#comeCounter")}.textContent === 'Go where it says next to your number'`],
+  ]);
   // A shop Aqona turned off: the unavailable page (it checks back once a minute).
   await site(`/api/admin/shops/${shop.workspaceId}/block`, admin, { method: "POST", body: JSON.stringify({ reason: "browser check" }) });
   await page("unavailable", Q);

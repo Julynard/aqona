@@ -9,6 +9,8 @@ import { sendPush } from "./push.ts";
 import type { VapidKeys } from "./push.ts";
 import { localDate, mergeDay } from "./reports.ts";
 import { ACTIONS_LOGGED, ACTOR_HEADER, decodeActor } from "./activity.ts";
+import { parseLimitHeader, WINDOWS_HEADER } from "./windows.ts";
+import { parseWordsHeader, WORDS_HEADER } from "./place-kind.ts";
 import type { EventKind, LogEvent } from "./activity.ts";
 import type { DaySummary } from "./reports.ts";
 
@@ -54,6 +56,10 @@ export class QueueDO extends DurableObject<Env> {
     // Activity log: who did what, by the shop's local date. Ticket numbers only, never names.
     this.sql.exec("CREATE TABLE IF NOT EXISTS events (at INTEGER NOT NULL, date TEXT NOT NULL, kind TEXT NOT NULL, num INTEGER, actor TEXT NOT NULL DEFAULT '')");
     this.sql.exec("CREATE INDEX IF NOT EXISTS events_date ON events (date, at)");
+    // The serving window a Notify called to (added 2026-12-14; older queues get the column here).
+    if (!this.sql.exec<{ name: string }>("PRAGMA table_info(events)").toArray().some((c) => c.name === "place")) {
+      this.sql.exec("ALTER TABLE events ADD COLUMN place TEXT NOT NULL DEFAULT ''");
+    }
     const tickets = this.sql.exec<{ data: string }>("SELECT data FROM tickets").toArray().map((r) => JSON.parse(r.data) as Ticket);
     const metaRow = this.sql.exec<{ v: string }>("SELECT v FROM meta WHERE k = 'state'").toArray()[0];
     this.core = new QueueCore({ tickets, meta: metaRow ? (JSON.parse(metaRow.v) as Meta) : {} });
@@ -89,9 +95,9 @@ export class QueueDO extends DurableObject<Env> {
   }
 
   /** Add a line to the Activity log. */
-  #log(kind: EventKind, num: number | null, actor = "", at = Date.now()): void {
+  #log(kind: EventKind, num: number | null, actor = "", at = Date.now(), place = ""): void {
     if (this.deleted) return;
-    this.sql.exec("INSERT INTO events (at, date, kind, num, actor) VALUES (?, ?, ?, ?, ?)", at, localDate(at, this.core.meta.settings.timeZone), kind, num, actor);
+    this.sql.exec("INSERT INTO events (at, date, kind, num, actor, place) VALUES (?, ?, ?, ?, ?, ?)", at, localDate(at, this.core.meta.settings.timeZone), kind, num, actor, place);
   }
 
   /** One alarm covers both the daily reset and the earliest claim deadline. */
@@ -111,6 +117,7 @@ export class QueueDO extends DurableObject<Env> {
     const { settings, nextResetAt, dayStartedAt, nextNum, joinCode } = this.core.meta;
     return {
       type: "state", tickets: this.core.list(this.#isOnline), settings, nextResetAt, dayStartedAt, joinCode,
+      windows: settings.windows, activeWindows: this.core.activeWindows(), windowLimit: this.core.windowLimit(),
       ticketsToday: nextNum - 1, maxTickets: MAX_TICKETS_PER_DAY,
     };
   }
@@ -179,7 +186,7 @@ export class QueueDO extends DurableObject<Env> {
     if (!publicKey || !privateKey || !subject) console.log("push skipped: VAPID keys not set");
     else {
       const vapid: VapidKeys = { publicKey, privateKey, subject };
-      const payload = JSON.stringify(pushPayload(t, this.core.meta.base ?? "", this.core.meta.settings.queueName, this.core.meta.settings.language));
+      const payload = JSON.stringify(pushPayload(t, this.core.meta.base ?? "", this.core.meta.settings.queueName, this.core.meta.settings.language, this.core.placeWords()));
       for (const sub of [...t.subs]) {
         try {
           const r = await sendPush(sub, payload, vapid);
@@ -204,6 +211,15 @@ export class QueueDO extends DurableObject<Env> {
     if (gate === "gone") return new Response("This queue doesn't exist", { status: 410 });
     if (gate === "init") return request.method === "POST" ? this.#init(request) : new Response("Not found", { status: 404 });
     if (gate === "wipe") return request.method === "POST" ? this.#wipe() : new Response("Not found", { status: 404 });
+
+    // The plan's windows per counter, from the Worker (it alone sets the header). Saved, so the TV, phones and the
+    // claim timer use the last one known.
+    const limit = parseLimitHeader(request.headers.get(WINDOWS_HEADER));
+    // A changed limit changes which windows are active: open staff screens and the TV are told at once.
+    if (limit != null && limit !== this.core.windowLimit()) { this.core.setWindowLimit(limit); this.#save(); this.#broadcastStaff(); }
+    // The place's customer words, from the Worker too: the lock-screen alert says "It's your turn" outside food places.
+    const words = parseWordsHeader(request.headers.get(WORDS_HEADER));
+    if (words && words !== this.core.placeWords()) { this.core.setPlaceWords(words); this.#save(); }
 
     const now = Date.now();
     const cleared = this.core.autoResetIfDue(now);
@@ -248,7 +264,7 @@ export class QueueDO extends DurableObject<Env> {
     // Activity log for one local date (the Worker checks the owner and the plan), plus the dates that have one.
     if (p === "/internal/log") {
       const date = url.searchParams.get("date") ?? localDate(now, this.core.meta.settings.timeZone);
-      const events = this.sql.exec<{ at: number; kind: string; num: number | null; actor: string }>("SELECT at, kind, num, actor FROM events WHERE date = ? ORDER BY at DESC LIMIT 5000", date).toArray() as unknown as LogEvent[];
+      const events = this.sql.exec<{ at: number; kind: string; num: number | null; actor: string; place: string }>("SELECT at, kind, num, actor, place FROM events WHERE date = ? ORDER BY at DESC LIMIT 5000", date).toArray() as unknown as LogEvent[];
       const dates = this.sql.exec<{ date: string }>("SELECT DISTINCT date FROM events ORDER BY date DESC LIMIT 90").toArray().map((r) => r.date);
       return json({ events, dates, timeZone: this.core.meta.settings.timeZone });
     }
@@ -318,8 +334,12 @@ export class QueueDO extends DurableObject<Env> {
     if ((m = p.match(/^\/api\/([a-z]+)\/([a-f0-9]{12})$/)) && post && isAction(m[1]!)) {
       const action = m[1]!;
       const id = m[2]!;
-      const r = this.core.act(action, id, now);
-      if (r.ok && (r.changed || action === "buzz") && r.ticket) this.#log(ACTIONS_LOGGED[action]!, r.ticket.num, action === "ack" ? "" : actor, now);
+      const body = action === "buzz" ? await readJson(request) : null;
+      const r = this.core.act(action, id, now, { window: body?.window });
+      if (r.error === "window") return json({ ok: false, error: "window", message: "Pick your window again." }, 409);
+      if (r.ok && (r.changed || action === "buzz") && r.ticket) {
+        this.#log(ACTIONS_LOGGED[action]!, r.ticket.num, action === "ack" ? "" : actor, now, action === "buzz" ? r.ticket.windowName ?? "" : "");
+      }
       if (r.ok) {
         this.#save();
         if (r.changed) this.#notifyCustomers();
@@ -350,6 +370,23 @@ export class QueueDO extends DurableObject<Env> {
       this.#applyReset(this.core.reset(now), actor || "Staff");
       await this.#syncAlarm();
       return json({ ok: true });
+    }
+
+    // Serving windows (owner): the whole list in order. Growing past the plan's limit asks for an upgrade.
+    if (p === "/api/windows" && post) {
+      const body = await readJson(request);
+      if (!body) return json({ error: "bad request" }, 400);
+      const r = this.core.setWindows(body.windows, newId);
+      if (!r.ok) {
+        if (!r.upgrade) return json({ error: r.error }, 400);
+        const n = this.core.windowLimit();
+        return json({ error: "upgrade", message: `Your plan has ${n} window${n === 1 ? "" : "s"} per counter. More windows come with ${n >= 5 ? "Max" : "Pro"}.` }, 402);
+      }
+      this.#log("settings", null, actor, now);
+      this.#save();
+      this.#broadcastStaff();
+      this.#notifyCustomers();
+      return json({ ok: true, windows: this.core.meta.settings.windows });
     }
 
     if (p === "/api/settings" && post) {

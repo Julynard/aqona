@@ -1,9 +1,12 @@
 import { isSuperadmin } from "./access.ts";
 import type { Role } from "./access.ts";
+import { KIND_SQL, parseKind } from "./place-kind.ts";
+import type { PlaceKind } from "./place-kind.ts";
 
 // The list of queues (D1). A queue's live data is in its Durable Object, addressed by idFromName(queue.id).
 
-export interface QueueRow { id: string; workspace_id: string; slug: string; name: string; created_at: number; /** Aqona turned the shop off (slug lookups only). */ blocked?: boolean }
+export interface QueueRow { id: string; workspace_id: string; slug: string; name: string; created_at: number; /** Aqona turned the shop off (slug lookups only). */ blocked?: boolean;
+  /** The place's kind (slug lookups only; null = not set, an older shop). Picks the words customers see. */ kind?: PlaceKind | null }
 
 // Slug lookups are cached briefly per isolate: every customer request needs one.
 // A deleted queue may still be found here for up to CACHE_MS in other isolates; its Durable Object then answers 410.
@@ -14,10 +17,13 @@ const cache = new Map<string, { row: QueueRow | null; at: number }>();
 export async function findQueueBySlug(db: D1Database, slug: string, now = Date.now()): Promise<QueueRow | null> {
   const hit = cache.get(slug);
   if (hit && now - hit.at < CACHE_MS) return hit.row;
-  // Whether Aqona turned the shop off rides along, so no request needs another read for it.
-  const found = await db.prepare(`select id, workspace_id, slug, name, created_at,
-    exists(select 1 from "shop_block" b where b.workspace_id = queue.workspace_id) as blocked from queue where slug = ?`).bind(slug).first<Omit<QueueRow, "blocked"> & { blocked: number }>();
-  const row: QueueRow | null = found ? { ...found, blocked: !!found.blocked } : null;
+  // Whether Aqona turned the shop off, and the kind of place, ride along, so no request needs another read for them.
+  // A changed kind reaches customers within CACHE_MS.
+  const found = await db.prepare(`select queue.id, queue.workspace_id, queue.slug, queue.name, queue.created_at,
+    exists(select 1 from "shop_block" b where b.workspace_id = queue.workspace_id) as blocked, ${KIND_SQL} as kind
+    from queue left join "organization" o on o.id = queue.workspace_id where queue.slug = ?`).bind(slug)
+    .first<Omit<QueueRow, "blocked" | "kind"> & { blocked: number; kind: string | null }>();
+  const row: QueueRow | null = found ? { ...found, blocked: !!found.blocked, kind: parseKind(found.kind) } : null;
   cache.set(slug, { row, at: now });
   return row;
 }

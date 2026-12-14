@@ -360,7 +360,8 @@
     <section data-tab="queue">
       <div class="titlerow">
         <div><h1>Counter</h1><div class="sub" id="queueSub"></div><div class="sub hide" id="joinCodeLine">Today's code for customers without location: <b id="joinCodeVal"></b></div></div>
-        <div class="row"><span class="conn off" id="conn"><span class="dot"></span><span id="connText">Connecting…</span></span>
+        <div class="row"><button type="button" class="btn kioskbtn hide" id="winBtn" data-click="pickWindow" title="Which window this device calls customers to">This device: <b id="winName" style="margin-left:4px"></b></button>
+          <span class="conn off" id="conn"><span class="dot"></span><span id="connText">Connecting…</span></span>
           <button type="button" class="btn kioskbtn" id="clearWaitingBtn" data-click="clearWaiting" disabled title="Remove everyone not called yet, e.g. after fake tickets">Clear waiting</button>
           <button type="button" class="btn kioskbtn" data-click="go" data-key="kiosk" title="Only the list, full screen, for a tablet at the counter">Kiosk mode</button></div>
       </div>
@@ -512,6 +513,15 @@
           <button type="submit" class="btn acc" style="padding:0 22px">Save changes</button>
         </div>
       </form>
+      <!-- Serving windows: one line, one QR, several places to serve from; Notify says which one -->
+      <div class="card" id="winCard" style="max-width:820px;margin-top:20px">
+        <div class="sec" style="gap:12px">
+          <h2>Windows <span class="muted" style="font-size:14px;font-weight:600" id="winCap"></span></h2>
+          <div class="muted" id="winHelp">Serve one line from several windows, rooms or pickup points. Each staff device picks its window, and Notify tells the customer where to go. One QR code, one line.</div>
+          <div id="winRows" style="display:flex;flex-direction:column;gap:8px"></div>
+          <div class="row" style="gap:12px;align-items:center"><button type="button" class="btn" id="winAdd" data-click="addWindow">+ Add window</button><span class="msg" id="winMsg" role="status"></span></div>
+        </div>
+      </div>
     </section>
 
     <!-- Menu photos (owner, every plan): customers browse them while they wait -->
@@ -663,6 +673,16 @@
     <div class="aqm-btns"><button type="button" class="aqm-2" data-click="openInvite">Invite another</button><button type="button" class="aqm-1" data-click="closeInvite">Done</button></div>
   </div>
 </dialog>
+<!-- Serving windows: which window this device is (or where "Send to…" sends a called ticket) -->
+<dialog class="aqm info" id="winDlg" aria-labelledby="winTitle">
+  <div class="aqm-h"><button type="button" class="aqm-x" aria-label="Close" data-click="closeWindowPick"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+    <div class="aqm-k"><span>Windows</span></div>
+    <h2 id="winTitle">Which window is this device?</h2></div>
+  <div style="padding:20px 24px 24px;display:flex;flex-direction:column;gap:12px">
+    <p class="aqm-b" id="winNote"></p>
+    <div id="winList" style="display:flex;flex-direction:column;gap:10px"></div>
+  </div>
+</dialog>
 <dialog class="upg" id="upg" aria-labelledby="upgTitle">
   <div class="top">
     <button class="x" type="button" aria-label="Close" data-click="closeUpgrade"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
@@ -734,6 +754,15 @@ const ACTIONS = {
   cancelInvite: el => cancelInvite(el.dataset.id),
   copyInvite: el => copyInvite(el.dataset.id, el.dataset.link),
   act: el => el.dataset.a === 'buzz' ? act('buzz', el.dataset.id, el) : act(el.dataset.a, el.dataset.id),
+  pickWindow: () => openWindowPick(),
+  closeWindowPick: () => $('winDlg').close(),
+  chooseWindow: el => chooseWindow(el.dataset.id),
+  sendTo: el => sendTo(el.dataset.id),
+  addWindow,
+  renameWindow: el => renameWindow(el.dataset.id),
+  removeWindow: el => removeWindow(el.dataset.id),
+  windowEarlier: el => moveWindow(el.dataset.id, -1),
+  windowLater: el => moveWindow(el.dataset.id, 1),
 };
 // Buttons, fields and forms name the action they run (data-click, data-change, data-input, data-submit);
 // the page's security policy refuses inline event handlers. Only actions listed in ACTIONS can run,
@@ -828,8 +857,8 @@ let KIOSK = false, kioskLock = null, kioskTimer = null; // kiosk mode (#kiosk)
 // ---------- upgrade modal (Pro by default; Max for the limits only Max lifts) ----------
 const TICK = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#166534" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>';
 const PLANS_INFO = {
-  pro: { name: 'Pro', price: '₱299', year: '₱2,990', ticks: ['Up to 5 counters', 'Owner + 5 staff', 'Up to 999 tickets a day', 'Up to 3 promos', 'Your colours and logo', 'Reports', 'Activity log'] },
-  max: { name: 'Max', price: '₱999', year: '₱9,990', ticks: ['Up to 10 counters', 'Unlimited staff', 'Branches and a food-park QR', 'Priority support', 'Everything in Pro', 'Up to 999 tickets a day'] },
+  pro: { name: 'Pro', price: '₱299', year: '₱2,990', ticks: ['Up to 5 counters', 'Up to 5 windows per counter', 'Owner + 5 staff', 'Up to 999 tickets a day', 'Up to 3 promos', 'Your colours and logo', 'Reports', 'Activity log'] },
+  max: { name: 'Max', price: '₱999', year: '₱9,990', ticks: ['Up to 10 counters', 'Up to 10 windows per counter', 'Unlimited staff', 'Branches and a food-park QR', 'Priority support', 'Everything in Pro', 'Up to 999 tickets a day'] },
 };
 const UPGRADES = {
   branding: { plan: 'pro', kick: 'Branding', title: 'Make every ticket yours.', body: LOCKED.branding[2], hl: 'Your colours and logo' },
@@ -841,6 +870,8 @@ const UPGRADES = {
   max:      { plan: 'max', kick: 'Max plan', title: 'For busy shops and food parks.', body: 'Everything in Pro, plus room for up to 10 counters, unlimited staff, branches and one QR for a whole food park.', hl: '' },
   staff:    { plan: 'max', kick: 'Team', title: 'Your team is full: 5 of 5 staff.', body: 'Max has no staff limit, so every shift can have its own sign-in.', hl: 'Unlimited staff' },
   morecounters: { plan: 'pro', kick: 'Counters', title: 'Add more counters.', body: 'Free includes 1 counter. Pro gives you up to 5, each with its own line, QR code and display screen.', hl: 'Up to 5 counters' },
+  windows: { plan: 'pro', kick: 'Windows', title: 'Serve one line from several windows.', body: 'Pro gives each counter up to 5 windows. The customer\'s phone and the TV say which window to go to.', hl: 'Up to 5 windows per counter' },
+  windowsmax: { plan: 'max', kick: 'Windows', title: "You've used all 5 windows.", body: 'Max gives each counter up to 10 windows, still with one QR code and one line.', hl: 'Up to 10 windows per counter' },
   counters: { plan: 'max', kick: 'Counters', title: "You've used all 5 counters.", body: 'Pro includes 5 counters. Max gives you up to 10, so a drive-thru, a second cashier or a pick-up window each get their own line.', hl: 'Up to 10 counters' },
 };
 function openUpgrade(key){
@@ -1274,8 +1305,8 @@ async function renderPlan(){
   if (ME_HERE && ME_HERE.canPay) $('ypFoot').innerHTML = 'Change your plan, turn auto-renew on or off, and see payments in <a href="' + esc(billingUrl('')) + '" style="color:var(--ink);font-weight:700">Billing</a>.';
   $('ypPer').textContent = '/ month · or ' + p.year + ' a year';
   $('ypSub').textContent = shop + ' is on ' + p.name + '. Everything below is included; nothing is locked.';
-  const ticks = max ? ['Up to 10 counters', 'Unlimited staff', 'Up to 999 tickets a day', 'Branches and a food-park QR', 'Display screen for a TV', 'Your colours and logo', 'Reports', 'Activity log']
-                    : ['Up to 5 counters', 'Owner + 5 staff', 'Up to 999 tickets a day', 'Display screen for a TV', 'Your colours and logo', 'Reports', 'Activity log'];
+  const ticks = max ? ['Up to 10 counters', 'Up to 10 windows per counter', 'Unlimited staff', 'Up to 999 tickets a day', 'Branches and a food-park QR', 'Display screen for a TV', 'Your colours and logo', 'Reports', 'Activity log']
+                    : ['Up to 5 counters', 'Up to 5 windows per counter', 'Owner + 5 staff', 'Up to 999 tickets a day', 'Display screen for a TV', 'Your colours and logo', 'Reports', 'Activity log'];
   // Paid features not built yet say so, until each one ships.
   const NOT_YET = ['Branches and a food-park QR'];
   $('ypTicks').innerHTML = ticks.map(t => '<li>' + TICK + '<span>' + esc(t) + (NOT_YET.includes(t) ? ' <span class="soon">· on its way</span>' : '') + '</span></li>').join('');
@@ -1571,18 +1602,125 @@ const notifying = new Set();
 const notifyBtn = id => notifying.has(id)
   ? '<button class="act notify" disabled>' + BELL + 'Notifying…</button>'
   : '<button class="act notify" data-click="act" data-a="buzz" data-id="' + id + '">' + BELL + 'Notify</button>';
-async function act(a, id, btn){
+async function act(a, id, btn, win){
   if (a === 'buzz') {
     if (notifying.has(id)) return;
+    // Several windows: Notify calls to this device's window (or the one "Send to…" picked). None yet: ask first.
+    if (multiWindow()) {
+      win = win || (myWindow() || {}).id;
+      if (!win) { openWindowPick({ then: () => act('buzz', id) }); return; }
+    }
     notifying.add(id);
     if (btn) btn.outerHTML = notifyBtn(id);
   }
-  try { await fetch(BASE+'/api/'+a+'/'+id, {method:'POST'}); } catch(e){}
+  let r = null;
+  try { r = await fetch(BASE+'/api/'+a+'/'+id, a === 'buzz' && win ? { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ window: win }) } : {method:'POST'}); } catch(e){}
   if (a === 'buzz') {
     notifying.delete(id);
     if (state) render(state);
+    // Refused: the window was removed or paused (or this screen's list is out of date). Get the current list first.
+    if (r && r.status === 409) {
+      await poll();
+      const sending = win && win !== MY_WIN; // "Send to…" picked another window: keep this device's own window
+      if (sending) sendTo(id, 'That window was removed or paused. Pick another.');
+      else { setMyWindow(''); openWindowPick({ note: 'Pick your window again.', then: () => act('buzz', id) }); }
+    }
   }
   if (!ws || ws.readyState !== 1) poll();
+}
+
+// ---------- serving windows ----------
+// This device's window, kept on this device for this counter. Only used when the counter has several windows.
+const WIN_KEY = 'aqWindow:' + BASE;
+let MY_WIN = ''; try { MY_WIN = localStorage.getItem(WIN_KEY) || ''; } catch(e) {}
+let WIN_PICK = null; // what to do with the picked window (null = make it this device's window)
+const activeWins = () => (state && state.activeWindows) || [];
+const multiWindow = () => activeWins().length > 1;
+const myWindow = () => activeWins().find(w => w.id === MY_WIN) || null;
+function setMyWindow(id){ MY_WIN = id; try { if (id) localStorage.setItem(WIN_KEY, id); else localStorage.removeItem(WIN_KEY); } catch(e) {} renderWindowBar(); }
+function renderWindowBar(){
+  const on = multiWindow(), mine = myWindow();
+  $('winBtn').classList.toggle('hide', !on);
+  $('winName').textContent = mine ? mine.name : 'Pick one';
+}
+// o.title, o.note, o.exclude (a window name), o.then(id) after picking (default: this device's window).
+function openWindowPick(o){
+  o = o || {};
+  WIN_PICK = o.pick || null;
+  const then = o.then;
+  if (!o.pick) WIN_PICK = id => { setMyWindow(id); if (then) then(id); };
+  $('winTitle').textContent = o.title || 'Which window is this device?';
+  $('winNote').textContent = o.note || (o.pick ? '' : 'Notify on this device calls customers to this window. You can change it any time.');
+  const list = activeWins().filter(w => w.name !== o.exclude);
+  $('winList').innerHTML = list.map(w => '<button type="button" class="aqm-2" style="justify-content:flex-start" data-click="chooseWindow" data-id="' + esc(w.id) + '">' + esc(w.name) + (w.id === MY_WIN && !o.pick ? ' · this device' : '') + '</button>').join('');
+  const d = $('winDlg');
+  if (!d.open) d.showModal();
+}
+function chooseWindow(id){
+  $('winDlg').close();
+  const f = WIN_PICK; WIN_PICK = null;
+  if (f) f(id);
+}
+// "Send to…": call a notified / on-the-way customer to another window (new alert, the claim time starts again).
+function sendTo(id, note){
+  const t = state && (state.tickets || []).find(x => x.id === id);
+  if (!t) return;
+  openWindowPick({ title: 'Send #' + pad(t.num) + ' to…', note: note || 'Their phone and the TV switch to this window, and the claim time starts again.', exclude: t.windowName, pick: w => act('buzz', id, null, w) });
+}
+
+// Settings › Windows (owner): the whole list is saved at once; the plan sets how many are active.
+const winList = () => ((state && state.windows) || []).map(w => ({ id: w.id, name: w.name }));
+async function saveWindows(list){
+  const r = await fetch(BASE + '/api/windows', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ windows: list }) });
+  const d = await r.json().catch(() => ({}));
+  if (r.status === 402) { openUpgrade(PLAN === 'free' ? 'windows' : 'windowsmax'); throw new Error(d.message || 'Your plan has no more windows.'); }
+  if (!r.ok) throw new Error(d.error || 'Could not save');
+  if (state) { state.windows = d.windows; render(state); }
+  if (!ws || ws.readyState !== 1) poll();
+  return true;
+}
+function freeName(list){ let n = list.length + 1; while (list.some(w => w.name.toLowerCase() === ('window ' + n))) n++; return 'Window ' + n; }
+async function addWindow(){
+  const list = winList(), limit = (state && state.windowLimit) || 1;
+  // A counter with no windows is one place to go: the first add makes two, so Notify can name them.
+  const want = list.length ? 1 : 2;
+  if (list.length + want > limit) {
+    if (PLAN === 'max') aqNotice({ kicker: 'Windows', title: 'All ' + limit + ' windows used', body: 'Max has up to ' + limit + ' windows per counter.' });
+    else openUpgrade(PLAN === 'free' ? 'windows' : 'windowsmax');
+    return;
+  }
+  for (let i = 0; i < want; i++) list.push({ name: freeName(list) });
+  const msg = $('winMsg'); msg.className = 'msg'; msg.textContent = 'Saving…';
+  try { await saveWindows(list); msg.className = 'msg good'; msg.textContent = 'Saved.'; }
+  catch(e) { msg.className = 'msg bad'; msg.textContent = e.message; }
+}
+async function renameWindow(id){
+  const list = winList(), w = list.find(x => x.id === id);
+  if (!w) return;
+  await aqAsk({ kicker: 'Windows', title: 'Rename window', label: 'Window name', value: w.name, placeholder: 'Room 3', hint: 'Customers and the TV see this name. For example: Window 2, Room 3, Teller 1, Pickup.', maxLength: 30, primary: 'Save', busyLabel: 'Saving…',
+    action: async v => { w.name = String(v || '').trim(); await saveWindows(list); } });
+}
+async function removeWindow(id){
+  const list = winList(), w = list.find(x => x.id === id);
+  if (!w) return;
+  await aqConfirm({ kicker: 'Windows', tone: 'danger', icon: 'trash', title: 'Remove ' + w.name + '?', body: 'Customers already called to it still see its name until they\'re done. Devices set to it are asked to pick again.', primary: 'Remove', busyLabel: 'Removing…',
+    action: async () => { await saveWindows(list.filter(x => x.id !== id)); } });
+}
+async function moveWindow(id, by){
+  const list = winList(), i = list.findIndex(x => x.id === id), j = i + by;
+  if (i < 0 || j < 0 || j >= list.length) return;
+  [list[i], list[j]] = [list[j], list[i]];
+  try { await saveWindows(list); } catch(e) { const msg = $('winMsg'); msg.className = 'msg bad'; msg.textContent = e.message; }
+}
+function renderWindowsCard(){
+  if (!CAN_MANAGE || !state) return;
+  const list = state.windows || [], limit = state.windowLimit || 1;
+  $('winCap').textContent = limit > 1 ? '· your plan: up to ' + limit + ' per counter' : '';
+  const btn = (click, id, label, aria, off) => '<button type="button" class="btn" style="min-height:40px;padding:0 12px;font-size:13px" ' + click + ' data-id="' + esc(id) + '" aria-label="' + esc(aria) + '"' + (off ? ' disabled' : '') + '>' + label + '</button>';
+  $('winRows').innerHTML = list.length < 2 && limit < 2 && !list.length
+    ? '<div><b>1 window.</b> More windows come with Pro. <button type="button" class="linkbtn" data-click="openUpgrade" data-key="windows">See Pro</button></div>'
+    : list.map((w, i) => '<div class="row" style="gap:8px;align-items:center;flex-wrap:wrap"><b style="flex:1;min-width:140px;overflow-wrap:anywhere">' + esc(w.name) + (i >= limit ? ' <span class="muted" style="font-weight:600">(paused: over your plan)</span>' : '') + '</b>' +
+      btn('data-click="renameWindow"', w.id, 'Rename', 'Rename ' + w.name) + btn('data-click="windowEarlier"', w.id, '↑', 'Move ' + w.name + ' up', i === 0) + btn('data-click="windowLater"', w.id, '↓', 'Move ' + w.name + ' down', i === list.length - 1) + btn('data-click="removeWindow"', w.id, 'Remove', 'Remove ' + w.name) + '</div>').join('');
 }
 
 // Who is signed in (the account menu in the top bar).
@@ -1661,7 +1799,9 @@ function render(d){
   renderNav();
 
   $('kOpen').textContent = open;
-  $('kName').textContent = counter.join(' · ') || shop || 'Counter';
+  renderWindowBar();
+  renderWindowsCard();
+  $('kName').textContent = (counter.join(' · ') || shop || 'Counter') + (multiWindow() && myWindow() ? ' · ' + myWindow().name : '');
   const el = $('list');
   if (!rows.length) el.innerHTML = '<tr><td colspan="5" class="empty">Waiting for customers to scan…</td></tr>';
   else el.innerHTML = sortForCounter(rows).map(t => {
@@ -1672,9 +1812,10 @@ function render(d){
         (unreached(t) ? '<div class="small bad">Can\'t reach phone. Call #' + pad(t.num) + '.</div>' : '<div class="small">Joined ' + clock(t.createdAt) + '</div>') + '</td>' +
       '<td class="colphone"><div class="phone"><span class="dot" style="background:' + (t.online ? '#16A34A' : '#CBD0D6') + '"></span>' + (t.online ? 'Page open' : 'Page closed') + '</div>' +
         '<div class="small' + (t.alert === 'failed' ? ' bad' : '') + '">' + alertLine(t) + '</div></td>' +
-      '<td><span class="pill' + (p.cls || '') + '" style="background:' + p.bg + ';color:' + p.fg + '">' + p.label + callLine(t) + '</span></td>' +
+      '<td><span class="pill' + (p.cls || '') + '" style="background:' + p.bg + ';color:' + p.fg + '">' + p.label + (t.windowName ? ' · ' + esc(t.windowName) : '') + callLine(t) + '</span></td>' +
       '<td style="white-space:nowrap">' +
         (isOpen ? notifyBtn(t.id) + '<button class="act" data-click="act" data-a="done" data-id="' + t.id + '">Done</button>' : '') +
+        (multiWindow() && (t.status === 'buzzing' || t.status === 'coming') ? '<button class="act" data-click="sendTo" data-id="' + t.id + '">Send to…</button>' : '') +
         '</td></tr>';
   }).join('');
   if (!settingsShown && d.settings) { showSettings(d.settings); showDisplaySettings(d.settings); settingsShown = true; }

@@ -204,10 +204,10 @@ test("customer view: status, place, wait and claim time left", () => {
   const q = new QueueCore();
   const a = join(q).ticket;
   const b = join(q).ticket;
-  assert.deepEqual(q.customerView(b.id, NOW), { status: "waiting", place: 2, waitMin: null, claimLeftMs: null });
+  assert.deepEqual(q.customerView(b.id, NOW), { status: "waiting", place: 2, waitMin: null, claimLeftMs: null, windowName: null });
   q.act("buzz", a.id, NOW);
-  assert.deepEqual(q.customerView(a.id, NOW + MIN), { status: "buzzing", place: null, waitMin: null, claimLeftMs: 4 * MIN });
-  assert.deepEqual(q.customerView("ffffffffffff", NOW), { status: "gone", place: null, waitMin: null, claimLeftMs: null });
+  assert.deepEqual(q.customerView(a.id, NOW + MIN), { status: "buzzing", place: null, waitMin: null, claimLeftMs: 4 * MIN, windowName: null });
+  assert.deepEqual(q.customerView("ffffffffffff", NOW), { status: "gone", place: null, waitMin: null, claimLeftMs: null, windowName: null });
 });
 
 test("queue name and claim time settings are validated", () => {
@@ -746,4 +746,132 @@ test("a full counter's update stays quick (999 phones)", () => {
   const ms = performance.now() - t0;
   assert.equal(views.size, 999);
   assert.ok(ms < 50, `took ${ms.toFixed(1)} ms`);
+});
+
+// ---------- serving windows (spec 2026-12-14) ----------
+function withWindows(names: string[], limit = 5): { q: QueueCore; ids: string[] } {
+  const q = new QueueCore();
+  q.setWindowLimit(limit);
+  const r = q.setWindows(names.map((name) => ({ name })), newId);
+  assert.equal(r.ok, true);
+  return { q, ids: q.meta.settings.windows.map((w) => w.id) };
+}
+
+test("with one window, Notify works as before and stores no window", () => {
+  const q = new QueueCore();
+  const t = join(q).ticket;
+  assert.equal(q.act("buzz", t.id, NOW).ok, true);
+  assert.equal(t.window, null);
+  assert.equal(t.windowName, null);
+  assert.equal(q.customerView(t.id, NOW).windowName, null);
+});
+
+test("with several windows, Notify must name an active window", () => {
+  const { q, ids } = withWindows(["A", "B"]);
+  const t = join(q).ticket;
+  const r = q.act("buzz", t.id, NOW);
+  assert.equal(r.ok, false);
+  assert.equal(r.error, "window");
+  assert.equal(t.status, "waiting");
+  assert.equal(q.act("buzz", t.id, NOW, { window: ids[1] }).ok, true);
+  assert.equal(t.windowName, "B");
+  assert.equal(q.customerView(t.id, NOW).windowName, "B");
+});
+
+test("buzz with a removed window is refused", () => {
+  const { q, ids } = withWindows(["A", "B", "C"]);
+  assert.equal(q.setWindows([{ id: ids[0], name: "A" }, { id: ids[1], name: "B" }], newId).ok, true);
+  const t = join(q).ticket;
+  assert.equal(q.act("buzz", t.id, NOW, { window: ids[2] }).error, "window");
+  assert.equal(t.status, "waiting");
+});
+
+test("buzz with a paused window is refused", () => {
+  const { q, ids } = withWindows(["A", "B", "C"]);
+  q.setWindowLimit(2);
+  const t = join(q).ticket;
+  assert.equal(q.act("buzz", t.id, NOW, { window: ids[2] }).error, "window");
+  assert.equal(q.act("buzz", t.id, NOW, { window: ids[1] }).ok, true);
+});
+
+test("notify from another window moves the ticket", () => {
+  const { q, ids } = withWindows(["A", "B"]);
+  const t = join(q).ticket;
+  q.act("buzz", t.id, NOW, { window: ids[0] });
+  const first = t.claimBy!;
+  q.act("buzz", t.id, NOW + MIN, { window: ids[1] });
+  assert.equal(t.windowName, "B");
+  assert.ok(t.claimBy! > first);
+});
+
+test("renaming a window updates tickets called to it", () => {
+  const { q, ids } = withWindows(["A", "B"]);
+  const t = join(q).ticket;
+  q.act("buzz", t.id, NOW, { window: ids[0] });
+  assert.equal(q.setWindows([{ id: ids[0], name: "Room 9" }, { id: ids[1], name: "B" }], newId).ok, true);
+  assert.equal(q.customerView(t.id, NOW).windowName, "Room 9");
+  assert.equal(q.list()[0]!.windowName, "Room 9");
+});
+
+test("removing a window leaves called tickets with the old name", () => {
+  const { q, ids } = withWindows(["A", "B"]);
+  const t = join(q).ticket;
+  q.act("buzz", t.id, NOW, { window: ids[1] });
+  q.setWindows([{ id: ids[0], name: "A" }], newId);
+  assert.equal(q.customerView(t.id, NOW).windowName, "B");
+});
+
+test("customer view has no window name while waiting", () => {
+  const { q } = withWindows(["A", "B"]);
+  const t = join(q).ticket;
+  assert.equal(q.customerView(t.id, NOW).windowName, null);
+  assert.equal(q.customerViews([t.id], NOW).get(t.id)!.windowName, null);
+});
+
+test("display view maps calling numbers to window names", () => {
+  const { q, ids } = withWindows(["A", "B"]);
+  const a = join(q).ticket, b = join(q).ticket;
+  q.act("buzz", a.id, NOW, { window: ids[0] });
+  q.act("buzz", b.id, NOW, { window: ids[1] });
+  assert.deepEqual(q.displayView().windows, { 1: "A", 2: "B" });
+  const plain = new QueueCore();
+  const c = join(plain).ticket;
+  plain.act("buzz", c.id, NOW);
+  assert.equal(plain.displayView().windows, undefined);
+});
+
+test("setWindows refuses growing past the saved limit", () => {
+  const q = new QueueCore();
+  assert.equal(q.windowLimit(), 1);
+  const r = q.setWindows([{ name: "A" }, { name: "B" }], newId);
+  assert.equal(r.ok, false);
+  assert.equal(!r.ok && r.upgrade, true);
+  assert.deepEqual(q.meta.settings.windows, []);
+});
+
+test("pushPayload names the window", () => {
+  const { q, ids } = withWindows(["Room 3", "B"]);
+  const t = join(q, { name: "Ana" }).ticket;
+  q.act("buzz", t.id, NOW, { window: ids[0] });
+  assert.equal(pushPayload(t, "", "Clinic").body, "Ana, go to Room 3 at Clinic.");
+  assert.equal(pushPayload(t, "", "").body, "Ana, go to Room 3.");
+  assert.equal(pushPayload(t, "", "Clinic", "fil").body, "Ana, pumunta sa Room 3 ng Clinic.");
+  const nameless = join(q).ticket;
+  q.act("buzz", nameless.id, NOW, { window: ids[0] });
+  assert.equal(pushPayload(nameless, "", "Clinic").body, "Go to Room 3 at Clinic.");
+  assert.equal(pushPayload(nameless, "", "", "fil").body, "Pumunta sa Room 3.");
+});
+
+test("the queue keeps the place's customer words; the alert title follows them", () => {
+  const q = new QueueCore();
+  assert.equal(q.placeWords(), "food");
+  const t = join(q, { name: "Ana" }).ticket;
+  q.act("buzz", t.id, NOW);
+  assert.equal(pushPayload(t, "", "Clinic", "en", q.placeWords()).title, "Your order is ready · No. 001");
+  q.setPlaceWords("general");
+  assert.equal(q.placeWords(), "general");
+  assert.equal(pushPayload(t, "", "Clinic", "en", q.placeWords()).title, "It's your turn · No. 001");
+  assert.equal(pushPayload(t, "", "Clinic", "fil", q.placeWords()).title, "Ikaw na · No. 001");
+  // Saved with the queue's state.
+  assert.equal(new QueueCore({ meta: JSON.parse(JSON.stringify(q.meta)) }).placeWords(), "general");
 });

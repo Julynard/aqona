@@ -37,3 +37,14 @@ export async function setPlaceKind(db: D1Database, workspaceId: string, kind: Pl
   await db.prepare(`update "organization" set metadata = json_set(case when ${isObject("metadata")} then metadata else '{}' end, '$.kind', ?) where id = ?`)
     .bind(kind, workspaceId).run();
 }
+
+/**
+ * Which words customers see (ticket page, lock-screen alert): "food" ("Your order is ready.") for shops and places
+ * set up before kinds existed, "general" ("It's your turn.") for every other kind.
+ */
+export type PlaceWords = "food" | "general";
+export const wordsOfKind = (kind: PlaceKind | null | undefined): PlaceWords => (!kind || kind === "shop" ? "food" : "general");
+
+/** Header the Worker sets (and drops when sent from outside), so the queue's lock-screen alert uses the right words. */
+export const WORDS_HEADER = "X-Aqona-Words";
+export const parseWordsHeader = (v: string | null): PlaceWords | null => (v === "food" || v === "general" ? v : null);
