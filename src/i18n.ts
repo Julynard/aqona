@@ -9,17 +9,22 @@ export const isLang = (v: unknown): v is Lang => v === "en" || v === "fil";
 
 interface ServerText {
   alertTitle(no: string): string;
-  alertBody(name: string, queueName: string): string;
+  /** With a window (a counter served from several): "go to Room 3" instead of "come to the counter". */
+  alertBody(name: string, queueName: string, windowName?: string | null): string;
 }
 
 const EN: ServerText = {
   alertTitle: (no) => `Your order is ready · No. ${no}`,
-  alertBody: (name, queueName) => (name ? name + ", c" : "C") + "ome to the counter" + (queueName ? " at " + queueName : "") + ".",
+  alertBody: (name, queueName, win) => win
+    ? (name ? name + ", g" : "G") + "o to " + win + (queueName ? " at " + queueName : "") + "."
+    : (name ? name + ", c" : "C") + "ome to the counter" + (queueName ? " at " + queueName : "") + ".",
 };
 
 const FIL: ServerText = {
   alertTitle: (no) => `Ready na ang order mo · No. ${no}`,
-  alertBody: (name, queueName) => (name ? name + ", p" : "P") + "umunta na sa counter" + (queueName ? " ng " + queueName : "") + ".",
+  alertBody: (name, queueName, win) => win
+    ? (name ? name + ", p" : "P") + "umunta sa " + win + (queueName ? " ng " + queueName : "") + "."
+    : (name ? name + ", p" : "P") + "umunta na sa counter" + (queueName ? " ng " + queueName : "") + ".",
 };
 
 export const serverText = (lang: Lang): ServerText => (lang === "fil" ? FIL : EN);

@@ -11,6 +11,9 @@ import { nextResetAfter, isValidResetTime, isValidTimeZone } from "./reset-time.
 import { summarizeDay } from "./reports.ts";
 import type { DaySummary } from "./reports.ts";
 
+import { activeWindows, cleanWindows } from "./windows.ts";
+import type { ServingWindow } from "./windows.ts";
+
 export type TicketStatus = "waiting" | "buzzing" | "coming" | "done" | "noshow";
 export type Action = "buzz" | "ack" | "done" | "remove";
 
@@ -37,6 +40,9 @@ export interface Ticket {
   lang?: Lang | null;
   /** How many times staff tapped Notify (staff screen only). Missing on tickets saved before it existed. */
   calls?: number;
+  /** The serving window that last called this ticket, and its name then (kept if the window is removed). */
+  window?: string | null;
+  windowName?: string | null;
 }
 
 /** "sent" = the push service accepted it (it doesn't prove the phone showed it). */
@@ -71,6 +77,8 @@ export interface Settings {
   language: Lang;
   /** The password stays the same, so it can go on the printed poster. Off: the display screen only. */
   wifiStable: boolean;
+  /** Serving windows, in the owner's order (src/windows.ts). None = one place to go, as before. */
+  windows: ServingWindow[];
 }
 
 export interface Meta {
@@ -83,6 +91,8 @@ export interface Meta {
   base?: string;
   /** Today's 4-digit code: staff tell it to customers who can't share their location. New every day. */
   joinCode?: string;
+  /** The plan's windows per counter, last told by the Worker (WINDOWS_HEADER). Missing = 1. */
+  windowLimit?: number;
 }
 
 export interface Changes {
@@ -105,6 +115,8 @@ export interface ListedTicket {
   alert: AlertResult;
   /** Times notified, so staff can tell a first call from a third. */
   calls: number;
+  /** The window it was called to, when the counter has several. */
+  windowName: string | null;
 }
 
 /** What a "Now calling" TV shows: ticket numbers only, never names. */
@@ -125,6 +137,8 @@ export interface DisplayView {
   names?: Record<number, string>;
   /** Free Wi-Fi for customers, when the owner turned it on. */
   wifi?: WifiInfo;
+  /** Window names by ticket number for called tickets, when the counter has several windows. */
+  windows?: Record<number, string>;
 }
 
 export interface WifiInfo { ssid: string; pass: string | null; qr: string }
@@ -151,6 +165,7 @@ export interface CustomerView {
   place: number | null; // 1 = next in line; only while waiting
   waitMin: number | null; // estimated minutes; null until there is enough history
   claimLeftMs: number | null; // time left to come to the counter after Notify
+  windowName: string | null; // where to go, once called, when the counter has several windows
 }
 
 export interface PublicTicket {
@@ -164,7 +179,8 @@ export interface PublicTicket {
 }
 
 export type JoinResult = { ticket: Ticket; created: boolean } | { error: "full" | "nearby" };
-export interface ActResult { ok: boolean; changed: boolean; ticket?: Ticket; removed?: boolean }
+/** error "window": Notify named no window, or one that was removed or paused (the device must pick again). */
+export interface ActResult { ok: boolean; changed: boolean; ticket?: Ticket; removed?: boolean; error?: "window" }
 export type SettingsResult = { ok: true } | { ok: false; error: string };
 
 export const NAME_MAX = 30;
@@ -190,7 +206,7 @@ export function isPushEndpoint(endpoint: unknown): endpoint is string {
   return PUSH_HOSTS.some((re) => re.test(u.hostname));
 }
 export const DEFAULT_SETTINGS: Readonly<Settings> = Object.freeze({
-  autoReset: true, resetTime: "00:00", timeZone: "Asia/Manila", queueName: "", claimMinutes: 5,
+  autoReset: true, resetTime: "00:00", timeZone: "Asia/Manila", queueName: "", claimMinutes: 5, windows: [],
   nearbyOnly: false, shopLat: null, shopLng: null,
   displayOn: true, displayNames: false, displayQr: true, displayPromos: true,
   wifiOn: false, wifiSsid: "", wifiPass: "", wifiOpen: false, wifiStable: true, language: "en",
@@ -244,7 +260,7 @@ export function pushPayload(t: Ticket, base: string, queueName: string, counterL
   const words = serverText(t.lang ?? counterLang);
   return {
     title: words.alertTitle(no),
-    body: words.alertBody(t.name, queueName),
+    body: words.alertBody(t.name, queueName, t.windowName),
     url: `${base}/t/${t.id}`,
     tag: `ticket-${t.id}`,
   };
@@ -276,6 +292,10 @@ export function queueGate(state: { initialized: boolean; deleted: boolean }, pat
   return "serve";
 }
 
+/** Where a called (notified, on the way or no-show) ticket was told to go; null while waiting or done. */
+const calledWindow = (t: Ticket | undefined): string | null =>
+  t && (t.status === "buzzing" || t.status === "coming" || t.status === "noshow") ? t.windowName ?? null : null;
+
 export class QueueCore {
   tickets: Map<string, Ticket>;
   meta: Meta;
@@ -284,7 +304,7 @@ export class QueueCore {
   /** `saved` is what was loaded from storage. */
   constructor({ tickets = [], meta = {} }: { tickets?: Ticket[]; meta?: Partial<Meta> } = {}) {
     // Tickets saved before the claim timer existed have no calledAt / claimBy.
-    this.tickets = new Map(tickets.map((t) => [t.id, { ...t, calledAt: t.calledAt ?? null, claimBy: t.claimBy ?? null, alert: t.alert ?? null }]));
+    this.tickets = new Map(tickets.map((t) => [t.id, { ...t, calledAt: t.calledAt ?? null, claimBy: t.claimBy ?? null, alert: t.alert ?? null, window: t.window ?? null, windowName: t.windowName ?? null }]));
     this.meta = {
       nextNum: 1,
       settings: { ...DEFAULT_SETTINGS },
@@ -360,11 +380,41 @@ export class QueueCore {
     return distanceM(lat, lng, shopLat, shopLng) <= NEARBY_M + slack;
   }
 
-  /** Staff or customer action on a ticket. */
-  act(action: string, id: string, now: number = Date.now()): ActResult {
+  /** The plan's windows per counter, as last told by the Worker. */
+  windowLimit(): number { return this.meta.windowLimit ?? 1; }
+  setWindowLimit(n: number): void {
+    if (n !== this.windowLimit()) { this.meta.windowLimit = n; this.#touchMeta(); }
+  }
+  /** Windows staff may call to now (the rest are paused by the plan). */
+  activeWindows(): ServingWindow[] { return activeWindows(this.meta.settings.windows, this.windowLimit()); }
+
+  /** The owner's whole list of windows. A rename also renames it on tickets called to that window. */
+  setWindows(input: unknown, newId: () => string): { ok: true } | { ok: false; error: string; upgrade?: true } {
+    const r = cleanWindows(input, this.meta.settings.windows, this.windowLimit(), newId);
+    if (!r.ok) return r;
+    this.meta.settings = { ...this.meta.settings, windows: r.windows };
+    this.#touchMeta();
+    const names = new Map(r.windows.map((w) => [w.id, w.name]));
+    for (const t of this.tickets.values()) {
+      const name = t.window ? names.get(t.window) : undefined;
+      if (name !== undefined && name !== t.windowName && CLAIMING.includes(t.status)) { t.windowName = name; this.#touch(t); }
+    }
+    return { ok: true };
+  }
+
+  /** Staff or customer action on a ticket. Notify names the device's window when the counter has several. */
+  act(action: string, id: string, now: number = Date.now(), opts: { window?: unknown } = {}): ActResult {
     if (!isAction(action)) return { ok: false, changed: false };
     const t = this.tickets.get(id);
     if (!t) return { ok: false, changed: false };
+    let win: ServingWindow | null = null;
+    if (action === "buzz") {
+      const active = this.activeWindows();
+      if (active.length > 1) {
+        win = active.find((w) => w.id === opts.window) ?? null;
+        if (!win) return { ok: false, changed: false, ticket: t, error: "window" };
+      }
+    }
     if (action === "remove") {
       this.tickets.delete(id);
       this.changes.put.delete(id);
@@ -380,6 +430,8 @@ export class QueueCore {
       t.claimBy = now + this.meta.settings.claimMinutes * MIN_MS;
       t.calls = (t.calls ?? 0) + 1;
       t.alert = t.subs.length ? "sending" : null; // the DO sends the push after saving, then calls alertResult
+      t.window = win?.id ?? null;
+      t.windowName = win?.name ?? null;
       changed = true;
     }
     if (action === "done" && t.claimBy != null) { t.claimBy = null; changed = true; }
@@ -514,6 +566,7 @@ export class QueueCore {
       place,
       waitMin: place == null ? null : this.waitMinutes(place),
       claimLeftMs: t && t.claimBy != null && CLAIMING.includes(t.status) ? Math.max(0, t.claimBy - now) : null,
+      windowName: calledWindow(t),
     };
   }
 
@@ -532,6 +585,7 @@ export class QueueCore {
         place,
         waitMin: place == null ? null : this.#waitFor(place, median),
         claimLeftMs: t && t.claimBy != null && CLAIMING.includes(t.status) ? Math.max(0, t.claimBy - now) : null,
+        windowName: calledWindow(t),
       });
     }
     return out;
@@ -661,7 +715,7 @@ export class QueueCore {
   /** Tickets newest first, in the shape the staff screen uses. `isOnline(id)` comes from the DO. */
   list(isOnline: (id: string) => boolean = () => false): ListedTicket[] {
     return [...this.tickets.values()].sort((a, b) => b.num - a.num).map((t) => ({
-      id: t.id, num: t.num, name: t.name, status: t.status, createdAt: t.createdAt, online: isOnline(t.id), push: t.subs.length > 0, alert: t.alert, calls: t.calls ?? 0,
+      id: t.id, num: t.num, name: t.name, status: t.status, createdAt: t.createdAt, online: isOnline(t.id), push: t.subs.length > 0, alert: t.alert, calls: t.calls ?? 0, windowName: calledWindow(t),
     }));
   }
 
@@ -676,6 +730,9 @@ export class QueueCore {
     const view: DisplayView = { type: "display", queueName: set.queueName, calling, preparing, waitMin: this.waitMinutes(preparing.length + 1), off: false, qr: set.displayQr, promos: set.displayPromos, language: set.language };
     const wifi = wifiInfo(set);
     if (wifi) view.wifi = wifi;
+    const windows: Record<number, string> = {};
+    for (const t of all) { const w = calledWindow(t); if (w && (t.status === "buzzing" || t.status === "coming")) windows[t.num] = w; }
+    if (Object.keys(windows).length) view.windows = windows;
     if (set.displayNames) {
       view.names = {};
       for (const t of all) if (t.name && (t.status === "buzzing" || t.status === "coming" || t.status === "waiting")) view.names[t.num] = firstName(t.name);

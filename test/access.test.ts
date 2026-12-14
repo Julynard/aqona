@@ -71,16 +71,16 @@ test("unknown and internal paths are refused", () => {
 });
 
 test("Free plan limits", () => {
-  assert.deepEqual(FREE_LIMITS, { queues: 1, people: 3, softTicketsPerDay: 300, promos: 1 });
+  assert.deepEqual(FREE_LIMITS, { queues: 1, people: 3, softTicketsPerDay: 300, promos: 1, windows: 1 });
   assert.equal(limitsFor("free"), FREE_LIMITS);
   assert.equal(limitsFor("something-else"), FREE_LIMITS, "unknown plans get the Free limits");
   assert.equal(limitsFor(null), FREE_LIMITS);
 });
 
 test("Pro and Max limits", () => {
-  assert.deepEqual(limitsFor("pro"), { queues: 5, people: 6, softTicketsPerDay: null, promos: 3 });
+  assert.deepEqual(limitsFor("pro"), { queues: 5, people: 6, softTicketsPerDay: null, promos: 3, windows: 5 });
   assert.equal(limitsFor("pro"), PRO_LIMITS);
-  assert.deepEqual(limitsFor("max"), { queues: 10, people: null, softTicketsPerDay: null, promos: 3 });
+  assert.deepEqual(limitsFor("max"), { queues: 10, people: null, softTicketsPerDay: null, promos: 3, windows: 10 });
   assert.equal(limitsFor("max"), MAX_LIMITS);
 });
 
