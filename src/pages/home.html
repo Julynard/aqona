@@ -23,7 +23,9 @@
   :root{--accent:#0B6FB8;--paper:#CFE4F5}
   /* Depth: faint dot grid on the page, a soft blue glow behind the hero cards. */
   .page-bg{background-color:#F6F7F9;background-image:radial-gradient(rgba(10,42,74,.07) 1px,transparent 1.6px);background-size:22px 22px}
-  .hero-glow{background:radial-gradient(ellipse 560px 440px at 76% 52%,rgba(11,111,184,.16),rgba(207,228,245,.55) 48%,rgba(246,247,249,0) 74%)}
+  .hero-glow{background:radial-gradient(ellipse closest-side at 76% 52%,rgba(11,111,184,.16),rgba(207,228,245,.55) 52%,rgba(246,247,249,0) 100%)}
+  /* One column (phones): the cards sit under the text, so the glow goes under them. */
+  @media (max-width:735px){.hero-glow{background:radial-gradient(ellipse closest-side at 50% 80%,rgba(11,111,184,.16),rgba(207,228,245,.55) 52%,rgba(246,247,249,0) 100%)}}
   body{margin:0}
   a{color:#0A2A4A}a:hover{color:#0B6FB8}
   /* Hero: the printed QR poster sits behind the tickets. The group shrinks on tablets; on phones the poster hides and the tickets stack. */
@@ -154,8 +156,11 @@
           </div>
         </div>
         <div style="width: 196px; flex: none; position: relative; z-index: 2; margin-left: 10px; display: flex; flex-direction: column; transform: rotate(3deg); margin-bottom: 30px">
-          <div style="height: 44px; background: var(--paper); padding: 10px 14px 0; box-sizing: border-box; display: flex; justify-content: space-between; font-size: 11px; font-weight: 800; border-radius: 4px 4px 0 0; clip-path: polygon(0 0, 100% 0, 100% 62%, 94% 80%, 86% 64%, 77% 86%, 68% 66%, 59% 88%, 50% 68%, 41% 86%, 32% 66%, 23% 84%, 14% 66%, 6% 82%, 0 64%)"><span>Ana's Milk Tea</span><span>No. 026</span></div>
-          <div style="margin-top: -16px; background: var(--accent); color: #FFFFFF; border-radius: 0 0 4px 4px; padding: 30px 16px 16px; display: flex; flex-direction: column; gap: 8px">
+          <!-- The torn stub: its drop shadow draws the ink line along the tear, like the scalloped top of the ticket beside it. -->
+          <div style="position: relative; z-index: 1; filter: drop-shadow(0 3px 0 #0A2A4A)">
+            <div style="height: 44px; background: var(--paper); padding: 10px 11px 0; box-sizing: border-box; display: flex; justify-content: space-between; font-size: 11px; font-weight: 800; border: 3px solid #0A2A4A; border-bottom: 0; border-radius: 6px 6px 0 0; clip-path: polygon(0 0, 100% 0, 100% 62%, 94% 80%, 86% 64%, 77% 86%, 68% 66%, 59% 88%, 50% 68%, 41% 86%, 32% 66%, 23% 84%, 14% 66%, 6% 82%, 0 64%)"><span>Ana's Milk Tea</span><span>No. 026</span></div>
+          </div>
+          <div style="margin-top: -16px; background: var(--accent); color: #FFFFFF; border: 3px solid #0A2A4A; border-top: 0; border-radius: 0 0 6px 6px; padding: 30px 13px 13px; display: flex; flex-direction: column; gap: 8px">
             <div style="font-family: Anton, Impact, sans-serif; font-size: 40px; line-height: 0.95">Your order is ready.</div>
             <div style="font-size: 13px; font-weight: 800">Come to the counter.</div>
             <div style="font-family: Anton, Impact, sans-serif; font-size: 52px; line-height: 1; margin-top: 10px">4:58</div>
