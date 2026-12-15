@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { REPORT_REASONS } from "../src/moderation.ts";
 
-const PAGES = ["customer.html", "report.html", "unavailable.html", "display.html"];
+const PAGES = ["customer.html", "report.html", "unavailable.html", "display.html", "notfound.html"];
 
 function words(page: string): { en: Map<string, string>; fil: Map<string, string> } {
   const block = page.match(/const WORDS = \{\n([\s\S]*?)\n\};/)?.[1];
