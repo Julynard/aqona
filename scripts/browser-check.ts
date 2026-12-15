@@ -115,6 +115,15 @@ try {
   await page("about", "/about");
   // The policy is really on: injected markup with an inline handler must not run (and is reported).
   await page("privacy", "/privacy");
+  await page("not found", "/q/does-not-exist-zz", "", [
+    ["shows the customer words", "0", `!document.getElementById('forCustomer').hidden && document.getElementById('forStaff').hidden`],
+    ["…in Taglish too", "setLang('fil'); 0", `document.querySelector('h1:not([hidden])') && document.getElementById('forCustomer').querySelector('h1').textContent === 'Hindi namin mahanap ang pila na ito.'`],
+    // The language choice is kept on the phone: forget it, so later pages follow their counter's language.
+    ["back to English", "setLang('en'); localStorage.removeItem('aqonaLang'); 0", "true"],
+  ]);
+  await page("not found: staff link", "/q/does-not-exist-zz/staff", "", [
+    ["offers the dashboard", "0", `!document.getElementById('forStaff').hidden && document.querySelector('#forStaff a.btn').getAttribute('href') === '/app'`],
+  ]);
   await page("attack", "/privacy", "", [["an injected inline handler is blocked", `document.body.insertAdjacentHTML('beforeend', '<img src="x" onerror="window.__pwned=1">'); 0`,
     `new Promise(r => setTimeout(() => r(window.__pwned === undefined && window.__csp.length > 0), 500))`]], true);
   await page("login", "/login", "", [
@@ -338,6 +347,17 @@ try {
       ...(tab === "queue" ? [["the long name is on the list", "0", `document.body.innerText.includes("Maximilianofrancisco")`] as [string, string, string]] : []),
     ], false, { w: 390, h: 844 });
   }
+  // A shop left with no counter (its setup during onboarding failed, or its only counter was deleted): the owner's
+  // Home offers to set one up, and the new counter shows on Home.
+  const emptyOwner = await devLogin(`browser-empty-${run}@example.com`, B);
+  const empty = (await (await site("/api/app/onboard", emptyOwner, { method: "POST", body: JSON.stringify({ businessName: `Empty Shop ${run}` }) })).json()) as { slug: string; workspaceId: string };
+  const emptyMe = (await (await site("/api/app/me", emptyOwner)).json()) as { workspaces: { id: string; queues: { id: string }[] }[] };
+  await site("/api/app/queues/" + emptyMe.workspaces[0]!.queues[0]!.id, emptyOwner, { method: "DELETE" });
+  await page("no counter: set one up again", "/app#home", emptyOwner, [
+    ["Home offers to set up the counter", "0", `!!${q("#setupCtr")}`],
+    ["the button makes the counter and Home shows its poster", `${q("#setupCtr")}.click()`, later(4000, `!${q("#setupCtr")} && !!${q("#homeQr")}`)],
+  ]);
+  check("no counter: the new counter has a new address", !!empty.slug);
   if (invite.link) await page("staff invite", new URL(invite.link).pathname);
   else check("staff invite made", false, JSON.stringify(invite));
   if (checkout.url) {

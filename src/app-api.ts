@@ -3,7 +3,7 @@
 
 import type { Auth, SessionInfo } from "./auth.ts";
 import { uniqueSlug, randomSuffix } from "./slug.ts";
-import { createQueue, deleteQueueRow, forgetSlug, memberRole, queuesOf, roleIn, slugTaken } from "./queues.ts";
+import { deleteQueueRow, makeQueue, forgetSlug, memberRole, queuesOf, roleIn, slugTaken } from "./queues.ts";
 import { acceptProblem, seatsForAccept, addMember, createInvite, homeCountersOf, inviteById, inviteKey, inviteProblem, invitesForEmail, invitesOf, membersOf, moveInviteHome, normEmail, removeMember, seatsLeft, setHomeCounter, setInviteStatus } from "./team.ts";
 import { allows, isSuperadmin } from "./access.ts";
 import { shopAccess } from "./periods.ts";
@@ -47,13 +47,15 @@ const stubFor = (env: Env, q: QueueRow) => env.QUEUE.get(env.QUEUE.idFromName(q.
 const queueCall = (env: Env, q: QueueRow, path: string, body: unknown) =>
   stubFor(env, q).fetch(new Request("https://queue" + path, { method: "POST", body: JSON.stringify(body ?? {}) }));
 
-/** `wifi`: free Wi-Fi typed during onboarding, already checked with onboardingWifi. */
-async function newQueue(env: Env, workspaceId: string, name: string, wifi: WifiSettings | null = null): Promise<QueueRow> {
+/**
+ * A new counter, set up and ready; null when its queue couldn't be set up (the counter is removed again, see makeQueue).
+ * `wifi`: free Wi-Fi typed during onboarding, already checked with onboardingWifi.
+ */
+async function newQueue(env: Env, workspaceId: string, name: string, wifi: WifiSettings | null = null): Promise<QueueRow | null> {
   const slug = await uniqueSlug(name, (s) => slugTaken(env.DB, s), randomSuffix);
-  const row = await createQueue(env.DB, workspaceId, name, slug);
-  await queueCall(env, row, "/internal/init", { base: `/q/${slug}`, queueName: name, ...(wifi ? { wifi } : {}) });
-  return row;
+  return makeQueue(env.DB, workspaceId, name, slug, (row) => queueCall(env, row, "/internal/init", { base: `/q/${slug}`, queueName: name, ...(wifi ? { wifi } : {}) }));
 }
+const SETUP_FAILED = "We couldn't set up the counter. Please try again.";
 
 /** Wipe a queue's live data (tickets, connections, alarm), then its row. */
 export async function deleteQueue(env: Env, q: QueueRow): Promise<void> {
@@ -246,8 +248,10 @@ export async function handleAppApi(request: Request, env: Env, auth: Auth, sessi
     const org = await createOrganization({ body: { name: businessName, slug: `ws-${crypto.randomUUID()}` }, headers: request.headers });
     if (!org) return json({ error: "Could not create the workspace." }, 500);
     await setPlaceKind(env.DB, org.id, kind);
+    // A counter that couldn't be set up: the place is kept (sending the form again would say "You already have a
+    // workspace"), so the owner goes on and sets the counter up again from the dashboard's Home.
     const q = await newQueue(env, org.id, businessName, wifi.wifi);
-    return json({ workspaceId: org.id, slug: q.slug });
+    return json({ workspaceId: org.id, slug: q ? q.slug : null });
   }
 
   // What kind of place (D9), changed later in Settings. Owner only.
@@ -276,6 +280,7 @@ export async function handleAppApi(request: Request, env: Env, auth: Auth, sessi
       return json({ error: "upgrade", limit: "queues", message: `Your plan has ${n} counter${n === 1 ? "" : "s"}. More counters come with ${state.plan === "pro" ? "Max" : "Pro"}.` }, 402);
     }
     const q = await newQueue(env, w.id, name);
+    if (!q) return json({ error: SETUP_FAILED }, 503);
     return json({ id: q.id, slug: q.slug });
   }
 

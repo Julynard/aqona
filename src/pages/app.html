@@ -737,6 +737,14 @@ async function addCounter(){
   if (name) await load();
 }
 
+// A shop with no counter (its setup during onboarding didn't finish, or its only counter was deleted): make one again,
+// named like onboarding names it.
+async function setupCounter(){
+  const btn = $('setupCtr'); btn.disabled = true; btn.textContent = 'Setting up…'; $('setupMsg').textContent = '';
+  try { await api('/queues', { method: 'POST', body: JSON.stringify({ workspaceId: shop.id, name: shop.name }) }); await load(); }
+  catch(err) { $('setupMsg').textContent = err.message; btn.disabled = false; btn.textContent = 'Set up your counter'; }
+}
+
 function render(){
   const q = shop.queues[0];
   const first = (me.user.name || '').split(/\s+/)[0];
@@ -765,7 +773,11 @@ function render(){
       '</section></div>' +
       '<section class="card nowcard"><span class="num" id="nowNum">0</span><span style="flex:1;font-size:15px">people waiting at <b>' + esc(counterName(q)) + '</b> right now.</span>' +
         '<a class="btn acc" href="' + esc(staffUrl) + '#queue">Open counter</a></section>'
-    : '<div class="card sec"><b>This ' + W() + ' has no counter yet.</b></div>');
+    : '<div class="card sec" style="display:flex;flex-direction:column;gap:10px;align-items:flex-start"><b>This ' + W() + ' has no counter yet.</b>' +
+      (shop.role === 'owner'
+        ? '<span style="font-size:15px">Customers need one to take a number. Set it up to get your QR poster.</span><button class="btn acc" type="button" id="setupCtr">Set up your counter</button><span class="sub" id="setupMsg" role="alert"></span>'
+        : '<span style="font-size:15px">Ask the owner to set one up.</span>') + '</div>');
+  if ($('setupCtr')) $('setupCtr').onclick = setupCounter;
 
   // Account: details first; deleting is closed at the bottom.
   const owned = me.workspaces.filter(w => w.role === 'owner');

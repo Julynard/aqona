@@ -117,6 +117,14 @@ check("sitemap lists the privacy notice", (await (await site("/sitemap.xml")).te
 for (const p of ["/login", "/q/does-not-exist-zz"]) check(`${p} is noindex`, (await site(p)).headers.get("X-Robots-Tag") === "noindex");
 for (const p of ["/", "/about", "/privacy"]) check(`${p} may be indexed`, (await site(p)).headers.get("X-Robots-Tag") === null);
 check("unknown queue -> 404", (await site("/q/does-not-exist-zz")).status === 404);
+{
+  // The not-found page: customer words for a customer's link, a way to the dashboard for a staff link.
+  const cust = await (await site("/q/does-not-exist-zz")).text();
+  const staff = await site("/q/does-not-exist-zz/staff");
+  const staffText = await staff.text();
+  check("unknown queue: the customer not-found page", cust.includes("We can't find this queue.") && cust.includes('const MODE = "customer"'));
+  check("unknown queue's staff page: 404 with a link to the dashboard", staff.status === 404 && staffText.includes('const MODE = "staff"') && staffText.includes('href="/app"'));
+}
 check("dashboard needs log-in", (await site("/app")).headers.get("location") === "/login?next=/app");
 check("old staff page -> log-in", (await site("/staff")).headers.get("location") === "/login");
 check("old join page -> home", (await site("/join")).headers.get("location") === "/");
@@ -1176,6 +1184,15 @@ const cookieC = await devLogin(`smoke-c-${run}@example.com`, B);
 const onboardC = await (await site("/api/app/onboard", cookieC, { method: "POST", body: JSON.stringify({ businessName: `Smoke Shop ${run}`, wifi: { ssid: "Smoke-Onb", pass: "milktea123", stable: true } }) })).json() as { slug: string };
 check("a deleted queue's address is never reused", !!onboardC.slug && `/q/${onboardC.slug}` !== Q, JSON.stringify(onboardC));
 check("Wi-Fi typed at onboarding is on the new shop's poster", (await (await site(`/q/${onboardC.slug}/qr`, cookieC)).text()).includes("WIFI:T:WPA;S:Smoke-Onb;P:milktea123;;"));
+{
+  // A shop left with no counter (its setup failed, or its only counter was deleted): the owner sets one up again.
+  const meC = await (await site("/api/app/me", cookieC)).json() as { workspaces: { id: string; queues: { id: string }[] }[] };
+  const wsC = meC.workspaces[0]!;
+  await site("/api/app/queues/" + wsC.queues[0]!.id, cookieC, { method: "DELETE" });
+  const again = await site("/api/app/queues", cookieC, { method: "POST", body: JSON.stringify({ workspaceId: wsC.id, name: `Smoke Shop ${run}` }) });
+  const made = await again.json() as { slug?: string };
+  check("a shop with no counter sets one up again, and it serves customers", again.ok && !!made.slug && (await site(`/q/${made.slug}`)).ok, JSON.stringify(made));
+}
 await site("/api/app/account", cookieC, { method: "DELETE", body: JSON.stringify({ confirm: "DELETE" }) });
 check("account delete needs DELETE typed", (await site("/api/app/account", cookieA, { method: "DELETE", body: JSON.stringify({ confirm: "yes" }) })).status === 400);
 // B's shop has a subscription this build can't reach (added in the billing checks): deleting must not leave it renewing.

@@ -1,6 +1,6 @@
 # Aqona backlog
 
-Last updated: 2026-12-14.
+Last updated: 2026-12-15.
 
 Rule for now: **no new costs until Aqona earns money.** No domain and no paid services yet. Use free tiers and
 free options first. PayMongo (no monthly fee, a fee on each payment) comes in section B.
@@ -38,6 +38,9 @@ Status: `[ ]` to do · `[~]` in progress · `[x]` done · `(owner)` = a task onl
   database migrations run before every deploy; a failed migration stops the deploy. Checked with a rebuild of `main`.
 - [x] **A8. Free plan: 300 tickets a day.** A nudge, not a wall (#57): customers keep getting numbers (up to the
   999-a-day cap); the owner and staff see the count and an upgrade nudge past 300.
+- [x] **A9. Dead counters.** A counter whose queue setup failed was kept, and every page for it said "doesn't exist"
+  (seen on `jls-shop`, made 2026-11-20). Now a failed setup removes the counter again; a shop left with no counter
+  sets one up again from Home; old queue links get a real not-found page (staff links point to the dashboard).
 
 ## B. Ready to take money
 

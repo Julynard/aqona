@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Not found · Aqona</title>
+<meta name="robots" content="noindex">
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<style>
+  :root{--accent:#0B6FB8;--ink:#0A2A4A;--soft:#33506E;--ground:#E9EDF1}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--ground);color:var(--ink);font-family:Inter,system-ui,sans-serif;min-height:100vh;display:flex;flex-direction:column;align-items:center;padding:32px 16px}
+  .brand{font-family:'Space Grotesk',Inter,sans-serif;font-weight:700;font-size:26px;letter-spacing:-.03em;text-decoration:none;color:var(--ink);margin-bottom:24px}.brand b{color:var(--accent)}
+  .card{width:100%;max-width:440px;background:#fff;border:2px solid var(--ink);border-radius:8px;padding:26px 22px;display:flex;flex-direction:column;gap:12px}
+  [hidden]{display:none!important}
+  h1{font-size:24px;margin:0}
+  p{margin:0;font-size:15px;color:var(--soft);line-height:1.5}
+  a.btn{align-self:flex-start;margin-top:4px;font-weight:800;font-size:15px;text-decoration:none;color:#fff;background:var(--accent);border:2px solid var(--ink);border-radius:6px;padding:10px 16px}
+  .langbar{display:flex;justify-content:flex-end}
+  .langbar button{font:inherit;font-size:12px;font-weight:800;padding:6px 10px;border:1.5px solid var(--ink);background:#fff;color:var(--ink);cursor:pointer}
+  .langbar button:first-child{border-radius:6px 0 0 6px}.langbar button:last-child{border-radius:0 6px 6px 0;border-left:0}
+  .langbar button[aria-pressed=true]{background:var(--ink);color:#fff}
+</style></head><body>
+<a class="brand" href="/"><b>aqo</b>na</a>
+<main class="card">
+  <div class="langbar" role="group" aria-label="Language">
+    <button type="button" data-click="setLang" data-lang="en" aria-pressed="true">EN</button><button type="button" data-click="setLang" data-lang="fil" aria-pressed="false">FIL</button>
+  </div>
+  <!-- A customer's link or QR code (join, ticket, TV screen). -->
+  <div id="forCustomer" style="display:flex;flex-direction:column;gap:12px">
+    <h1 data-t="title">We can't find this queue.</h1>
+    <p data-t="sub">The QR code or link may be old. Ask the staff for the current one.</p>
+  </div>
+  <!-- A staff link (counter page, print kit): the counter was deleted, or the link is from before. -->
+  <div id="forStaff" style="display:flex;flex-direction:column;gap:12px" hidden>
+    <h1 data-t="staffTitle">This counter isn't here anymore.</h1>
+    <p data-t="staffSub">It may have been deleted, or this link is old. Your counters are on your dashboard.</p>
+    <a class="btn" href="/app" data-t="dashboard">Go to your dashboard</a>
+  </div>
+</main>
+<script nonce="__NONCE__">
+const ACTIONS = {
+  setLang: el => setLang(el.dataset.lang),
+};
+// Buttons, fields and forms name the action they run (data-click, data-change, data-input, data-submit);
+// the page's security policy refuses inline event handlers. Only actions listed in ACTIONS can run,
+// each called with the element and the event.
+for (const type of ['click', 'change', 'input', 'submit']) document.addEventListener(type, e => {
+  const el = e.target.closest && e.target.closest('[data-' + type + ']');
+  const fn = el && Object.hasOwn(ACTIONS, el.dataset[type]) ? ACTIONS[el.dataset[type]] : null;
+  if (fn) fn(el, e);
+});
+// "customer" or "staff", from the Worker (which page the link was for).
+const MODE = __MODE__;
+// Words in English or Taglish. There is no counter to ask: the phone's own choice, else English.
+const WORDS = {
+  en: {
+    title: "We can't find this queue.",
+    sub: 'The QR code or link may be old. Ask the staff for the current one.',
+    staffTitle: "This counter isn't here anymore.",
+    staffSub: 'It may have been deleted, or this link is old. Your counters are on your dashboard.',
+    dashboard: 'Go to your dashboard',
+    pageTitle: 'Not found',
+  },
+  fil: {
+    title: 'Hindi namin mahanap ang pila na ito.',
+    sub: 'Baka luma na ang QR code o link. Magtanong sa staff para sa bago.',
+    staffTitle: 'Wala na ang counter na ito.',
+    staffSub: 'Baka na-delete na ito, o luma na ang link. Nasa dashboard mo ang mga counter mo.',
+    dashboard: 'Pumunta sa dashboard',
+    pageTitle: 'Hindi mahanap',
+  },
+};
+let LANG = (() => { try { const v = localStorage.getItem('aqonaLang'); if (v === 'en' || v === 'fil') return v; } catch (e) {} return 'en'; })();
+const t = key => (WORDS[LANG] && WORDS[LANG][key]) || WORDS.en[key];
+function relabel(){
+  document.documentElement.lang = LANG;
+  document.title = t('pageTitle') + ' · Aqona';
+  document.querySelectorAll('[data-t]').forEach(el => { el.textContent = t(el.dataset.t); });
+  document.querySelectorAll('.langbar [data-lang]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.lang === LANG)));
+}
+function setLang(lang){
+  if (lang !== 'en' && lang !== 'fil') return;
+  LANG = lang;
+  try { localStorage.setItem('aqonaLang', lang); } catch (e) {}
+  relabel();
+}
+document.getElementById('forCustomer').hidden = MODE === 'staff';
+document.getElementById('forStaff').hidden = MODE !== 'staff';
+relabel();
+</script>
+</body></html>

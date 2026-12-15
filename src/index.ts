@@ -6,6 +6,7 @@ import POSTER_HTML from "./pages/poster.html";
 import CUSTOMER_HTML from "./pages/customer.html";
 import REPORT_HTML from "./pages/report.html";
 import UNAVAILABLE_HTML from "./pages/unavailable.html";
+import NOTFOUND_HTML from "./pages/notfound.html";
 import { REPORT_REASONS, insertReport, parseReport, shopsOff } from "./moderation.ts";
 import { MENU_KEY, listMenu, publicMenu, workspaceOfMenuKey } from "./menu.ts";
 import { PROMO_KEY, promosForPage } from "./promos.ts";
@@ -54,7 +55,9 @@ const send = (body: BodyInit | null, type: string, extra: Record<string, string>
 const html = (body: string, status = 200): Response => send(body, "text/html; charset=utf-8", { "Cache-Control": "no-store" }, status);
 const json = (obj: unknown, status = 200): Response => send(JSON.stringify(obj), "application/json", {}, status);
 const redirect = (to: string): Response => new Response(null, { status: 302, headers: { Location: to } });
-const notFound = (): Response => html("<!doctype html><meta charset=utf-8><title>Not found</title><p>This queue doesn't exist. Check the QR code or ask the staff.</p>", 404);
+/** A queue address that leads nowhere. `forward`: the page asked for under /q/<slug>; staff pages get a way back to the dashboard. */
+const notFound = (forward = ""): Response =>
+  html(fill(NOTFOUND_HTML, { MODE: safeJson(/^\/(staff|qr)(\/|$)/.test(forward) ? "staff" : "customer") }), 404);
 
 const isPage = (forward: string): boolean => !forward.startsWith("/api/") && !forward.startsWith("/ws/");
 
@@ -188,7 +191,7 @@ async function handle(request: Request, env: Env, ctx: ExecutionContext): Promis
 
   if ((m = p.match(/^\/q\/([a-z0-9-]{1,40})(\/.*)?$/))) {
     const row = await findQueueBySlug(env.DB, m[1]!);
-    if (!row) return notFound(); // no Durable Object is created for an unknown address
+    if (!row) return notFound(m[2] ?? ""); // no Durable Object is created for an unknown address
     const route = classifyQueuePath(m[2] ?? "", request.method);
     if (!route) return notFound();
     // "Report this shop" works for every shop, also one Aqona turned off.
@@ -335,7 +338,7 @@ async function queueRoute(request: Request, env: Env, row: QueueRow, forward: st
   }
   if (forward === "/qr") {
     const info = await internal<QueueInfo>("/api/info");
-    if (!info) return notFound();
+    if (!info) return notFound(forward);
     const b = await brand();
     // Free Wi-Fi goes on the printed poster only when its password never changes.
     const st = await internal<{ settings: Settings }>("/api/state");
@@ -413,7 +416,7 @@ async function queueRoute(request: Request, env: Env, row: QueueRow, forward: st
   fwd.headers.delete(WORDS_HEADER);
   if (row.kind !== undefined) fwd.headers.set(WORDS_HEADER, wordsOfKind(row.kind));
   const res = await stub.fetch(fwd);
-  if (res.status === 410) return isPage(forward) ? notFound() : json({ error: "This queue doesn't exist" }, 404);
+  if (res.status === 410) return isPage(forward) ? notFound(forward) : json({ error: "This queue doesn't exist" }, 404);
   // A Free counter passing its 300 tickets a day: customers keep getting numbers; the day is recorded for admins
   // after the reply, and a failed write never touches the customer's ticket (it's only logged).
   const allowance = access?.limits.softTicketsPerDay ?? null;

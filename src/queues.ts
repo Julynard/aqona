@@ -59,6 +59,28 @@ export async function createQueue(db: D1Database, workspaceId: string, name: str
   return row;
 }
 
+/**
+ * Make a counter: its row, then its queue's setup (`init`, the call to the queue's /internal/init). When the setup is
+ * refused or the call fails, the row is removed again, so no counter is left whose pages only say "doesn't exist".
+ * Nothing was printed yet, so the address isn't kept as used (unlike deleteQueueRow). A queue object that was set up
+ * but whose answer was lost is never addressed again (its id is random).
+ */
+export async function makeQueue(db: D1Database, workspaceId: string, name: string, slug: string, init: (row: QueueRow) => Promise<Response>, now = Date.now()): Promise<QueueRow | null> {
+  const row = await createQueue(db, workspaceId, name, slug, now);
+  let problem: string;
+  try {
+    const res = await init(row);
+    if (res.ok) return row;
+    problem = `status ${res.status}`;
+  } catch (e) {
+    problem = e instanceof Error ? e.message : String(e);
+  }
+  console.error(`counter setup failed (${problem}); removing counter ${row.id} (${slug})`);
+  await db.prepare("delete from queue where id = ?").bind(row.id).run();
+  forgetSlug(slug);
+  return null;
+}
+
 export async function renameQueue(db: D1Database, id: string, name: string): Promise<void> {
   await db.prepare("update queue set name = ? where id = ?").bind(name, id).run();
 }
