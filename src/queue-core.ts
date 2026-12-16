@@ -233,6 +233,8 @@ const ALLOWED_FROM: Record<Exclude<Action, "remove">, readonly TicketStatus[]> =
 };
 // The claim timer runs while the customer is notified or on the way.
 const CLAIMING: readonly TicketStatus[] = ["buzzing", "coming"];
+/** Called tickets that still show where to go (a no-show may still come late). */
+const CALLED: readonly TicketStatus[] = [...CLAIMING, "noshow"];
 const RESULT: Record<Exclude<Action, "remove">, TicketStatus> = { buzz: "buzzing", ack: "coming", done: "done" };
 export const ACTIONS: readonly Action[] = ["buzz", "ack", "done", "remove"];
 export const isAction = (s: string): s is Action => (ACTIONS as readonly string[]).includes(s);
@@ -297,7 +299,7 @@ export function queueGate(state: { initialized: boolean; deleted: boolean }, pat
 
 /** Where a called (notified, on the way or no-show) ticket was told to go; null while waiting or done. */
 const calledWindow = (t: Ticket | undefined): string | null =>
-  t && (t.status === "buzzing" || t.status === "coming" || t.status === "noshow") ? t.windowName ?? null : null;
+  t && CALLED.includes(t.status) ? t.windowName ?? null : null;
 
 export class QueueCore {
   tickets: Map<string, Ticket>;
@@ -396,7 +398,7 @@ export class QueueCore {
   /** Windows staff may call to now (the rest are paused by the plan). */
   activeWindows(): ServingWindow[] { return activeWindows(this.meta.settings.windows, this.windowLimit()); }
 
-  /** The owner's whole list of windows. A rename also renames it on tickets called to that window. */
+  /** The owner's whole list of windows. A rename also renames it on tickets called to that window (no-shows too). */
   setWindows(input: unknown, newId: () => string): { ok: true } | { ok: false; error: string; upgrade?: true } {
     const r = cleanWindows(input, this.meta.settings.windows, this.windowLimit(), newId);
     if (!r.ok) return r;
@@ -405,7 +407,7 @@ export class QueueCore {
     const names = new Map(r.windows.map((w) => [w.id, w.name]));
     for (const t of this.tickets.values()) {
       const name = t.window ? names.get(t.window) : undefined;
-      if (name !== undefined && name !== t.windowName && CLAIMING.includes(t.status)) { t.windowName = name; this.#touch(t); }
+      if (name !== undefined && name !== t.windowName && CALLED.includes(t.status)) { t.windowName = name; this.#touch(t); }
     }
     return { ok: true };
   }
