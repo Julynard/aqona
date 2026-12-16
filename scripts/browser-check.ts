@@ -264,7 +264,7 @@ try {
     ["reconnects are spread out", "0", spreadOut],
     ["dropdowns use Aqona's look where the browser allows it", "0", `!CSS.supports('appearance', 'base-select') || getComputedStyle(${q("#language")}).appearance === 'base-select'`],
     ["Kiosk mode button works", `${q("[data-click=go][data-key=kiosk]")}.click()`, "location.hash === '#kiosk'"],
-    ["Exit kiosk works", `${q(".kioskbar button")}.click()`, "location.hash !== '#kiosk'"],
+    ["Exit kiosk works", `${q(".kioskbar [data-click=exitKiosk]")}.click()`, "location.hash !== '#kiosk'"],
     ["near 300 a day: staff see the count", "state.ticketsToday = 260; renderUsage(); 0", `!${q("#ticketBar")}.classList.contains('hide') && ${q("#ticketBarText")}.textContent === '260 of 300 tickets today.' && ${q("#ticketBarBtn")}.classList.contains('hide')`],
     ["past 300: the owner gets the nudge and an Upgrade button", "state.ticketsToday = 301; renderUsage(); 0", `${q("#ticketBarText")}.textContent.startsWith('You passed 300 tickets today. Pro has no daily limit.') && !${q("#ticketBarBtn")}.classList.contains('hide')`],
     ["under 250: no bar", "state.ticketsToday = 10; renderUsage(); 0", `${q("#ticketBar")}.classList.contains('hide')`],
