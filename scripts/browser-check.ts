@@ -374,8 +374,12 @@ try {
   ]);
   await page("dashboard", "/app", owner, [["Billing tab opens", "location.hash = '#billing'", `!${q("#tab-billing")}.classList.contains('hide')`],
     ["the sidebar groups match the counter page", "0", `JSON.stringify([...document.querySelectorAll('#groups .gtitle')].map(e => e.textContent)) === '["Home","Setup","Insights","Settings"]' && !!${q("#groups [data-key=menu]")} && !!${q("#groups [data-key=promos]")}`]]);
-  await page("admin", "/admin", admin, [["Reports tab opens", "location.hash = '#reports'", `!${q("#tab-reports")}.classList.contains('hide')`],
-    ["top bar shows who is signed in and Sign out", "0", `${q("#adminEmail")}.textContent === 'smoke-admin@aqona.test' && !!${q("#signOutBtn")}`]]);
+  await page("admin", "/admin", admin, [["opens on the Overview, marked in the sidebar", "0",
+      later(1500, `!${q("#tab-overview")}.classList.contains('hide') && document.querySelector('.side [aria-current=page]').dataset.tab === 'overview' && ${q("#oShops")}.textContent !== '–'`)],
+    ["Reports tab opens from the sidebar", "document.querySelector('.side [data-tab=reports]').click(); 0", later(500, `!${q("#tab-reports")}.classList.contains('hide') && document.querySelector('.side [aria-current=page]').dataset.tab === 'reports'`)],
+    ["All shops lists the shops", "location.hash = '#shops'; 0", later(1500, `!!document.querySelector('#shopList tr[data-id]') && ${q("#nShops")}.textContent !== ''`)],
+    ["a shop's page opens with All shops still marked", "document.querySelector('#shopList tr[data-id]').click(); 0", later(1500, `!${q("#tab-shop")}.classList.contains('hide') && document.querySelector('.side [aria-current=page]').dataset.tab === 'shops'`)],
+    ["sidebar shows who is signed in; top bar has Sign out", "0", `${q("#adminEmail")}.textContent === 'smoke-admin@aqona.test' && ${q("#adminAvatar")}.textContent === 's' && !!${q("#signOutBtn")}`]]);
   // The admin sign-in page: the sign-in form for Aqona's team; a shop owner signed in is told it isn't an admin account.
   await page("admin sign-in", "/admin/login", "", [["shows the admin sign-in form", "0",
     `${q("#title")}.textContent === 'Adminsign in' && ${shown("#stepEmail")} && !${shown("#notAdmin")} && document.title.startsWith('Admin')`]]);

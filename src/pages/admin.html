@@ -20,12 +20,32 @@
   .topbar a.link,.topbar .linkbtn{font-size:14px;font-weight:700;color:var(--ink)}
   .topbar .linkbtn{font-family:inherit;border:0;background:none;padding:0;cursor:pointer;text-decoration:underline}
   .topbar .who{font-size:13px;color:var(--soft)}
-  main{max-width:1180px;margin:0 auto;padding:24px 24px 60px;display:flex;flex-direction:column;gap:18px}
+  .layout{display:flex;align-items:stretch;min-height:calc(100vh - 61px)}
+  /* sidebar (same look as the counter page's) */
+  .side{flex:none;width:248px;background:#fff;border-right:1px solid var(--line);padding:20px 14px;display:flex;flex-direction:column;gap:18px;position:sticky;top:0;align-self:flex-start;min-height:calc(100vh - 61px)}
+  .group{display:flex;flex-direction:column;gap:2px}
+  .gtitle{padding:0 10px 6px;font-size:11px;font-weight:800;letter-spacing:.1em;text-transform:uppercase;color:var(--mute)}
+  .item{font-size:15px;font-weight:600;min-height:44px;padding:0 10px;border-radius:8px;color:var(--ink);display:flex;align-items:center;gap:10px;text-decoration:none}
+  .item:hover{background:var(--ground)}
+  .item svg{width:18px;height:18px;flex:none;color:var(--soft)}
+  .item .lbl{flex:1}
+  .item[aria-current=page]{background:var(--paper);font-weight:800}
+  .item[aria-current=page] svg{color:var(--ink)}
+  .badge{font-size:12px;font-weight:800;padding:2px 8px;border-radius:999px;background:var(--ground);color:var(--soft)}
+  .badge.hot{background:#FEE4E2;color:var(--danger)}
+  .sidefoot{margin-top:auto;display:flex;align-items:center;gap:10px;padding:12px 6px 0;border-top:1px solid var(--line)}
+  .avatar{width:30px;height:30px;border-radius:50%;background:var(--ink);color:#fff;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:800;flex:none;text-transform:uppercase}
+  .sidefoot .who{font-size:13px;color:var(--soft);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  main{flex:1;min-width:0;max-width:1180px;padding:28px 32px 60px;display:flex;flex-direction:column;gap:18px}
+  .head .sub{margin-top:6px;font-size:14px;color:var(--soft)}
+  .grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:16px}
+  .attn{list-style:none;margin:10px 0 0;padding:0;display:flex;flex-direction:column}
+  .attn li{display:flex;justify-content:space-between;gap:10px;padding:10px 0;border-bottom:1px dashed var(--line);font-size:14px}
+  .attn li:last-child{border-bottom:0}
+  .attn a{color:var(--ink);font-weight:700}
+  .kpi a{color:inherit;text-decoration:none}
   h1{font-family:Anton,Impact,sans-serif;font-weight:400;font-size:44px;line-height:1;margin:0}
   h2{font-size:18px;margin:0}
-  .tabs{display:flex;gap:6px;flex-wrap:wrap}
-  .tabs a{padding:8px 14px;border-radius:999px;border:2px solid var(--ink);color:var(--ink);text-decoration:none;font-weight:700;font-size:14px;background:#fff}
-  .tabs a[aria-current=page]{background:var(--ink);color:#fff}
   .card{background:#fff;border:2px solid var(--ink);border-radius:8px}
   .pad{padding:18px 20px}
   .row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
@@ -66,7 +86,7 @@
   .offtag{display:inline-block;margin-left:6px;padding:1px 6px;border-radius:4px;background:#FEE4E2;color:#B42318;font-size:12px;font-weight:800}
   .st{font-weight:800;white-space:nowrap}.st.active{color:var(--ok)}.st.grace{color:#B45309}.st.free{color:var(--mute)}
   .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px}
-  .kpi .n{font-family:Anton,Impact,sans-serif;font-size:38px;line-height:1.1}.kpi .l{font-size:13px;color:var(--soft)}
+  .kpi .n{font-family:Anton,Impact,sans-serif;font-size:38px;line-height:1.1}a.kpi{text-decoration:none;color:var(--ink)}a.kpi:hover{background:var(--ground)}.kpi .l{font-size:13px;color:var(--soft)}
   .forms{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:16px}
   form{display:flex;flex-direction:column;gap:10px}
   label{font-size:13px;font-weight:700;display:flex;flex-direction:column;gap:4px}
@@ -76,22 +96,54 @@
   .bars{display:flex;flex-direction:column;gap:4px;font-size:13px}
   .bars div{display:grid;grid-template-columns:90px 1fr 32px;gap:10px;align-items:center}
   .bars i{display:block;height:12px;background:var(--accent);border-radius:3px;min-width:2px}
-  @media (max-width:600px){.topbar{padding:12px 16px}.topbar .who{display:none}main{padding:18px 16px 40px}h1{font-size:34px}.two{grid-template-columns:1fr}.forms{grid-template-columns:1fr}}
+  /* narrow screens: the sidebar becomes a row of links under the top bar */
+  @media (max-width:860px){.layout{flex-direction:column}.side{position:static;width:auto;min-height:0;flex-direction:row;gap:4px;padding:8px 12px;overflow-x:auto;border-right:0;border-bottom:1px solid var(--line)}
+    .group{flex-direction:row;gap:4px}.gtitle,.sidefoot{display:none}.item{white-space:nowrap;min-height:40px}main{padding:20px 20px 50px}}
+  @media (max-width:600px){.kpis{grid-template-columns:1fr 1fr}.kpi .n{font-size:30px}.topbar{padding:12px 16px}.topbar .who{display:none}main{padding:18px 16px 40px}h1{font-size:34px}.two{grid-template-columns:1fr}.forms{grid-template-columns:1fr}}
 </style></head><body>
 <header class="topbar">
   <a class="brand" href="/admin"><b>aqo</b>na</a><span class="tag">Admin</span>
   <span class="grow"></span>
-  <span class="who" id="adminEmail">__ADMIN_EMAIL__</span>
   <a class="link" href="/app">My shop</a>
   <button type="button" class="linkbtn" id="signOutBtn">Sign out</button>
 </header>
+<div class="layout">
+<nav class="side" aria-label="Admin">
+  <div class="group">
+    <a class="item" href="#overview" data-tab="overview"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></svg><span class="lbl">Overview</span></a>
+  </div>
+  <div class="group"><div class="gtitle">Shops</div>
+    <a class="item" href="#shops" data-tab="shops"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 9l1.5-5h15L21 9"/><path d="M4 9v11h16V9"/><path d="M3 9h18"/><path d="M9 20v-6h6v6"/></svg><span class="lbl">All shops</span><span class="badge hide" id="nShops"></span></a>
+    <a class="item" href="#reports" data-tab="reports"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 21V4"/><path d="M4 4h13l-2 4 2 4H4"/></svg><span class="lbl">Reports</span><span class="badge hot hide" id="nReports"></span></a>
+  </div>
+  <div class="group"><div class="gtitle">Money</div>
+    <a class="item" href="#payments" data-tab="payments"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20"/><path d="M6 15h4"/></svg><span class="lbl">Payments</span></a>
+  </div>
+  <div class="group"><div class="gtitle">Growth</div>
+    <a class="item" href="#signups" data-tab="signups"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3v18h18"/><path d="M7 15l4-4 3 3 6-6"/></svg><span class="lbl">Sign-ups</span></a>
+  </div>
+  <div class="sidefoot"><span class="avatar" id="adminAvatar"></span><span class="who" id="adminEmail">__ADMIN_EMAIL__</span></div>
+</nav>
 <main>
-  <nav class="tabs" aria-label="Admin">
-    <a href="#shops" data-tab="shops">Shops</a><a href="#reports" data-tab="reports">Reports</a><a href="#payments" data-tab="payments">Payments</a><a href="#signups" data-tab="signups">Sign-ups</a>
-  </nav>
+  <!-- Overview: what needs a look today -->
+  <section id="tab-overview" class="hide">
+    <div class="head" style="margin-bottom:16px"><h1>Overview</h1><div class="sub">Everything across Aqona at a glance. Money is real payments only (test payments never count).</div></div>
+    <div class="kpis" style="margin-bottom:16px">
+      <a class="card pad kpi" href="#shops"><div class="n" id="oShops">–</div><div class="l">Shops</div></a>
+      <a class="card pad kpi" href="#shops"><div class="n" id="oPaying">–</div><div class="l">Paying now</div></a>
+      <a class="card pad kpi" href="#payments"><div class="n" id="oMoney">–</div><div class="l">Received this month</div></a>
+      <a class="card pad kpi" href="#signups"><div class="n" id="oNew">–</div><div class="l">New shops, last 7 days</div></a>
+      <a class="card pad kpi" href="#reports"><div class="n" id="oReports">–</div><div class="l">Open reports</div></a>
+    </div>
+    <div class="grid2">
+      <div class="card pad"><h2>Needs a look</h2><ul class="attn" id="oAttn"><li class="small">Loading…</li></ul></div>
+      <div class="card pad"><h2>Newest shops</h2><ul class="attn" id="oNewest"><li class="small">Loading…</li></ul></div>
+    </div>
+  </section>
 
   <!-- Shops -->
   <section id="tab-shops" class="hide">
+    <div class="head" style="margin-bottom:16px"><h1>Shops</h1><div class="sub">Every shop, its plan and when paid time ends. Open one to record a payment, give free time or turn it off.</div></div>
     <div class="row" style="margin-bottom:12px">
       <input type="search" id="q" placeholder="Search shop name or owner email" aria-label="Search shops">
       <span class="row" id="filters">
@@ -163,6 +215,7 @@
 
   <!-- Reports from customers -->
   <section id="tab-reports" class="hide">
+    <div class="head" style="margin-bottom:16px"><h1>Reports</h1><div class="sub">What customers flagged with "Report this shop".</div></div>
     <div class="row" style="margin-bottom:12px" id="repFilters">
       <button class="chip" data-r="open" aria-pressed="true">Open</button><button class="chip" data-r="handled" aria-pressed="false">Handled</button>
     </div>
@@ -174,6 +227,7 @@
 
   <!-- Payments -->
   <section id="tab-payments" class="hide">
+    <div class="head" style="margin-bottom:16px"><h1>Payments</h1><div class="sub">Recorded payments and free time, newest first.</div></div>
     <div class="kpis" style="margin-bottom:16px">
       <div class="card pad kpi"><div class="n" id="kTotal">–</div><div class="l">Received this month</div></div>
       <div class="card pad kpi"><div class="n" id="kCount">–</div><div class="l">Payments this month</div></div>
@@ -187,9 +241,11 @@
 
   <!-- Sign-ups -->
   <section id="tab-signups" class="hide">
+    <div class="head" style="margin-bottom:16px"><h1>Sign-ups</h1><div class="sub">New shops each day.</div></div>
     <div class="card pad"><h2 style="margin-bottom:12px">New shops per day (last 30 days, Manila time)</h2><div class="bars" id="signupList"></div></div>
   </section>
 </main>
+</div>
 <script nonce="__NONCE__" src="/modal.js"></script>
 <script nonce="__NONCE__">
 const $ = id => document.getElementById(id);
@@ -235,7 +291,10 @@ $('shopList').onclick = e => { const tr = e.target.closest('tr[data-id]'); if (t
 $('q').oninput = renderShops;
 $('filters').onclick = e => { const b = e.target.closest('[data-f]'); if (!b) return; FILTER = b.dataset.f;
   document.querySelectorAll('#filters [data-f]').forEach(x => x.setAttribute('aria-pressed', String(x === b))); renderShops(); };
-async function loadShops(){ SHOPS = (await api('/shops')).shops; renderShops(); }
+async function loadShops(){ SHOPS = (await api('/shops')).shops; badge('nShops', SHOPS.length); renderShops(); }
+// Sidebar counts: shops, and open reports (red, so they get a look).
+// Reports come 200 at most (newest first), so 200 reads "200+".
+function badge(id, n){ const b = $(id); b.textContent = id === 'nReports' && n >= 200 ? '200+' : n; b.classList.toggle('hide', !n); }
 
 // ---------- One shop ----------
 let SHOP = null;
@@ -299,6 +358,7 @@ let REP = 'open';
 const REASON = { fake: "Fake or a scam", offensive: 'Offensive', spam: 'Spam', other: 'Something else' };
 async function loadReports(){
   const list = (await api('/reports?state=' + REP)).reports;
+  if (REP === 'open') badge('nReports', list.length);
   $('repList').innerHTML = list.length ? list.map(r => '<tr><td>' + fmt(r.createdAt) + '</td><td><a class="link" href="#shop/' + encodeURIComponent(r.workspaceId) + '"><b>' + esc(r.shop || '(deleted shop)') + '</b></a>' +
     (r.off ? '<span class="offtag">Off</span>' : '') + '<div class="small">' + (r.slug ? '<a class="link" href="/q/' + esc(r.slug) + '" target="_blank" rel="noopener">' + esc(r.counter || r.slug) + '</a>' : '') +
     (REP === 'open' && r.openForShop > 1 ? ' · ' + r.openForShop + ' open reports' : '') + '</div></td><td>' + esc(REASON[r.reason] || r.reason) + '</td><td>' + esc(r.details) + '</td><td>' +
@@ -352,14 +412,39 @@ async function loadOverview(){
   $('signupList').innerHTML = d.signups.slice().reverse().map(x => '<div><span>' + esc(x.date) + '</span><i style="width:' + (x.count / max * 100) + '%"></i><b>' + x.count + '</b></div>').join('');
 }
 
+// ---------- Overview ----------
+async function loadHome(){
+  const [sh, ov, rep] = await Promise.all([api('/shops'), api('/overview'), api('/reports?state=open')]);
+  SHOPS = sh.shops; badge('nShops', SHOPS.length); badge('nReports', rep.reports.length);
+  const now = Date.now();
+  $('oShops').textContent = SHOPS.length; $('oPaying').textContent = ov.payingShops; $('oMoney').textContent = peso(ov.monthTotal);
+  $('oNew').textContent = ov.signups.slice(-7).reduce((a, x) => a + x.count, 0); $('oReports').textContent = rep.reports.length >= 200 ? '200+' : rep.reports.length;
+  // Needs a look: open reports, shops in grace, paid time ending within 7 days, Free shops past 300 a day.
+  const shopLink = (id, name) => '<a href="#shop/' + encodeURIComponent(id) + '">' + esc(name) + '</a>';
+  const items = [];
+  const reported = new Map(); for (const r of rep.reports) if (r.shop) reported.set(r.workspaceId, (reported.get(r.workspaceId) || 0) + 1);
+  for (const s of SHOPS) {
+    if (reported.has(s.id)) items.push([0, shopLink(s.id, s.name), '<span class="offtag">' + reported.get(s.id) + ' open report' + (reported.get(s.id) === 1 ? '' : 's') + '</span>']);
+    if (s.state.status === 'grace') items.push([1, shopLink(s.id, s.name), '<span class="st grace">In grace</span>']);
+    else if (s.state.status === 'active' && s.state.endsAt - now <= 7 * DAY) items.push([2, shopLink(s.id, s.name), '<span class="small">Ends ' + fmt(s.state.endsAt) + '</span>']);
+    if (s.busy) items.push([3, shopLink(s.id, s.name), '<span class="busytag">Over 300: ' + s.busy.days + (s.busy.days === 1 ? ' day' : ' days') + '</span>']);
+  }
+  items.sort((a, b) => a[0] - b[0]);
+  $('oAttn').innerHTML = items.length ? items.slice(0, 12).map(x => '<li><span>' + x[1] + '</span>' + x[2] + '</li>').join('') : '<li class="small">Nothing needs a look right now.</li>';
+  const newest = SHOPS.slice().sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt)).slice(0, 8);
+  $('oNewest').innerHTML = newest.length ? newest.map(s => '<li><span>' + shopLink(s.id, s.name) + '<span class="kindtag">' + esc(s.kindLabel || 'Shop or food') + '</span><div class="small">' + esc(s.ownerEmail || 'no owner') + '</div></span><span class="small">' + fmt(Date.parse(s.createdAt)) + '</span></li>').join('') : '<li class="small">No shops yet.</li>';
+}
+
 // ---------- tabs (kept in the address) ----------
 async function go(){
-  const h = location.hash.slice(1) || 'shops';
-  const tab = h.startsWith('shop/') ? 'shop' : ['shops', 'reports', 'payments', 'signups'].includes(h) ? h : 'shops';
+  const h = location.hash.slice(1) || 'overview';
+  const tab = h.startsWith('shop/') ? 'shop' : ['overview', 'shops', 'reports', 'payments', 'signups'].includes(h) ? h : 'overview';
   document.querySelectorAll('main > section').forEach(s => s.classList.toggle('hide', s.id !== 'tab-' + tab));
-  document.querySelectorAll('.tabs a').forEach(a => a.toggleAttribute('aria-current', a.dataset.tab === (tab === 'shop' ? 'shops' : tab)));
-  document.querySelectorAll('.tabs a[aria-current]').forEach(a => a.setAttribute('aria-current', 'page'));
+  const cur = tab === 'shop' ? 'shops' : tab;
+  document.querySelectorAll('.side .item').forEach(a => a.dataset.tab === cur ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
+  window.scrollTo(0, 0);
   try {
+    if (tab === 'overview') await loadHome();
     if (tab === 'shops') await loadShops();
     if (tab === 'shop') await loadShop(decodeURIComponent(h.slice(5)));
     if (tab === 'reports') await loadReports();
@@ -367,5 +452,8 @@ async function go(){
   } catch (e) { aqError(e.message); }
 }
 window.addEventListener('hashchange', go);
+$('adminAvatar').textContent = ($('adminEmail').textContent.trim()[0] || 'A');
+// Fill the sidebar counts once, whichever page opened first.
+if (location.hash.slice(1) && location.hash !== '#overview') Promise.all([api('/shops'), api('/reports?state=open')]).then(([a, b]) => { badge('nShops', a.shops.length); badge('nReports', b.reports.length); }).catch(() => {});
 go();
 </script></body></html>
