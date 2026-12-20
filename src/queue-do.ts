@@ -294,7 +294,7 @@ export class QueueDO extends DurableObject<Env> {
       const r = this.core.join(body, { now, newId });
       if ("error" in r) return r.error === "full" ? json({ error: "full" }, 429) : json({ error: "nearby" }, 403);
       this.#save();
-      if (r.created) { this.#log("join", r.ticket.num, "", now); this.#broadcastStaff(); this.#notifyCustomers(); }
+      if (r.created) { this.#log("join", r.ticket.num, "", now, r.ticket.priority ? "Priority" : ""); this.#broadcastStaff(); this.#notifyCustomers(); }
       return json(this.core.publicTicket(r.ticket));
     }
 
@@ -353,6 +353,21 @@ export class QueueDO extends DurableObject<Env> {
         await this.#syncAlarm();
       }
       return json({ ok: r.ok, status: this.core.status(id) });
+    }
+
+    // Priority lane (staff): take a ticket out of it, or put one in. Places in line change for everyone waiting.
+    if ((m = p.match(/^\/api\/priority\/([a-f0-9]{12})$/)) && post) {
+      const body = await readJson(request);
+      if (typeof body?.on !== "boolean") return json({ error: "bad request" }, 400);
+      const t = this.core.tickets.get(m[1]!);
+      const changed = this.core.setPriority(m[1]!, body.on);
+      if (changed && t) {
+        this.#log(body.on ? "priorityon" : "priorityoff", t.num, actor, now);
+        this.#save();
+        this.#notifyCustomers();
+        this.#broadcastStaff();
+      }
+      return json({ ok: true, changed });
     }
 
     // Clear waiting (staff): every ticket not called yet goes, as if each were removed.
@@ -470,6 +485,8 @@ export class QueueDO extends DurableObject<Env> {
       nearbyOnly: this.core.meta.settings.nearbyOnly,
       // The language customers see first; their phone's own choice wins.
       language: this.core.meta.settings.language,
+      // Whether the join page offers the priority lane (senior citizen, PWD or pregnant).
+      priorityOn: this.core.meta.settings.priorityOn,
     };
   }
 

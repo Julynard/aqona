@@ -23,6 +23,11 @@
   .brand{font-family:'Space Grotesk',Inter,sans-serif;font-weight:700}.brand b{color:var(--accent);font-weight:700}
 
   /* yellow notes (in-app browser, ticket notices) */
+  /* Priority lane (when the counter has it): a big tick box under the name */
+  .prio{display:flex;gap:12px;align-items:flex-start;margin-top:14px;padding:12px;border:3px solid var(--ink);border-radius:4px;background:#fff;cursor:pointer;font-size:14px;line-height:1.4;font-weight:500}
+  .prio input{width:26px;height:26px;margin:0;flex:none;accent-color:var(--ink)}
+  .prio b{display:block;font-size:16px}
+  .prioChip{align-self:flex-start;margin-top:10px;padding:6px 10px;border:2px solid var(--ink);background:#fff;font-weight:800;font-size:14px}
   .note{background:var(--hi);border:3px solid var(--ink);border-radius:4px;padding:10px 12px;display:flex;gap:10px;align-items:flex-start;font-size:13px;line-height:1.4}
   .note svg{flex:none;margin-top:1px}
   .note .body{display:flex;flex-direction:column;gap:2px}
@@ -202,6 +207,7 @@
       </div>
       <label for="name"><span data-t="yourName">Your name</span> <span data-t="yourNameHint">(optional, so staff can call you)</span></label>
       <input id="name" name="name" maxlength="30" autocomplete="given-name" placeholder="Ana">
+      <label class="prio hide" id="prioPart"><input type="checkbox" id="prio"><span><b data-t="prioTitle">Priority lane</b><span data-t="prioBody">Senior citizen, PWD or pregnant? Tick this to go ahead of the line. Have your ID or proof ready in case the staff ask.</span></span></label>
       <div id="nearPart" class="hide">
         <div class="note" style="margin-top:14px"><div class="body">
           <b data-t="nearTitle">For people here</b>
@@ -239,6 +245,7 @@
         <div class="place anton"><span class="n" id="placeN"></span><span class="o" id="placeO"></span></div>
         <div class="anton" style="font-size:46px;line-height:1" data-t="placeBottom">in line</div>
         <div class="chip hide" id="waitChip"></div>
+        <div class="prioChip hide" id="prioChip" data-t="prioChip">Priority lane · Have your ID ready</div>
         <div class="meta" id="meta"></div>
       </div>
     </div>
@@ -375,6 +382,9 @@ const WORDS = {
     takeNumber: 'number',
     yourName: 'Your name',
     yourNameHint: '(optional, so staff can call you)',
+    prioTitle: 'Priority lane',
+    prioBody: 'Senior citizen, PWD or pregnant? Tick this to go ahead of the line. Have your ID or proof ready in case the staff ask.',
+    prioChip: 'Priority lane · Have your ID ready',
     nearTitle: 'For people here',
     nearBody: `When you tap "Take a number", allow location so we can check you're here. It's checked once and never saved.`,
     codeLink: 'No location? Use a code from the staff',
@@ -473,6 +483,9 @@ const WORDS = {
     takeNumber: 'number',
     yourName: 'Pangalan mo',
     yourNameHint: '(optional, para matawag ka ng staff)',
+    prioTitle: 'Priority lane',
+    prioBody: 'Senior citizen, PWD o buntis? I-tick ito para mauna ka sa pila. Ihanda ang ID o patunay kung sakaling hingin ng staff.',
+    prioChip: 'Priority lane · Ihanda ang ID mo',
     nearTitle: 'Para sa mga nandito',
     nearBody: 'Pag-tap mo ng "Kumuha ng number", i-allow ang location para makita naming nandito ka. Isang beses lang ito titingnan at hindi ise-save.',
     codeLink: 'Walang location? Gamitin ang code mula sa staff',
@@ -748,7 +761,7 @@ async function join(){
     const code = $('joinCode').value.trim();
     // Both start inside the tap, so the location prompt counts as the customer's own action.
     const [token, where] = await Promise.all([tsGet(15000), QUEUE.nearbyOnly && !code ? hereNow() : null]);
-    const body = { name: $('name').value, key: joinKey, ...(CHOSEN ? { lang: CHOSEN } : {}), ...(where || {}), ...(code ? { code } : {}) };
+    const body = { name: $('name').value, key: joinKey, ...(QUEUE.priorityOn && $('prio').checked ? { priority: true } : {}), ...(CHOSEN ? { lang: CHOSEN } : {}), ...(where || {}), ...(code ? { code } : {}) };
     const r = await fetch(BASE+'/api/join',{method:'POST',headers:{'Content-Type':'application/json','x-captcha-response':token},body:JSON.stringify(body)});
     if (!r.ok) {
       const err = (await r.json().catch(() => ({}))).error;
@@ -783,7 +796,7 @@ function showTicket(){
   ticketTexts();
   document.title = 'No. ' + pad(ticket.num);
   show('extras', true);
-  applyView(view || { status: 'waiting', place: null, waitMin: null, claimLeftMs: null });
+  applyView(view || { status: 'waiting', place: null, waitMin: null, claimLeftMs: null, priority: !!ticket.priority });
   connect(); renderAlerts();
 }
 function setBtn(text, fn){ const b=$('btn'); b.textContent=text; b.onclick=fn; show('btn', true); }
@@ -830,6 +843,7 @@ function showWaiting(v){
   $('placeO').textContent = ordinal(p);
   $('waitChip').textContent = v.waitMin ? (v.waitMin === 1 ? t('aboutMinute1') : t('aboutMinutes', { n: v.waitMin })) : '';
   show('waitChip', !!v.waitMin);
+  show('prioChip', !!v.priority); // staff can take it off, so the live view decides
 }
 
 function showReady(v){
@@ -1132,6 +1146,7 @@ if (ticket) {
   joinTexts();
   $('nextNo').textContent = pad(QUEUE.nextNum || 1);
   show('nearPart', !!QUEUE.nearbyOnly && !QUEUE.paused);
+  show('prioPart', !!QUEUE.priorityOn && !QUEUE.paused);
   // Paused (the shop is over its plan's counter limit): no new numbers; people already waiting are still served.
   if (QUEUE.paused) {
     for (const el of [$('joinBtn'), $('name'), document.querySelector('label[for=name]')]) if (el) el.classList.add('hide');

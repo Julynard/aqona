@@ -44,6 +44,8 @@ export interface Ticket {
   /** The serving window that last called this ticket, and its name then (kept if the window is removed). */
   window?: string | null;
   windowName?: string | null;
+  /** Priority lane (senior citizen, PWD or pregnant), the customer's own word when they joined. Missing = regular. */
+  priority?: boolean;
 }
 
 /** "sent" = the push service accepted it (it doesn't prove the phone showed it). */
@@ -80,6 +82,11 @@ export interface Settings {
   wifiStable: boolean;
   /** Serving windows, in the owner's order (src/windows.ts). None = one place to go, as before. */
   windows: ServingWindow[];
+  /**
+   * Priority lane: customers can tick "senior citizen, PWD or pregnant" when they take a number, and go ahead of
+   * everyone waiting who didn't. Their own word: nothing else is asked or kept. Staff can take it off a ticket.
+   */
+  priorityOn: boolean;
 }
 
 export interface Meta {
@@ -120,6 +127,8 @@ export interface ListedTicket {
   calls: number;
   /** The window it was called to, when the counter has several. */
   windowName: string | null;
+  /** In the priority lane. */
+  priority: boolean;
 }
 
 /** What a "Now calling" TV shows: ticket numbers only, never names. */
@@ -129,7 +138,9 @@ export interface DisplayView {
   language: Lang;
   queueName: string;
   calling: number[];   // notified or on the way, most recently notified first
-  preparing: number[]; // waiting, next in line first
+  preparing: number[]; // waiting, next in line first (priority lane first)
+  /** Numbers in "preparing" that are in the priority lane. */
+  priority?: number[];
   waitMin: number | null;
   /** The owner turned the screen off: show a plain "turned off" notice instead. */
   off: boolean;
@@ -169,6 +180,7 @@ export interface CustomerView {
   waitMin: number | null; // estimated minutes; null until there is enough history
   claimLeftMs: number | null; // time left to come to the counter after Notify
   windowName: string | null; // where to go, once called, when the counter has several windows
+  priority: boolean; // in the priority lane
 }
 
 export interface PublicTicket {
@@ -179,6 +191,7 @@ export interface PublicTicket {
   name: string;
   status: TicketStatus;
   createdAt: number;
+  priority: boolean;
 }
 
 export type JoinResult = { ticket: Ticket; created: boolean } | { error: "full" | "nearby" };
@@ -212,8 +225,11 @@ export const DEFAULT_SETTINGS: Readonly<Settings> = Object.freeze({
   autoReset: true, resetTime: "00:00", timeZone: "Asia/Manila", queueName: "", claimMinutes: 5, windows: [],
   nearbyOnly: false, shopLat: null, shopLng: null,
   displayOn: true, displayNames: false, displayQr: true, displayPromos: true,
-  wifiOn: false, wifiSsid: "", wifiPass: "", wifiOpen: false, wifiStable: true, language: "en",
+  wifiOn: false, wifiSsid: "", wifiPass: "", wifiOpen: false, wifiStable: true, language: "en", priorityOn: false,
 });
+
+/** Line order: the priority lane first, then by number. */
+export const lineOrder = (a: Ticket, b: Ticket): number => Number(!!b.priority) - Number(!!a.priority) || a.num - b.num;
 /** "Near the shop": within this many metres of the shop's saved location... */
 export const NEARBY_M = 300;
 /** ...plus the phone's reported GPS accuracy, up to this much (indoor GPS can be off by hundreds of metres). */
@@ -347,7 +363,7 @@ export class QueueCore {
    * key (double tap, retry after a network error) returns the same ticket instead of a second one.
    */
   join(
-    { name, key, lat, lng, acc, code, lang }: { name?: unknown; key?: unknown; lat?: unknown; lng?: unknown; acc?: unknown; code?: unknown; lang?: unknown } = {},
+    { name, key, lat, lng, acc, code, lang, priority }: { name?: unknown; key?: unknown; lat?: unknown; lng?: unknown; acc?: unknown; code?: unknown; lang?: unknown; priority?: unknown } = {},
     { now, newId }: { now: number; newId: () => string },
   ): JoinResult {
     const cleanKey = typeof key === "string" && KEY_RE.test(key) ? key : null;
@@ -365,6 +381,7 @@ export class QueueCore {
       id, num: this.meta.nextNum++, name: String(name ?? "").trim().slice(0, NAME_MAX),
       status: "waiting", key: cleanKey, createdAt: now, calledAt: null, claimBy: null, subs: [], alert: null, lang: isLang(lang) ? lang : null,
     };
+    if (priority === true && this.meta.settings.priorityOn) t.priority = true;
     this.tickets.set(id, t);
     if (this.meta.dayStartedAt == null) this.meta.dayStartedAt = now;
     this.#touch(t);
@@ -460,6 +477,18 @@ export class QueueCore {
     return removed;
   }
 
+  /**
+   * Staff take a ticket out of the priority lane (or put one in, e.g. a senior who didn't tick the box).
+   * Only while waiting: once called, its place no longer matters. Returns whether anything changed.
+   */
+  setPriority(id: string, on: boolean): boolean {
+    const t = this.tickets.get(id);
+    if (!t || t.status !== "waiting" || !!t.priority === on) return false;
+    if (on) t.priority = true; else delete t.priority;
+    this.#touch(t);
+    return true;
+  }
+
   /** The customer switched language on their ticket page; their alert follows it. */
   setLang(id: string, lang: unknown): boolean {
     const t = this.tickets.get(id);
@@ -533,7 +562,7 @@ export class QueueCore {
     const me = this.tickets.get(id);
     if (!me || me.status !== "waiting") return null;
     let ahead = 0;
-    for (const t of this.tickets.values()) if (t.status === "waiting" && t.num < me.num) ahead++;
+    for (const t of this.tickets.values()) if (t.status === "waiting" && lineOrder(t, me) < 0) ahead++;
     return ahead + 1;
   }
 
@@ -577,6 +606,7 @@ export class QueueCore {
       waitMin: place == null ? null : this.waitMinutes(place),
       claimLeftMs: t && t.claimBy != null && CLAIMING.includes(t.status) ? Math.max(0, t.claimBy - now) : null,
       windowName: calledWindow(t),
+      priority: !!t?.priority,
     };
   }
 
@@ -584,7 +614,7 @@ export class QueueCore {
    * (a full counter of 999 phones would otherwise scan the whole line once per phone, on every change). */
   customerViews(ids: readonly string[], now: number): Map<string, CustomerView> {
     const places = new Map<string, number>();
-    [...this.tickets.values()].filter((t) => t.status === "waiting").sort((a, b) => a.num - b.num).forEach((t, i) => places.set(t.id, i + 1));
+    [...this.tickets.values()].filter((t) => t.status === "waiting").sort(lineOrder).forEach((t, i) => places.set(t.id, i + 1));
     const median = this.#waitMedian();
     const out = new Map<string, CustomerView>();
     for (const id of ids) {
@@ -596,6 +626,7 @@ export class QueueCore {
         waitMin: place == null ? null : this.#waitFor(place, median),
         claimLeftMs: t && t.claimBy != null && CLAIMING.includes(t.status) ? Math.max(0, t.claimBy - now) : null,
         windowName: calledWindow(t),
+        priority: !!t?.priority,
       });
     }
     return out;
@@ -633,7 +664,7 @@ export class QueueCore {
 
   /** Validate and apply settings, then work out the next reset time. A refused change applies nothing. */
   setSettings(
-    input: { autoReset?: unknown; resetTime?: unknown; timeZone?: unknown; queueName?: unknown; claimMinutes?: unknown; nearbyOnly?: unknown; shopLat?: unknown; shopLng?: unknown; displayOn?: unknown; displayNames?: unknown; displayQr?: unknown; displayPromos?: unknown; wifiOn?: unknown; wifiSsid?: unknown; wifiPass?: unknown; wifiOpen?: unknown; wifiStable?: unknown; language?: unknown },
+    input: { priorityOn?: unknown; autoReset?: unknown; resetTime?: unknown; timeZone?: unknown; queueName?: unknown; claimMinutes?: unknown; nearbyOnly?: unknown; shopLat?: unknown; shopLng?: unknown; displayOn?: unknown; displayNames?: unknown; displayQr?: unknown; displayPromos?: unknown; wifiOn?: unknown; wifiSsid?: unknown; wifiPass?: unknown; wifiOpen?: unknown; wifiStable?: unknown; language?: unknown },
     now: number,
   ): SettingsResult {
     const s: Settings = { ...this.meta.settings };
@@ -675,7 +706,7 @@ export class QueueCore {
       if (typeof input[k] !== "boolean") return { ok: false, error: `${k} must be true or false` };
       s[k] = input[k];
     }
-    for (const k of ["wifiOn", "wifiOpen", "wifiStable"] as const) {
+    for (const k of ["wifiOn", "wifiOpen", "wifiStable", "priorityOn"] as const) {
       if (input[k] === undefined) continue;
       if (typeof input[k] !== "boolean") return { ok: false, error: `${k} must be true or false` };
       s[k] = input[k];
@@ -725,7 +756,7 @@ export class QueueCore {
   /** Tickets newest first, in the shape the staff screen uses. `isOnline(id)` comes from the DO. */
   list(isOnline: (id: string) => boolean = () => false): ListedTicket[] {
     return [...this.tickets.values()].sort((a, b) => b.num - a.num).map((t) => ({
-      id: t.id, num: t.num, name: t.name, status: t.status, createdAt: t.createdAt, online: isOnline(t.id), push: t.subs.length > 0, alert: t.alert, calls: t.calls ?? 0, windowName: calledWindow(t),
+      id: t.id, num: t.num, name: t.name, status: t.status, createdAt: t.createdAt, online: isOnline(t.id), push: t.subs.length > 0, alert: t.alert, calls: t.calls ?? 0, windowName: calledWindow(t), priority: !!t.priority,
     }));
   }
 
@@ -734,12 +765,15 @@ export class QueueCore {
     const all = [...this.tickets.values()];
     const calledAt = (t: Ticket) => t.claimBy ?? t.calledAt ?? 0; // every Notify restarts claimBy, so a repeat call moves to the front
     const calling = all.filter((t) => t.status === "buzzing" || t.status === "coming").sort((a, b) => calledAt(b) - calledAt(a)).map((t) => t.num);
-    const preparing = all.filter((t) => t.status === "waiting").sort((a, b) => a.num - b.num).map((t) => t.num);
+    const waiting = all.filter((t) => t.status === "waiting").sort(lineOrder);
+    const preparing = waiting.map((t) => t.num);
     const set = this.meta.settings;
     if (!set.displayOn) return { type: "display", queueName: set.queueName, calling: [], preparing: [], waitMin: null, off: true, qr: false, promos: false, language: set.language };
     const view: DisplayView = { type: "display", queueName: set.queueName, calling, preparing, waitMin: this.waitMinutes(preparing.length + 1), off: false, qr: set.displayQr, promos: set.displayPromos, language: set.language };
     const wifi = wifiInfo(set);
     if (wifi) view.wifi = wifi;
+    const pri = waiting.filter((t) => t.priority).map((t) => t.num);
+    if (pri.length) view.priority = pri;
     const windows: Record<number, string> = {};
     for (const t of all) { const w = calledWindow(t); if (w && (t.status === "buzzing" || t.status === "coming")) windows[t.num] = w; }
     if (Object.keys(windows).length) view.windows = windows;
@@ -750,7 +784,7 @@ export class QueueCore {
     return view;
   }
 
-  publicTicket(t: Ticket): PublicTicket { return { id: t.id, num: t.num, name: t.name, status: t.status, createdAt: t.createdAt, lang: t.lang ?? null }; }
+  publicTicket(t: Ticket): PublicTicket { return { id: t.id, num: t.num, name: t.name, status: t.status, createdAt: t.createdAt, lang: t.lang ?? null, priority: !!t.priority }; }
 }
 
 export type WifiSettings = Pick<Settings, "wifiOn" | "wifiSsid" | "wifiPass" | "wifiOpen" | "wifiStable">;

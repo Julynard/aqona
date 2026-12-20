@@ -4,7 +4,7 @@
 /** Set by the Worker on staff requests: the signed-in person's name (URI-encoded). Never trusted from outside. */
 export const ACTOR_HEADER = "X-Aqona-Actor";
 
-export type EventKind = "join" | "notify" | "coming" | "done" | "remove" | "noshow" | "newday" | "autoreset" | "settings" | "clearwaiting";
+export type EventKind = "join" | "notify" | "coming" | "done" | "remove" | "noshow" | "newday" | "autoreset" | "settings" | "clearwaiting" | "priorityoff" | "priorityon";
 
 /** place: the serving window a Notify called to ("" or missing when the counter has one). */
 export interface LogEvent { at: number; kind: EventKind; num: number | null; actor: string; place?: string }
@@ -21,6 +21,8 @@ export const EVENT_TEXT: Record<EventKind, { what: string; who: string }> = {
   autoreset: { what: "New day (daily reset)", who: "Automatic" },
   settings: { what: "Changed settings", who: "" },
   clearwaiting: { what: "Removed (Clear waiting)", who: "" },
+  priorityoff: { what: "Took off priority", who: "" },
+  priorityon: { what: "Moved to the priority lane", who: "" },
 };
 
 export const ACTIONS_LOGGED: Record<string, EventKind> = { buzz: "notify", ack: "coming", done: "done", remove: "remove" };

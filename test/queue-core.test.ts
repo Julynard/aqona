@@ -204,10 +204,10 @@ test("customer view: status, place, wait and claim time left", () => {
   const q = new QueueCore();
   const a = join(q).ticket;
   const b = join(q).ticket;
-  assert.deepEqual(q.customerView(b.id, NOW), { status: "waiting", place: 2, waitMin: null, claimLeftMs: null, windowName: null });
+  assert.deepEqual(q.customerView(b.id, NOW), { status: "waiting", place: 2, waitMin: null, claimLeftMs: null, windowName: null, priority: false });
   q.act("buzz", a.id, NOW);
-  assert.deepEqual(q.customerView(a.id, NOW + MIN), { status: "buzzing", place: null, waitMin: null, claimLeftMs: 4 * MIN, windowName: null });
-  assert.deepEqual(q.customerView("ffffffffffff", NOW), { status: "gone", place: null, waitMin: null, claimLeftMs: null, windowName: null });
+  assert.deepEqual(q.customerView(a.id, NOW + MIN), { status: "buzzing", place: null, waitMin: null, claimLeftMs: 4 * MIN, windowName: null, priority: false });
+  assert.deepEqual(q.customerView("ffffffffffff", NOW), { status: "gone", place: null, waitMin: null, claimLeftMs: null, windowName: null, priority: false });
 });
 
 test("queue name and claim time settings are validated", () => {
