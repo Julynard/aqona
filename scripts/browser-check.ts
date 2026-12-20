@@ -41,12 +41,17 @@ const newcomer = await devLogin(`browser-new-${run}@example.com`, B); // signed 
 
 // ---------- Chrome ----------
 const profile = mkdtempSync(join(tmpdir(), "aqona-chrome-"));
-const chrome = spawn("google-chrome", ["--headless=new", "--remote-debugging-port=9333", `--user-data-dir=${profile}`, "--no-first-run", "about:blank"], { stdio: "ignore" });
+// Port 0: Chrome picks a free port and writes it to DevToolsActivePort in its profile. A fixed port can belong to
+// another program (on WSL, Windows ports show up here too): the checks then drove a Windows browser, whose
+// downloads can't land in a Linux folder.
+const chrome = spawn("google-chrome", ["--headless=new", "--remote-debugging-port=0", `--user-data-dir=${profile}`, "--no-first-run", "about:blank"], { stdio: "ignore" });
 let wsUrl = "";
 for (let i = 0; i < 50 && !wsUrl; i++) {
-  try { wsUrl = ((await (await fetch("http://127.0.0.1:9333/json/version")).json()) as { webSocketDebuggerUrl: string }).webSocketDebuggerUrl; }
-  catch { await new Promise((r) => setTimeout(r, 200)); }
+  try { const [port, path] = readFileSync(join(profile, "DevToolsActivePort"), "utf8").split("\n"); if (port && path) wsUrl = `ws://127.0.0.1:${port}${path}`; }
+  catch {}
+  if (!wsUrl) await new Promise((r) => setTimeout(r, 200));
 }
+if (!wsUrl) throw new Error("Chrome didn't start (no DevToolsActivePort)");
 const ws = new WebSocket(wsUrl);
 await new Promise((r) => ws.addEventListener("open", r, { once: true }));
 let nextId = 0;
