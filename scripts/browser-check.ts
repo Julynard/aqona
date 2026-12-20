@@ -264,7 +264,7 @@ try {
     ["reconnects are spread out", "0", spreadOut],
     ["dropdowns use Aqona's look where the browser allows it", "0", `!CSS.supports('appearance', 'base-select') || getComputedStyle(${q("#language")}).appearance === 'base-select'`],
     ["Kiosk mode button works", `${q("[data-click=go][data-key=kiosk]")}.click()`, "location.hash === '#kiosk'"],
-    ["Exit kiosk works", `${q(".kioskbar button")}.click()`, "location.hash !== '#kiosk'"],
+    ["Exit kiosk works", `${q(".kioskbar [data-click=exitKiosk]")}.click()`, "location.hash !== '#kiosk'"],
     ["near 300 a day: staff see the count", "state.ticketsToday = 260; renderUsage(); 0", `!${q("#ticketBar")}.classList.contains('hide') && ${q("#ticketBarText")}.textContent === '260 of 300 tickets today.' && ${q("#ticketBarBtn")}.classList.contains('hide')`],
     ["past 300: the owner gets the nudge and an Upgrade button", "state.ticketsToday = 301; renderUsage(); 0", `${q("#ticketBarText")}.textContent.startsWith('You passed 300 tickets today. Pro has no daily limit.') && !${q("#ticketBarBtn")}.classList.contains('hide')`],
     ["under 250: no bar", "state.ticketsToday = 10; renderUsage(); 0", `${q("#ticketBar")}.classList.contains('hide')`],
@@ -480,7 +480,13 @@ try {
       later(1500, `MY_WIN === window.__mine && ${q("#winDlg")}.open && ${q("#winTitle")}.textContent.startsWith('Send #')`)],
     ["a screen with an old window list refreshes when Notify is refused", `${q("#winDlg")}.close(); setMyWindow(''); state.activeWindows = state.activeWindows.slice(0, 1); render(state); [...document.querySelectorAll('#list button')].find(b => /Notify/.test(b.textContent)).click(); 0`,
       later(2000, `${q("#winDlg")}.open && document.querySelectorAll('#winList button').length === 2`)],
+    ["a device whose window was removed is asked to pick again", `${q("#winDlg")}.close(); setMyWindow('gone00000000'); [...document.querySelectorAll('#list button')].find(b => /Notify/.test(b.textContent)).click(); 0`,
+      later(800, `${q("#winDlg")}.open && ${q("#winNote")}.textContent === 'Pick your window again.' && MY_WIN === ''`)],
     ["close the picker", `${q("#winDlg")}.close(); 0`, `!${q("#winDlg")}.open`],
+    ["kiosk mode has its own Change window button", "go('kiosk'); 0", later(500, `document.body.classList.contains('kiosk') && ${shown("#kWinBtn")}`)],
+    ["it changes this device's window and the kiosk name", `${q("#kWinBtn")}.click(); [...document.querySelectorAll('#winList button')][1].click(); 0`,
+      later(800, `MY_WIN === state.activeWindows[1].id && ${q("#kName")}.textContent.endsWith(' · Room 2')`)],
+    ["leave kiosk", "exitKiosk(); 0", "!document.body.classList.contains('kiosk')"],
     ["Settings lists the windows with their buttons", `${q("[data-click=go][data-key=settings]")}.click()`, later(500, `document.querySelectorAll('#winRows [data-click=renameWindow]').length === 2 && ${q("#winRows")}.textContent.includes('<b>Room</b> 1')`)],
   ]);
   await page("ticket: called to a window", W + "/t/" + wTicket.id, "", [

@@ -643,8 +643,12 @@ const ws1 = await getJson<WinState>("/api/state");
 check("windows: staff state lists them, plan limit 5", ws1.activeWindows.length === 2 && ws1.windowLimit === 5, JSON.stringify(ws1.windows));
 const [room1, room2] = ws1.windows;
 check("windows: someone not the owner can't change them (403)", (await site(Q + "/api/windows", cookieB, { method: "POST", body: JSON.stringify({ windows: [] }) })).status === 403);
-check("windows: a limit header sent from outside is ignored (6 windows -> 402)",
-  (await saveWins(Array.from({ length: 6 }, (_, i) => ({ name: "W" + i })), { ...asPhone(), "X-Aqona-Windows": "100" })).status === 402);
+{
+  const six = await saveWins(Array.from({ length: 6 }, (_, i) => ({ name: "W" + i })), { ...asPhone(), "X-Aqona-Windows": "100" });
+  const sixBody = await six.json() as { next?: string | null; limit?: number };
+  check("windows: a limit header sent from outside is ignored (6 windows -> 402)", six.status === 402);
+  check("windows: the 402 on Pro names Max as the plan with more windows", sixBody.next === "max" && sixBody.limit === 5, JSON.stringify(sixBody));
+}
 const wt = await postJson<TicketJson>("/api/join", {});
 check("windows: Notify without a window -> 409 (pick again)", (await post("/api/buzz/" + wt.id)).status === 409);
 check("windows: Notify to Room 2", (await post("/api/buzz/" + wt.id, { window: room2!.id })).ok);
@@ -665,7 +669,11 @@ winSock.close();
 check("windows: on Free the limit is 1 and the rest are paused (kept)", ws2.windowLimit === 1 && ws2.activeWindows.length === 1 && ws2.windows.length === 3, JSON.stringify(ws2));
 const wt2 = await postJson<TicketJson>("/api/join", {});
 check("windows: on Free, Notify works without a window", (await post("/api/buzz/" + wt2.id)).ok);
-check("windows: on Free the owner can't add one (402) but can remove them", (await saveWins([...ws2.windows, { name: "Room 4" }])).status === 402 && (await saveWins([])).ok);
+{
+  const four = await saveWins([...ws2.windows, { name: "Room 4" }]);
+  const fourBody = await four.json() as { next?: string | null };
+  check("windows: on Free the owner can't add one (402, Pro has more) but can remove them", four.status === 402 && fourBody.next === "pro" && (await saveWins([])).ok, JSON.stringify(fourBody));
+}
 await setPlan("free");
 check("activity log on Free -> 402", (await site("/api/app/log?workspaceId=" + WS, cookieA)).status === 402);
 check("back on Free, the shop's colours stop showing", !(await pageText("")).includes("--accent:#0F766E"));

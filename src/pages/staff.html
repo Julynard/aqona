@@ -367,7 +367,7 @@
       </div>
       <div class="kioskbar" aria-label="Kiosk mode">
         <div><div class="kname" id="kName">Counter</div><div class="kwait"><b id="kOpen">0</b> waiting or called</div></div>
-        <div class="row"><span class="kclock" id="kClock"></span><button type="button" class="btn" data-click="exitKiosk">Exit kiosk</button></div>
+        <div class="row"><span class="kclock" id="kClock"></span><button type="button" class="btn hide" id="kWinBtn" data-click="pickWindow" title="Which window this device calls customers to">Change window</button><button type="button" class="btn" data-click="exitKiosk">Exit kiosk</button></div>
       </div>
       <!-- Plan warnings: this counter is paused (everyone), or the owner's plan is ending / ended -->
       <div class="card fullbar hide" id="pausedBar" role="status"><div style="flex:1"><b style="font-size:16px" id="pausedHead"></b>
@@ -1608,7 +1608,13 @@ async function act(a, id, btn, win){
     // Several windows: Notify calls to this device's window (or the one "Send to…" picked). None yet: ask first.
     if (multiWindow()) {
       win = win || (myWindow() || {}).id;
-      if (!win) { openWindowPick({ then: () => act('buzz', id) }); return; }
+      if (!win) {
+        // This device had a window, but it was removed or paused since: say so, like the server's refusal does.
+        const lost = !!MY_WIN;
+        if (lost) setMyWindow('');
+        openWindowPick({ note: lost ? 'Pick your window again.' : '', then: () => act('buzz', id) });
+        return;
+      }
     }
     notifying.add(id);
     if (btn) btn.outerHTML = notifyBtn(id);
@@ -1637,10 +1643,14 @@ let WIN_PICK = null; // what to do with the picked window (null = make it this d
 const activeWins = () => (state && state.activeWindows) || [];
 const multiWindow = () => activeWins().length > 1;
 const myWindow = () => activeWins().find(w => w.id === MY_WIN) || null;
-function setMyWindow(id){ MY_WIN = id; try { if (id) localStorage.setItem(WIN_KEY, id); else localStorage.removeItem(WIN_KEY); } catch(e) {} renderWindowBar(); }
+function setMyWindow(id){
+  MY_WIN = id; try { if (id) localStorage.setItem(WIN_KEY, id); else localStorage.removeItem(WIN_KEY); } catch(e) {}
+  if (state) render(state); else renderWindowBar(); // render also puts the window in the kiosk name
+}
 function renderWindowBar(){
   const on = multiWindow(), mine = myWindow();
   $('winBtn').classList.toggle('hide', !on);
+  $('kWinBtn').classList.toggle('hide', !on); // kiosk mode hides the top row, so its bar has its own button
   $('winName').textContent = mine ? mine.name : 'Pick one';
 }
 // o.title, o.note, o.exclude (a window name), o.then(id) after picking (default: this device's window).
@@ -1673,7 +1683,12 @@ const winList = () => ((state && state.windows) || []).map(w => ({ id: w.id, nam
 async function saveWindows(list){
   const r = await fetch(BASE + '/api/windows', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ windows: list }) });
   const d = await r.json().catch(() => ({}));
-  if (r.status === 402) { openUpgrade(PLAN === 'free' ? 'windows' : 'windowsmax'); throw new Error(d.message || 'Your plan has no more windows.'); }
+  // Over the plan's windows: the server says which plan has more (this screen's own plan may be out of date).
+  if (r.status === 402) {
+    if (d.next) openUpgrade(d.next === 'pro' ? 'windows' : 'windowsmax');
+    else aqNotice({ kicker: 'Windows', title: 'All ' + (d.limit || 10) + ' windows used', body: 'That is the most a counter can have.' });
+    const e = new Error(d.message || 'Your plan has no more windows.'); e.upgrade = true; throw e;
+  }
   if (!r.ok) throw new Error(d.error || 'Could not save');
   if (state) { state.windows = d.windows; render(state); }
   if (!ws || ws.readyState !== 1) poll();
@@ -1681,18 +1696,14 @@ async function saveWindows(list){
 }
 function freeName(list){ let n = list.length + 1; while (list.some(w => w.name.toLowerCase() === ('window ' + n))) n++; return 'Window ' + n; }
 async function addWindow(){
-  const list = winList(), limit = (state && state.windowLimit) || 1;
+  const list = winList();
   // A counter with no windows is one place to go: the first add makes two, so Notify can name them.
+  // Over the plan's limit, the server refuses and saveWindows shows the right upgrade (or "all used").
   const want = list.length ? 1 : 2;
-  if (list.length + want > limit) {
-    if (PLAN === 'max') aqNotice({ kicker: 'Windows', title: 'All ' + limit + ' windows used', body: 'Max has up to ' + limit + ' windows per counter.' });
-    else openUpgrade(PLAN === 'free' ? 'windows' : 'windowsmax');
-    return;
-  }
   for (let i = 0; i < want; i++) list.push({ name: freeName(list) });
   const msg = $('winMsg'); msg.className = 'msg'; msg.textContent = 'Saving…';
   try { await saveWindows(list); msg.className = 'msg good'; msg.textContent = 'Saved.'; }
-  catch(e) { msg.className = 'msg bad'; msg.textContent = e.message; }
+  catch(e) { msg.className = e.upgrade ? 'msg' : 'msg bad'; msg.textContent = e.upgrade ? '' : e.message; } // the pop-up already says it
 }
 async function renameWindow(id){
   const list = winList(), w = list.find(x => x.id === id);

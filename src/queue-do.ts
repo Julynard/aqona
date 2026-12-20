@@ -6,10 +6,11 @@ import { DurableObject } from "cloudflare:workers";
 import { ADMIN_HEADER, QueueCore, isAction, isPushEndpoint, MAX_TICKETS_PER_DAY, offRefuses, pushPayload, queueGate } from "./queue-core.ts";
 import type { Meta, Ticket } from "./queue-core.ts";
 import { sendPush } from "./push.ts";
+import { latestInOrder } from "./push-order.ts";
 import type { VapidKeys } from "./push.ts";
 import { localDate, mergeDay } from "./reports.ts";
 import { ACTIONS_LOGGED, ACTOR_HEADER, decodeActor } from "./activity.ts";
-import { parseLimitHeader, WINDOWS_HEADER } from "./windows.ts";
+import { nextWindowsPlan, parseLimitHeader, WINDOWS_HEADER } from "./windows.ts";
 import { parseWordsHeader, WORDS_HEADER } from "./place-kind.ts";
 import type { EventKind, LogEvent } from "./activity.ts";
 import type { DaySummary } from "./reports.ts";
@@ -42,6 +43,7 @@ export class QueueDO extends DurableObject<Env> {
   sql: SqlStorage;
   core: QueueCore;
   lastSeen = new Map<string, number>(); // ticket id -> last poll time (memory only)
+  #alerts = latestInOrder(); // one lock-screen alert at a time per ticket, in Notify order (src/push-order.ts)
   deleted = false; // set by /internal/wipe: the queue was deleted and its storage cleared
   initialized: boolean; // false until /internal/init has saved this queue's state
   off: boolean; // Aqona turned the shop off (set by /internal/off, cleared by /internal/on)
@@ -345,8 +347,9 @@ export class QueueDO extends DurableObject<Env> {
         if (r.changed) this.#notifyCustomers();
         if (r.removed) for (const ws of this.ctx.getWebSockets("t:" + id)) try { ws.close(1000, "removed"); } catch {}
         if (r.changed) this.#broadcastStaff();
-        // Push goes out after the state is saved; every Notify (also a repeat) sends it.
-        if (action === "buzz" && r.ticket?.subs.length) this.ctx.waitUntil(this.#pushTicket(r.ticket));
+        // Push goes out after the state is saved; every Notify (also a repeat) sends it, after any alert still on its way.
+        const called = action === "buzz" && r.ticket?.subs.length ? r.ticket : null;
+        if (called) this.ctx.waitUntil(this.#alerts(called.id, () => this.#pushTicket(called)));
         await this.#syncAlarm();
       }
       return json({ ok: r.ok, status: this.core.status(id) });
@@ -379,8 +382,10 @@ export class QueueDO extends DurableObject<Env> {
       const r = this.core.setWindows(body.windows, newId);
       if (!r.ok) {
         if (!r.upgrade) return json({ error: r.error }, 400);
-        const n = this.core.windowLimit();
-        return json({ error: "upgrade", message: `Your plan has ${n} window${n === 1 ? "" : "s"} per counter. More windows come with ${n >= 5 ? "Max" : "Pro"}.` }, 402);
+        // `next`: the plan with more windows, decided here (the staff screen's own plan may be out of date); null at the most.
+        const n = this.core.windowLimit(), next = nextWindowsPlan(n);
+        const more = next ? ` More windows come with ${next === "max" ? "Max" : "Pro"}.` : "";
+        return json({ error: "upgrade", next, limit: n, message: `Your plan has ${n} window${n === 1 ? "" : "s"} per counter.${more}` }, 402);
       }
       this.#log("settings", null, actor, now);
       this.#save();
