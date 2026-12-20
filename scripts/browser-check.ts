@@ -425,14 +425,23 @@ try {
       later(300, `TEAM_FULL ? document.querySelector('#teamDone [data-click=openInvite]').classList.contains('aqm-hide') : (${q("#invDlg")}.open && ${q("#teamEmail")}.value === '' && !${q("#teamInvite")}.classList.contains('aqm-hide'))`)],
     ["Close shuts it; no browser pop-ups were used", `document.querySelector('#invDlg .aqm-x').click(); 0`, later(300, `!${q("#invDlg")}.open && !window.__native`)],
   ]);
-  // Print kit (D8): four previews drawn; the files download at their exact sizes.
+  // Print kit (D8): one size at a time (A4 first), each drawn when picked; the files download at their exact sizes.
   {
     const dl = mkdtempSync(join(tmpdir(), "aqona-dl-"));
     await send("Browser.setDownloadBehavior", { behavior: "allow", downloadPath: dl });
     const p = await open(Q + "/qr", owner, { w: 1280, h: 900 });
     await sleep(2000);
-    const inked = `[...document.querySelectorAll('[data-design] canvas')].every(c => { const x = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; for (let i = 0; i < x.length; i += 4) if (x[i] < 120 && x[i + 1] < 120) return true; return false; })`;
-    check("print kit: the four previews are drawn", (await p.evalIn(`document.querySelectorAll('[data-design] canvas').length === 4 && ${inked}`)) === true);
+    const inked = (d: string) => `(c => { if (!c.width) return false; const x = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; for (let i = 0; i < x.length; i += 4) if (x[i] < 120 && x[i + 1] < 120) return true; return false; })(document.querySelector('[data-design=${d}] canvas'))`;
+    const onlyShown = (d: string) => `[...document.querySelectorAll('[data-design]')].every(c => c.classList.contains('hide') === (c.dataset.design !== '${d}'))`;
+    check("print kit: opens on the A4 poster alone, drawn", (await p.evalIn(`${onlyShown("a4")} && ${inked("a4")} && !document.querySelector('.printbtn').classList.contains('hide')`)) === true);
+    for (const d of ["standee", "tarp", "sticker"]) {
+      await p.evalIn(`document.querySelector('[data-click=setDesign][data-v=${d}]').click(); 0`);
+      await sleep(400);
+      check(`print kit: picking ${d} shows it alone, drawn`, (await p.evalIn(`${onlyShown(d)} && ${inked(d)} && document.querySelector('[data-click=setDesign][data-v=${d}]').getAttribute('aria-pressed') === 'true'`)) === true);
+    }
+    check("print kit: Print the A4 poster hides on other sizes", (await p.evalIn(`document.querySelector('.printbtn').classList.contains('hide')`)) === true);
+    await p.evalIn(`document.querySelector('[data-click=setDesign][data-v=a4]').click(); 0`);
+    await sleep(400);
     const sig = `document.querySelector('[data-design=a4] canvas').toDataURL()`;
     const before = await p.evalIn(sig);
     await p.evalIn(`document.querySelector('[data-click=setLang][data-v=fil]').click(); 0`);
