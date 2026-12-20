@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Pick a line · Aqona</title>
+<meta name="robots" content="noindex">
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Anton&family=Inter:wght@400;500;600;700;800&family=Space+Grotesk:wght@700&display=swap" rel="stylesheet">
+<style>
+  :root{--accent:#0B6FB8;--paper:#CFE4F5;--ink:#0A2A4A;--soft:#33506E;--ground:#E9EDF1;--hi:#FFE58A}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--ground);color:var(--ink);font-family:Inter,system-ui,sans-serif;min-height:100vh;display:flex;flex-direction:column;align-items:center;padding:16px 16px 32px}
+  .wrap{width:100%;max-width:440px;display:flex;flex-direction:column;gap:14px}
+  .langbar{display:flex;justify-content:flex-end}
+  .langbar button{font:inherit;font-size:12px;font-weight:800;padding:6px 10px;border:1.5px solid var(--ink);background:#fff;color:var(--ink);cursor:pointer}
+  .langbar button:first-child{border-radius:6px 0 0 6px}.langbar button:last-child{border-radius:0 6px 6px 0;border-left:0}
+  .langbar button[aria-pressed=true]{background:var(--ink);color:#fff}
+  .head{background:var(--paper);border:3px solid var(--ink);border-radius:6px;padding:18px 19px}
+  .place{font-size:15px;font-weight:800}
+  .logo{max-height:44px;max-width:160px;display:block;margin-bottom:8px}
+  h1{font-family:Anton,Impact,sans-serif;font-weight:400;font-size:min(56px,14vw);line-height:1;margin:10px 0 8px}
+  .sub{font-size:15px;line-height:1.45;color:var(--soft);font-weight:500}
+  .list{display:flex;flex-direction:column;gap:10px}
+  a.line{display:flex;align-items:center;gap:14px;min-height:76px;padding:14px 16px;background:#fff;border:3px solid var(--ink);border-radius:6px;color:var(--ink);text-decoration:none}
+  a.line:active{transform:translateY(1px)}
+  a.line:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+  .line .txt{flex:1;min-width:0;display:flex;flex-direction:column;gap:4px}
+  .line b{font-size:19px;line-height:1.2;overflow-wrap:anywhere}
+  .line .meta{font-size:14px;font-weight:600;color:var(--soft)}
+  .line .go{flex:none;width:40px;height:40px;border-radius:50%;background:var(--accent);color:#fff;display:flex;align-items:center;justify-content:center}
+  .line.paused{opacity:.55;pointer-events:none;border-style:dashed}
+  .line.paused .go{background:var(--soft)}
+  .empty{background:#fff;border:3px dashed var(--ink);border-radius:6px;padding:18px;font-weight:700}
+  .foot{font-size:12px;color:var(--soft);text-align:center}
+  .foot .brand{font-family:'Space Grotesk',Inter,sans-serif;font-weight:700;color:var(--ink)}.foot .brand b{color:var(--accent)}
+</style>__BRAND_CSS__</head><body>
+<div class="wrap">
+  <div class="langbar" role="group" aria-label="Language">
+    <button type="button" data-click="setLang" data-lang="en" aria-pressed="true">EN</button><button type="button" data-click="setLang" data-lang="fil" aria-pressed="false">FIL</button>
+  </div>
+  <div class="head">
+    <img class="logo" id="logo" alt="" hidden>
+    <div class="place" id="place"></div>
+    <h1 id="title"></h1>
+    <div class="sub" data-t="sub">Tap one to take a number. Each has its own line and numbers.</div>
+  </div>
+  <div class="list" id="list"></div>
+  <div class="foot"><span data-t="noApp">No app. No sign-up. No phone number.</span> · Powered by <span class="brand"><b>aqo</b>na</span></div>
+</div>
+<script nonce="__NONCE__">
+const ACTIONS = {
+  setLang: el => setLang(el.dataset.lang),
+};
+// Buttons name the action they run (data-click); the page's security policy refuses inline event handlers.
+for (const type of ['click', 'change', 'input', 'submit']) document.addEventListener(type, e => {
+  const el = e.target.closest && e.target.closest('[data-' + type + ']');
+  const fn = el && Object.hasOwn(ACTIONS, el.dataset[type]) ? ACTIONS[el.dataset[type]] : null;
+  if (fn) fn(el, e);
+});
+// From the Worker: the place's name, its counters (address, name, people waiting, wait, paused), the language
+// customers see first, and "food" or "general" words (D9).
+const PICK = __PICK__;
+const WORDS = {
+  en: {
+    title: 'What are you here for?',
+    titleFood: 'Pick a counter',
+    sub: 'Tap one to take a number. Each has its own line and numbers.',
+    waiting: '{n} waiting',
+    waiting1: '1 waiting',
+    noneWaiting: 'No one waiting',
+    aboutMin: 'about {n} min',
+    paused: 'Not taking numbers right now',
+    none: 'Nothing is open right now. Please ask the staff.',
+    pageTitle: 'Pick a line',
+    noApp: 'No app. No sign-up. No phone number.',
+  },
+  fil: {
+    title: 'Ano ang sadya mo?',
+    titleFood: 'Pumili ng counter',
+    sub: 'I-tap ang isa para kumuha ng numero. May sariling pila at numero ang bawat isa.',
+    waiting: '{n} naghihintay',
+    waiting1: '1 naghihintay',
+    noneWaiting: 'Walang naghihintay',
+    aboutMin: 'mga {n} min',
+    paused: 'Hindi muna tumatanggap ng numero',
+    none: 'Walang bukas ngayon. Magtanong po sa staff.',
+    pageTitle: 'Pumili ng pila',
+    noApp: 'Walang app. Walang sign-up. Walang phone number.',
+  },
+};
+let LANG = (() => { try { const v = localStorage.getItem('aqonaLang'); if (v === 'en' || v === 'fil') return v; } catch (e) {} return PICK.lang === 'fil' ? 'fil' : 'en'; })();
+const t = (key, n) => String((WORDS[LANG] && WORDS[LANG][key]) || WORDS.en[key]).replace('{n}', n);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const ARROW = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="M13 6l6 6-6 6"/></svg>';
+function meta(c){
+  if (c.paused) return t('paused');
+  const w = c.waiting ? (c.waiting === 1 ? t('waiting1') : t('waiting', c.waiting)) : t('noneWaiting');
+  return w + (c.waiting && c.waitMin ? ' · ' + t('aboutMin', c.waitMin) : '');
+}
+function render(){
+  document.documentElement.lang = LANG;
+  document.title = t('pageTitle') + ' · Aqona';
+  document.querySelectorAll('[data-t]').forEach(el => { el.textContent = t(el.dataset.t); });
+  document.querySelectorAll('.langbar [data-lang]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.lang === LANG)));
+  document.getElementById('place').textContent = PICK.place || '';
+  document.getElementById('title').textContent = t(PICK.words === 'food' ? 'titleFood' : 'title');
+  const list = PICK.counters || [];
+  document.getElementById('list').innerHTML = list.some(c => !c.paused)
+    ? list.map(c => '<a class="line' + (c.paused ? ' paused' : '') + '" href="' + esc(c.href) + '"' + (c.paused ? ' aria-disabled="true" tabindex="-1"' : '') + '><span class="txt"><b>' + esc(c.name) + '</b><span class="meta">' + esc(meta(c)) + '</span></span><span class="go">' + ARROW + '</span></a>').join('')
+    : '<div class="empty">' + esc(t('none')) + '</div>';
+}
+function setLang(lang){
+  if (lang !== 'en' && lang !== 'fil') return;
+  LANG = lang;
+  try { localStorage.setItem('aqonaLang', lang); } catch (e) {}
+  render();
+}
+if (PICK.logo) { const l = document.getElementById('logo'); l.src = PICK.logo; l.hidden = false; }
+render();
+</script>
+</body></html>

@@ -100,8 +100,10 @@ Status: `[ ]` to do · `[~]` in progress · `[x]` done · `(owner)` = a task onl
     "Teller 1", "Pickup"); each staff device picks its window and Notify, the ticket, the lock-screen alert and the TV
     say where to go. Free 1 window, Pro up to 5, Max up to 10 per counter. Spec:
     `docs/superpowers/specs/2026-12-14-serving-windows-design.md`. Replaces the 2026-11-21 design on `feat/counters`.
-  - [ ] Part 2b: one QR where the customer picks a service (Cedula, Clearance, Business Permit), each with its own numbers.
-    One QR per service already works (one counter each).
+  - [x] Part 2b: one QR where the customer picks a service (Cedula, Clearance, Business Permit), each with its own numbers.
+    Each service is a counter (so Free has 1, Pro up to 5, Max up to 10). `/q/<any counter>/pick` lists every counter of
+    the place with how many are waiting; tapping one opens its take-a-number page. The print kit's "The QR opens: A list
+    of all counters" makes the files with that QR. One counter: `/pick` goes straight to it.
   - [x] Part 3: priority lane for seniors, PWDs and pregnant women. Off by default; the owner switches it on per counter
     (Settings). Customers tick a box when they take a number and go ahead of everyone waiting who didn't (owner,
     2026-12-20: option A, no ID check in the app; their own word, nothing kept but the tick). The ticket tells them to

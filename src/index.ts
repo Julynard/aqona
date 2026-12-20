@@ -7,6 +7,9 @@ import CUSTOMER_HTML from "./pages/customer.html";
 import REPORT_HTML from "./pages/report.html";
 import UNAVAILABLE_HTML from "./pages/unavailable.html";
 import NOTFOUND_HTML from "./pages/notfound.html";
+import PICK_HTML from "./pages/pick.html";
+import { pickList } from "./pick.ts";
+import type { CounterInfo } from "./pick.ts";
 import { REPORT_REASONS, insertReport, parseReport, shopsOff } from "./moderation.ts";
 import { MENU_KEY, listMenu, publicMenu, workspaceOfMenuKey } from "./menu.ts";
 import { PROMO_KEY, promosForPage } from "./promos.ts";
@@ -28,7 +31,7 @@ import { billingPage, handleBillingApi, paymongoWebhook } from "./billing-api.ts
 import { recheckCheckouts, recheckRenewals, stopCancelledRenewals } from "./billing/events.ts";
 import { allows, canManage, classifyQueuePath, isSuperadmin } from "./access.ts";
 import type { Role } from "./access.ts";
-import { findQueueBySlug, renameQueue, roleIn } from "./queues.ts";
+import { findQueueBySlug, queuesOf, renameQueue, roleIn } from "./queues.ts";
 import { KIND_SQL, parseKind, WORDS_HEADER, wordsOfKind } from "./place-kind.ts";
 import type { QueueRow } from "./queues.ts";
 import type { CustomerView, PublicTicket, Settings } from "./queue-core.ts";
@@ -203,7 +206,7 @@ async function handle(request: Request, env: Env, ctx: ExecutionContext): Promis
     let role: Role | null = null;
     let actor = "";
     // The shop's plan and what's over its limits, read once and only where it matters.
-    const needsPlan = route.need !== "public" || ["/join", "/display", "/qr", "/api/join", "/api/promos"].includes(route.forward) || route.forward.startsWith("/t/");
+    const needsPlan = route.need !== "public" || ["/join", "/display", "/qr", "/pick", "/api/join", "/api/promos"].includes(route.forward) || route.forward.startsWith("/t/");
     const access = needsPlan ? await shopAccess(env.DB, row.workspace_id) : null;
     if (route.need !== "public") {
       // Staff and owner actions, and the staff live connection, only from our own pages: another site can't
@@ -336,6 +339,24 @@ async function queueRoute(request: Request, env: Env, row: QueueRow, forward: st
   if (forward === "/api/promos") {
     return send(JSON.stringify({ promos: await promosForPage(env.DB, row.workspace_id, access?.state.plan ?? "free") }), "application/json", { "Cache-Control": "no-store" });
   }
+  // One QR for the whole place (D8 part 2b): every counter of this place, each with its own line. With one counter
+  // there's nothing to pick: straight to its take-a-number page.
+  if (forward === "/pick") {
+    const rows = await queuesOf(env.DB, row.workspace_id);
+    if (rows.length <= 1) return redirect(base);
+    // Each counter's own queue says its name and line (one request each; a place has at most 10 counters).
+    const infos = await Promise.all(rows.map(async (q) => {
+      const r = await env.QUEUE.get(env.QUEUE.idFromName(q.id)).fetch(new Request("https://queue/api/info")).catch(() => null);
+      return r?.ok ? ((await r.json()) as CounterInfo & { language?: string }) : null;
+    }));
+    const place = await env.DB.prepare('select name from "organization" where id = ?').bind(row.workspace_id).first<{ name: string }>();
+    const b = await brand();
+    const mine = infos[rows.findIndex((q) => q.id === row.id)];
+    return html(fill(PICK_HTML, { BRAND_CSS: brandCss(b), PICK: safeJson({
+      place: place?.name ?? "", logo: b.logo || "", lang: mine?.language === "fil" ? "fil" : "en", words: wordsOfKind(row.kind),
+      counters: pickList(rows, infos, access?.paused ?? new Set()),
+    }) }));
+  }
   if (forward === "/qr") {
     const info = await internal<QueueInfo>("/api/info");
     if (!info) return notFound(forward);
@@ -346,7 +367,8 @@ async function queueRoute(request: Request, env: Env, row: QueueRow, forward: st
     // Print kit (D8): the words follow the kind of place (D9) and the counter's language.
     const k = await env.DB.prepare(`select ${KIND_SQL} as kind from "organization" o where o.id = ?`).bind(row.workspace_id).first<{ kind: string | null }>();
     return html(fill(POSTER_HTML, { JOIN: origin + base, QUEUE_NAME: escHtml(info.queueName), BRAND_CSS: brandCss(b), LOGO: escHtml(b.logo), WIFI: safeJson(wifi), PAUSED: String(paused),
-      KIND: safeJson(parseKind(k?.kind)), LANG: safeJson(info.language === "fil" ? "fil" : "en"), SLUG: safeJson(row.slug) }));
+      KIND: safeJson(parseKind(k?.kind)), LANG: safeJson(info.language === "fil" ? "fil" : "en"), SLUG: safeJson(row.slug),
+      COUNTERS: String((await queuesOf(env.DB, row.workspace_id)).length) }));
   }
   if ((m = forward.match(/^\/manifest\/([a-f0-9]{12})\.json$/))) {
     return send(manifest(`${base}/t/${m[1]}`, `${base}/`), "application/manifest+json");
