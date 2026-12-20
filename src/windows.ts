@@ -2,6 +2,8 @@
 // served from several named windows ("Window 2", "Room 3", "Pickup"). Notify calls a ticket to the staff device's
 // window. Free has 1 window per counter (nothing changes), Pro up to 5, Max up to 10 (src/plans.ts).
 
+import { MAX_LIMITS, PRO_LIMITS } from "./plans.ts";
+
 export interface ServingWindow { id: string; name: string }
 
 export const WINDOW_NAME_MAX = 30;
@@ -9,6 +11,11 @@ export const WINDOW_NAME_MAX = 30;
 const WINDOWS_MAX = 10;
 /** Set by the Worker on queue requests: the shop's plan limit of windows per counter. Never trusted from outside. */
 export const WINDOWS_HEADER = "X-Aqona-Windows";
+
+/** The plan that gives a counter more than `limit` windows; null at Max's limit (the most there is). */
+export function nextWindowsPlan(limit: number): "pro" | "max" | null {
+  return limit < PRO_LIMITS.windows ? "pro" : limit < MAX_LIMITS.windows ? "max" : null;
+}
 
 /** The windows staff may call to: the first `limit` (at least 1), in the owner's order. The rest are paused. */
 export function activeWindows(all: readonly ServingWindow[], limit: number): ServingWindow[] {
@@ -23,10 +30,10 @@ export function cleanWindows(
   input: unknown, prev: readonly ServingWindow[], limit: number, newId: () => string,
 ): { ok: true; windows: ServingWindow[] } | { ok: false; error: string; upgrade?: true } {
   if (!Array.isArray(input)) return { ok: false, error: "windows must be a list" };
-  if (input.length > WINDOWS_MAX) return { ok: false, error: `A counter can have up to ${WINDOWS_MAX} windows.` };
   if (input.length > limit && input.length > prev.length) {
     return { ok: false, error: `Your plan has ${limit} window${limit === 1 ? "" : "s"} per counter.`, upgrade: true };
   }
+  if (input.length > WINDOWS_MAX) return { ok: false, error: `A counter can have up to ${WINDOWS_MAX} windows.` };
   const known = new Set(prev.map((w) => w.id));
   const seen = new Set<string>();
   const out: ServingWindow[] = [];

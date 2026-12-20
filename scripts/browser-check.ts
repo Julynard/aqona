@@ -264,7 +264,7 @@ try {
     ["reconnects are spread out", "0", spreadOut],
     ["dropdowns use Aqona's look where the browser allows it", "0", `!CSS.supports('appearance', 'base-select') || getComputedStyle(${q("#language")}).appearance === 'base-select'`],
     ["Kiosk mode button works", `${q("[data-click=go][data-key=kiosk]")}.click()`, "location.hash === '#kiosk'"],
-    ["Exit kiosk works", `${q(".kioskbar button")}.click()`, "location.hash !== '#kiosk'"],
+    ["Exit kiosk works", `${q(".kioskbar [data-click=exitKiosk]")}.click()`, "location.hash !== '#kiosk'"],
     ["near 300 a day: staff see the count", "state.ticketsToday = 260; renderUsage(); 0", `!${q("#ticketBar")}.classList.contains('hide') && ${q("#ticketBarText")}.textContent === '260 of 300 tickets today.' && ${q("#ticketBarBtn")}.classList.contains('hide')`],
     ["past 300: the owner gets the nudge and an Upgrade button", "state.ticketsToday = 301; renderUsage(); 0", `${q("#ticketBarText")}.textContent.startsWith('You passed 300 tickets today. Pro has no daily limit.') && !${q("#ticketBarBtn")}.classList.contains('hide')`],
     ["under 250: no bar", "state.ticketsToday = 10; renderUsage(); 0", `${q("#ticketBar")}.classList.contains('hide')`],
@@ -374,8 +374,12 @@ try {
   ]);
   await page("dashboard", "/app", owner, [["Billing tab opens", "location.hash = '#billing'", `!${q("#tab-billing")}.classList.contains('hide')`],
     ["the sidebar groups match the counter page", "0", `JSON.stringify([...document.querySelectorAll('#groups .gtitle')].map(e => e.textContent)) === '["Home","Setup","Insights","Settings"]' && !!${q("#groups [data-key=menu]")} && !!${q("#groups [data-key=promos]")}`]]);
-  await page("admin", "/admin", admin, [["Reports tab opens", "location.hash = '#reports'", `!${q("#tab-reports")}.classList.contains('hide')`],
-    ["top bar shows who is signed in and Sign out", "0", `${q("#adminEmail")}.textContent === 'smoke-admin@aqona.test' && !!${q("#signOutBtn")}`]]);
+  await page("admin", "/admin", admin, [["opens on the Overview, marked in the sidebar", "0",
+      later(1500, `!${q("#tab-overview")}.classList.contains('hide') && document.querySelector('.side [aria-current=page]').dataset.tab === 'overview' && ${q("#oShops")}.textContent !== '–'`)],
+    ["Reports tab opens from the sidebar", "document.querySelector('.side [data-tab=reports]').click(); 0", later(500, `!${q("#tab-reports")}.classList.contains('hide') && document.querySelector('.side [aria-current=page]').dataset.tab === 'reports'`)],
+    ["All shops lists the shops", "location.hash = '#shops'; 0", later(1500, `!!document.querySelector('#shopList tr[data-id]') && ${q("#nShops")}.textContent !== ''`)],
+    ["a shop's page opens with All shops still marked", "document.querySelector('#shopList tr[data-id]').click(); 0", later(1500, `!${q("#tab-shop")}.classList.contains('hide') && document.querySelector('.side [aria-current=page]').dataset.tab === 'shops'`)],
+    ["sidebar shows who is signed in; top bar has Sign out", "0", `${q("#adminEmail")}.textContent === 'smoke-admin@aqona.test' && ${q("#adminAvatar")}.textContent === 's' && !!${q("#signOutBtn")}`]]);
   // The admin sign-in page: the sign-in form for Aqona's team; a shop owner signed in is told it isn't an admin account.
   await page("admin sign-in", "/admin/login", "", [["shows the admin sign-in form", "0",
     `${q("#title")}.textContent === 'Adminsign in' && ${shown("#stepEmail")} && !${shown("#notAdmin")} && document.title.startsWith('Admin')`]]);
@@ -480,7 +484,13 @@ try {
       later(1500, `MY_WIN === window.__mine && ${q("#winDlg")}.open && ${q("#winTitle")}.textContent.startsWith('Send #')`)],
     ["a screen with an old window list refreshes when Notify is refused", `${q("#winDlg")}.close(); setMyWindow(''); state.activeWindows = state.activeWindows.slice(0, 1); render(state); [...document.querySelectorAll('#list button')].find(b => /Notify/.test(b.textContent)).click(); 0`,
       later(2000, `${q("#winDlg")}.open && document.querySelectorAll('#winList button').length === 2`)],
+    ["a device whose window was removed is asked to pick again", `${q("#winDlg")}.close(); setMyWindow('gone00000000'); [...document.querySelectorAll('#list button')].find(b => /Notify/.test(b.textContent)).click(); 0`,
+      later(800, `${q("#winDlg")}.open && ${q("#winNote")}.textContent === 'Pick your window again.' && MY_WIN === ''`)],
     ["close the picker", `${q("#winDlg")}.close(); 0`, `!${q("#winDlg")}.open`],
+    ["kiosk mode has its own Change window button", "go('kiosk'); 0", later(500, `document.body.classList.contains('kiosk') && ${shown("#kWinBtn")}`)],
+    ["it changes this device's window and the kiosk name", `${q("#kWinBtn")}.click(); [...document.querySelectorAll('#winList button')][1].click(); 0`,
+      later(800, `MY_WIN === state.activeWindows[1].id && ${q("#kName")}.textContent.endsWith(' · Room 2')`)],
+    ["leave kiosk", "exitKiosk(); 0", "!document.body.classList.contains('kiosk')"],
     ["Settings lists the windows with their buttons", `${q("[data-click=go][data-key=settings]")}.click()`, later(500, `document.querySelectorAll('#winRows [data-click=renameWindow]').length === 2 && ${q("#winRows")}.textContent.includes('<b>Room</b> 1')`)],
   ]);
   await page("ticket: called to a window", W + "/t/" + wTicket.id, "", [

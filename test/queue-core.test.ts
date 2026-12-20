@@ -204,10 +204,10 @@ test("customer view: status, place, wait and claim time left", () => {
   const q = new QueueCore();
   const a = join(q).ticket;
   const b = join(q).ticket;
-  assert.deepEqual(q.customerView(b.id, NOW), { status: "waiting", place: 2, waitMin: null, claimLeftMs: null, windowName: null });
+  assert.deepEqual(q.customerView(b.id, NOW), { status: "waiting", place: 2, waitMin: null, claimLeftMs: null, windowName: null, priority: false });
   q.act("buzz", a.id, NOW);
-  assert.deepEqual(q.customerView(a.id, NOW + MIN), { status: "buzzing", place: null, waitMin: null, claimLeftMs: 4 * MIN, windowName: null });
-  assert.deepEqual(q.customerView("ffffffffffff", NOW), { status: "gone", place: null, waitMin: null, claimLeftMs: null, windowName: null });
+  assert.deepEqual(q.customerView(a.id, NOW + MIN), { status: "buzzing", place: null, waitMin: null, claimLeftMs: 4 * MIN, windowName: null, priority: false });
+  assert.deepEqual(q.customerView("ffffffffffff", NOW), { status: "gone", place: null, waitMin: null, claimLeftMs: null, windowName: null, priority: false });
 });
 
 test("queue name and claim time settings are validated", () => {
@@ -811,6 +811,26 @@ test("renaming a window updates tickets called to it", () => {
   assert.equal(q.setWindows([{ id: ids[0], name: "Room 9" }, { id: ids[1], name: "B" }], newId).ok, true);
   assert.equal(q.customerView(t.id, NOW).windowName, "Room 9");
   assert.equal(q.list()[0]!.windowName, "Room 9");
+});
+
+test("renaming a window updates no-show tickets called to it", () => {
+  const { q, ids } = withWindows(["A", "B"]);
+  const t = join(q).ticket;
+  q.act("buzz", t.id, NOW, { window: ids[0] });
+  q.expireClaims(NOW + 60 * MIN);
+  assert.equal(t.status, "noshow");
+  assert.equal(q.setWindows([{ id: ids[0], name: "Room 9" }, { id: ids[1], name: "B" }], newId).ok, true);
+  assert.equal(q.customerView(t.id, NOW).windowName, "Room 9");
+  assert.equal(q.list()[0]!.windowName, "Room 9");
+});
+
+test("renaming a window leaves done tickets alone", () => {
+  const { q, ids } = withWindows(["A", "B"]);
+  const t = join(q).ticket;
+  q.act("buzz", t.id, NOW, { window: ids[0] });
+  q.act("done", t.id, NOW);
+  q.setWindows([{ id: ids[0], name: "Room 9" }, { id: ids[1], name: "B" }], newId);
+  assert.equal(t.windowName, "A");
 });
 
 test("removing a window leaves called tickets with the old name", () => {

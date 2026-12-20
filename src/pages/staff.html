@@ -186,6 +186,8 @@
   .locked{background:var(--paper);padding:32px;max-width:820px;display:flex;flex-direction:column;gap:14px}
   .locked .head{font-family:Anton,Impact,sans-serif;font-size:34px;line-height:1.05}
   .locked .body{font-size:16px;line-height:1.55;max-width:560px}
+  .prtag{display:inline-block;margin-left:8px;padding:2px 8px;border-radius:4px;background:var(--ink);color:#fff;font-size:11px;font-weight:800;letter-spacing:.04em;text-transform:uppercase;vertical-align:2px}
+  .act.lane{font-size:13px;font-weight:700;min-height:36px;color:var(--soft)}
   .tag{font-size:13px;font-weight:800;padding:4px 12px;border-radius:999px;background:var(--ink);color:#fff}
   /* upgrade modal: one for every locked item; Pro by default, Max for limits only Max lifts */
   /* Team › Invite staff pop-up: the "invite ready" part (hidden while the form shows) */
@@ -367,7 +369,7 @@
       </div>
       <div class="kioskbar" aria-label="Kiosk mode">
         <div><div class="kname" id="kName">Counter</div><div class="kwait"><b id="kOpen">0</b> waiting or called</div></div>
-        <div class="row"><span class="kclock" id="kClock"></span><button type="button" class="btn" data-click="exitKiosk">Exit kiosk</button></div>
+        <div class="row"><span class="kclock" id="kClock"></span><button type="button" class="btn hide" id="kWinBtn" data-click="pickWindow" title="Which window this device calls customers to">Change window</button><button type="button" class="btn" data-click="exitKiosk">Exit kiosk</button></div>
       </div>
       <!-- Plan warnings: this counter is paused (everyone), or the owner's plan is ending / ended -->
       <div class="card fullbar hide" id="pausedBar" role="status"><div style="flex:1"><b style="font-size:16px" id="pausedHead"></b>
@@ -497,6 +499,11 @@
             <button type="button" class="btn" style="min-height:46px;padding:0 16px" data-click="setShopLocation">Use this phone's location</button>
             <span class="muted" id="shopLoc" role="status"></span>
           </div>
+        </div>
+        <div class="sec" style="gap:12px">
+          <h2>Priority lane</h2>
+          <label class="check"><input type="checkbox" id="priorityOn">Senior citizens, PWDs and pregnant women can take a priority number</label>
+          <div class="muted">Customers tick a box when they take a number and go ahead of everyone waiting who didn't. It's their own word: Aqona asks for no ID and keeps nothing about it. Their ticket tells them to have their ID ready, and their number shows "Priority" on this list and the display screen. Staff can take priority off a ticket (or give it) with one tap while it's waiting.</div>
         </div>
         <div class="sec">
           <h2>Language for customers</h2>
@@ -758,6 +765,7 @@ const ACTIONS = {
   closeWindowPick: () => $('winDlg').close(),
   chooseWindow: el => chooseWindow(el.dataset.id),
   sendTo: el => sendTo(el.dataset.id),
+  setLane: el => setLane(el.dataset.id, el.dataset.on === '1', el),
   addWindow,
   renameWindow: el => renameWindow(el.dataset.id),
   removeWindow: el => removeWindow(el.dataset.id),
@@ -1602,13 +1610,29 @@ const notifying = new Set();
 const notifyBtn = id => notifying.has(id)
   ? '<button class="act notify" disabled>' + BELL + 'Notifying…</button>'
   : '<button class="act notify" data-click="act" data-a="buzz" data-id="' + id + '">' + BELL + 'Notify</button>';
+// Priority lane (staff): move a waiting ticket in or out of it. Everyone's place updates on their phones.
+async function setLane(id, on, btn){
+  if (btn) btn.disabled = true;
+  try {
+    const r = await fetch(BASE + '/api/priority/' + id, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ on }) });
+    if (!r.ok) aqError('Could not change the priority lane. Try again.');
+  } catch (e) { aqError('Could not change the priority lane. Check the connection.'); }
+  if (!ws || ws.readyState !== 1) poll();
+  else if (btn) btn.disabled = false;
+}
 async function act(a, id, btn, win){
   if (a === 'buzz') {
     if (notifying.has(id)) return;
     // Several windows: Notify calls to this device's window (or the one "Send to…" picked). None yet: ask first.
     if (multiWindow()) {
       win = win || (myWindow() || {}).id;
-      if (!win) { openWindowPick({ then: () => act('buzz', id) }); return; }
+      if (!win) {
+        // This device had a window, but it was removed or paused since: say so, like the server's refusal does.
+        const lost = !!MY_WIN;
+        if (lost) setMyWindow('');
+        openWindowPick({ note: lost ? 'Pick your window again.' : '', then: () => act('buzz', id) });
+        return;
+      }
     }
     notifying.add(id);
     if (btn) btn.outerHTML = notifyBtn(id);
@@ -1637,10 +1661,14 @@ let WIN_PICK = null; // what to do with the picked window (null = make it this d
 const activeWins = () => (state && state.activeWindows) || [];
 const multiWindow = () => activeWins().length > 1;
 const myWindow = () => activeWins().find(w => w.id === MY_WIN) || null;
-function setMyWindow(id){ MY_WIN = id; try { if (id) localStorage.setItem(WIN_KEY, id); else localStorage.removeItem(WIN_KEY); } catch(e) {} renderWindowBar(); }
+function setMyWindow(id){
+  MY_WIN = id; try { if (id) localStorage.setItem(WIN_KEY, id); else localStorage.removeItem(WIN_KEY); } catch(e) {}
+  if (state) render(state); else renderWindowBar(); // render also puts the window in the kiosk name
+}
 function renderWindowBar(){
   const on = multiWindow(), mine = myWindow();
   $('winBtn').classList.toggle('hide', !on);
+  $('kWinBtn').classList.toggle('hide', !on); // kiosk mode hides the top row, so its bar has its own button
   $('winName').textContent = mine ? mine.name : 'Pick one';
 }
 // o.title, o.note, o.exclude (a window name), o.then(id) after picking (default: this device's window).
@@ -1673,7 +1701,12 @@ const winList = () => ((state && state.windows) || []).map(w => ({ id: w.id, nam
 async function saveWindows(list){
   const r = await fetch(BASE + '/api/windows', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ windows: list }) });
   const d = await r.json().catch(() => ({}));
-  if (r.status === 402) { openUpgrade(PLAN === 'free' ? 'windows' : 'windowsmax'); throw new Error(d.message || 'Your plan has no more windows.'); }
+  // Over the plan's windows: the server says which plan has more (this screen's own plan may be out of date).
+  if (r.status === 402) {
+    if (d.next) openUpgrade(d.next === 'pro' ? 'windows' : 'windowsmax');
+    else aqNotice({ kicker: 'Windows', title: 'All ' + (d.limit || 10) + ' windows used', body: 'That is the most a counter can have.' });
+    const e = new Error(d.message || 'Your plan has no more windows.'); e.upgrade = true; throw e;
+  }
   if (!r.ok) throw new Error(d.error || 'Could not save');
   if (state) { state.windows = d.windows; render(state); }
   if (!ws || ws.readyState !== 1) poll();
@@ -1681,18 +1714,14 @@ async function saveWindows(list){
 }
 function freeName(list){ let n = list.length + 1; while (list.some(w => w.name.toLowerCase() === ('window ' + n))) n++; return 'Window ' + n; }
 async function addWindow(){
-  const list = winList(), limit = (state && state.windowLimit) || 1;
+  const list = winList();
   // A counter with no windows is one place to go: the first add makes two, so Notify can name them.
+  // Over the plan's limit, the server refuses and saveWindows shows the right upgrade (or "all used").
   const want = list.length ? 1 : 2;
-  if (list.length + want > limit) {
-    if (PLAN === 'max') aqNotice({ kicker: 'Windows', title: 'All ' + limit + ' windows used', body: 'Max has up to ' + limit + ' windows per counter.' });
-    else openUpgrade(PLAN === 'free' ? 'windows' : 'windowsmax');
-    return;
-  }
   for (let i = 0; i < want; i++) list.push({ name: freeName(list) });
   const msg = $('winMsg'); msg.className = 'msg'; msg.textContent = 'Saving…';
   try { await saveWindows(list); msg.className = 'msg good'; msg.textContent = 'Saved.'; }
-  catch(e) { msg.className = 'msg bad'; msg.textContent = e.message; }
+  catch(e) { msg.className = e.upgrade ? 'msg' : 'msg bad'; msg.textContent = e.upgrade ? '' : e.message; } // the pop-up already says it
 }
 async function renameWindow(id){
   const list = winList(), w = list.find(x => x.id === id);
@@ -1744,7 +1773,9 @@ const clock = ms => new Date(ms).toLocaleTimeString([], { hour:'numeric', minute
 // (next in line first), then no-shows, then done at the bottom (latest first).
 const RANK = { buzzing: 0, coming: 0, waiting: 1, noshow: 2, done: 3 };
 function sortForCounter(rows){
-  return [...rows].sort((a, b) => (RANK[a.status] ?? 1) - (RANK[b.status] ?? 1) || ((RANK[a.status] ?? 1) <= 1 ? a.num - b.num : b.num - a.num));
+  // Waiting: the priority lane first (the server's line order), then by number.
+  const lane = (a, b) => a.status === 'waiting' && b.status === 'waiting' ? Number(!!b.priority) - Number(!!a.priority) : 0;
+  return [...rows].sort((a, b) => (RANK[a.status] ?? 1) - (RANK[b.status] ?? 1) || lane(a, b) || ((RANK[a.status] ?? 1) <= 1 ? a.num - b.num : b.num - a.num));
 }
 
 // ---------- kiosk mode (#kiosk): only the list, full screen, screen kept on ----------
@@ -1808,7 +1839,7 @@ function render(d){
     const p = (t.status === 'buzzing' && t.online ? PILLS.ringing : PILLS[t.status]) || PILLS.waiting, isOpen = t.status !== 'done';
     return '<tr class="' + (isOpen ? '' : 'closed') + '">' +
       '<td class="num">' + pad(t.num) + '</td>' +
-      '<td><div style="font-weight:700"><span class="live" title="' + (t.online ? 'Page open' : 'Page closed') + '" style="background:' + (t.online ? '#16A34A' : '#CBD0D6') + '"></span>' + (t.name ? esc(t.name) : 'No name') + '</div>' +
+      '<td><div style="font-weight:700"><span class="live" title="' + (t.online ? 'Page open' : 'Page closed') + '" style="background:' + (t.online ? '#16A34A' : '#CBD0D6') + '"></span>' + (t.name ? esc(t.name) : 'No name') + (t.priority ? '<span class="prtag" title="Priority lane: senior citizen, PWD or pregnant (their own word)">Priority</span>' : '') + '</div>' +
         (unreached(t) ? '<div class="small bad">Can\'t reach phone. Call #' + pad(t.num) + '.</div>' : '<div class="small">Joined ' + clock(t.createdAt) + '</div>') + '</td>' +
       '<td class="colphone"><div class="phone"><span class="dot" style="background:' + (t.online ? '#16A34A' : '#CBD0D6') + '"></span>' + (t.online ? 'Page open' : 'Page closed') + '</div>' +
         '<div class="small' + (t.alert === 'failed' ? ' bad' : '') + '">' + alertLine(t) + '</div></td>' +
@@ -1816,6 +1847,8 @@ function render(d){
       '<td style="white-space:nowrap">' +
         (isOpen ? notifyBtn(t.id) + '<button class="act" data-click="act" data-a="done" data-id="' + t.id + '">Done</button>' : '') +
         (multiWindow() && (t.status === 'buzzing' || t.status === 'coming') ? '<button class="act" data-click="sendTo" data-id="' + t.id + '">Send to…</button>' : '') +
+        // Priority lane: staff can take it off a ticket (or put a senior who didn't tick the box in it), while waiting.
+        (s.priorityOn && t.status === 'waiting' ? '<button class="act lane" data-click="setLane" data-id="' + t.id + '" data-on="' + (t.priority ? '0' : '1') + '">' + (t.priority ? 'Take off priority' : 'Make priority') + '</button>' : '') +
         '</td></tr>';
   }).join('');
   if (!settingsShown && d.settings) { showSettings(d.settings); showDisplaySettings(d.settings); settingsShown = true; }
@@ -1855,6 +1888,7 @@ function showSettings(s){
   $('autoReset').checked = s.autoReset; $('resetTime').value = s.resetTime; $('timeZone').value = s.timeZone;
   $('claimMinutes').value = s.claimMinutes;
   $('nearbyOnly').checked = !!s.nearbyOnly;
+  $('priorityOn').checked = !!s.priorityOn;
   $('language').value = s.language === 'fil' ? 'fil' : 'en';
   $('shopLoc').textContent = s.shopLat != null ? 'Location saved.' : 'Not set yet. Tap this at the counter.';
 }
@@ -1888,7 +1922,7 @@ async function saveSettings(e){
   const body = {
     queueName: $('qname').value, autoReset: $('autoReset').checked, resetTime: $('resetTime').value,
     timeZone: $('timeZone').value.trim() || 'Asia/Manila', claimMinutes: Number($('claimMinutes').value),
-    nearbyOnly: $('nearbyOnly').checked, language: $('language').value,
+    nearbyOnly: $('nearbyOnly').checked, priorityOn: $('priorityOn').checked, language: $('language').value,
     wifiOn: $('wifiOn').checked, wifiSsid: $('wifiSsid').value, wifiPass: $('wifiPass').value, wifiOpen: $('wifiOpen').checked, wifiStable: $('wifiStable').checked,
   };
   $('settingsMsg').textContent = 'Saving…';

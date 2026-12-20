@@ -71,6 +71,8 @@
     .qr{width:22vw;height:22vw}.join .t{font-size:6vw}
   }
   .tk .n{flex-direction:column}.tk .n small.win{color:var(--accent)}.tk .n small{font-family:Inter,system-ui,sans-serif;font-weight:800;font-size:1.6vw;line-height:1.2;margin-top:.3vw;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .grid3 div.pri{box-shadow:inset 0 0 0 .25vw var(--ink,#0A2A4A)}
+  .grid3 div .pt{display:block;font-family:Inter,system-ui,sans-serif;font-weight:800;font-size:.9vw;letter-spacing:.06em;text-transform:uppercase;line-height:1.2}
   .grid3 div small{display:block;font-family:Inter,system-ui,sans-serif;font-weight:700;font-size:1vw;line-height:1.2;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:0 .4vw}
   .wifibox{display:flex;align-items:center;gap:1.2vw;background:#fff;border-radius:12px;box-shadow:0 24px 60px rgba(0,0,0,.35);padding:1vw 1.4vw}
   .wifibox #wqr{flex:none;width:6.5vw;height:6.5vw}.wifibox #wqr canvas,.wifibox #wqr img{width:100%!important;height:100%!important}
@@ -191,6 +193,7 @@ const WORDS = {
     noLineHint: 'Scan the QR below to get the first number.',
     notYet: 'Not called yet? Your phone will buzz.',
     preparing: 'Preparing',
+    priority: 'Priority',
     inLine: '{n} in line',
     waitNow: 'About {n} min wait right now',
     freeWifi: 'Free Wi-Fi',
@@ -220,6 +223,7 @@ const WORDS = {
     noLineHint: 'I-scan ang QR sa ibaba para sa unang numero.',
     notYet: 'Hindi ka pa tinatawag? Magbu-buzz ang phone mo.',
     preparing: 'Inihahanda',
+    priority: 'Priority',
     inLine: '{n} sa pila',
     waitNow: 'Mga {n} min ang hintay ngayon',
     freeWifi: 'Libreng Wi-Fi',
@@ -364,7 +368,9 @@ function render(v){
   $('noCallsHint').textContent = t(v.preparing.length ? 'hintSoon' : 'hintJoin');
   if (fresh.length && shown.length) chime();
   shown = v.calling.slice();
-  $('preparing').innerHTML = v.preparing.slice(0, 9).map(n => '<div>' + pad(n) + nm(n) + '</div>').join('');
+  // Priority lane numbers (seniors, PWDs, pregnant) come first and say so.
+  const pri = new Set(v.priority || []);
+  $('preparing').innerHTML = v.preparing.slice(0, 9).map(n => '<div' + (pri.has(n) ? ' class="pri"' : '') + '>' + pad(n) + nm(n) + (pri.has(n) ? '<span class="pt">' + esc(t('priority')) + '</span>' : '') + '</div>').join('');
   $('count').textContent = t('inLine', { n: v.preparing.length });
   $('noLine').classList.toggle('hide', v.preparing.length > 0);
   // Point at the QR only when it's on screen (hidden by the owner, or no QR while the counter is paused).

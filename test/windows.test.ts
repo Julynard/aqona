@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { activeWindows, cleanWindows, parseLimitHeader, WINDOW_NAME_MAX } from "../src/windows.ts";
+import { activeWindows, cleanWindows, nextWindowsPlan, parseLimitHeader, WINDOW_NAME_MAX } from "../src/windows.ts";
 import { limitsFor } from "../src/plans.ts";
 
 const W = (id: string, name: string) => ({ id, name });
@@ -37,6 +37,19 @@ test("cleanWindows refuses growing past the plan limit", () => {
   const r = cleanWindows([{ id: "a", name: "A" }, { name: "B" }], [W("a", "A")], 1, newId);
   assert.equal(r.ok, false);
   assert.equal(!r.ok && r.upgrade, true);
+});
+
+test("a Max counter with all 10 windows is told it has the most, not to upgrade", () => {
+  const ten = Array.from({ length: 10 }, (_, i) => W("w" + i, "W" + i));
+  const r = cleanWindows([...ten, { name: "One more" }], ten, 10, newId);
+  assert.equal(!r.ok && r.upgrade, true);
+  assert.equal(nextWindowsPlan(10), null);
+});
+
+test("nextWindowsPlan names the plan that gives more windows", () => {
+  assert.equal(nextWindowsPlan(limitsFor("free").windows), "pro");
+  assert.equal(nextWindowsPlan(limitsFor("pro").windows), "max");
+  assert.equal(nextWindowsPlan(limitsFor("max").windows), null);
 });
 
 test("after a downgrade the owner can still rename, reorder and remove", () => {

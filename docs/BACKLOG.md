@@ -104,7 +104,11 @@ Status: `[ ]` to do · `[~]` in progress · `[x]` done · `(owner)` = a task onl
     Each service is a counter (so Free has 1, Pro up to 5, Max up to 10). `/q/<any counter>/pick` lists every counter of
     the place with how many are waiting; tapping one opens its take-a-number page. The print kit's "The QR opens: A list
     of all counters" makes the files with that QR. One counter: `/pick` goes straight to it.
-  - [ ] Part 3: priority lane for seniors, PWDs and pregnant women (the law requires them; check the exact rules).
+  - [x] Part 3: priority lane for seniors, PWDs and pregnant women. Off by default; the owner switches it on per counter
+    (Settings). Customers tick a box when they take a number and go ahead of everyone waiting who didn't (owner,
+    2026-12-20: option A, no ID check in the app; their own word, nothing kept but the tick). The ticket tells them to
+    have their ID ready; staff can take priority off (or give it) while a ticket waits; the TV marks priority numbers.
+    Still to check: the exact rules for offices that must have express lanes (RA 9994, RA 7277/10754).
   - Still no names, phone numbers or ID numbers asked of the public.
 
 ## Later, once there's money

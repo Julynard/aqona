@@ -305,6 +305,27 @@ check("staff action from our own page still works", (await post("/api/done/" + z
 check("live connection for a ticket that isn't in the queue is refused", await new Socket("/ws/t/000000000000", "").opened.then(() => false, () => true));
 check("push address outside the browsers' push services is refused", !(await postJson<{ ok: boolean }>("/api/subscribe/" + zed.id, { endpoint: "https://evil.example/x", keys: { p256dh: "x", auth: "y" } })).ok);
 
+// ---------- priority lane (seniors, PWDs, pregnant): off by default, then ahead of the regular line ----------
+{
+  type Pri = TicketJson & { priority: boolean };
+  type View = { place: number | null; priority: boolean };
+  check("priority lane is off by default: a ticked box is ignored", (await postJson<Pri>("/api/join", { name: "Lola", priority: true })).priority === false);
+  check("the join page isn't told about it while off", !(await pageText("")).includes('"priorityOn":true'));
+  check("owner turns the priority lane on", (await post("/api/settings", { priorityOn: true })).ok);
+  check("...and the join page offers it", (await pageText("")).includes('"priorityOn":true'));
+  const reg = await postJson<Pri>("/api/join", { name: "Reg" });
+  const pri = await postJson<Pri>("/api/join", { name: "Lolo", priority: true });
+  const placeOf = async (id: string) => (await getJson<View>("/api/status/" + id));
+  check("a priority customer is first in line", pri.priority === true && (await placeOf(pri.id)).place === 1 && (await placeOf(pri.id)).priority === true);
+  check("...ahead of a regular customer who came earlier", ((await placeOf(reg.id)).place ?? 0) > 1);
+  check("the display lists the priority number first, marked", await (async () => { const d = (await (await fetch(B + Q + "/api/display")).json()) as { preparing: number[]; priority?: number[] }; return d.preparing[0] === pri.num && !!d.priority?.includes(pri.num); })());
+  check("a customer can't change a ticket's lane (signed out -> refused)", !(await fetch(B + Q + "/api/priority/" + pri.id, { method: "POST", headers: { "Content-Type": "application/json", Origin: B }, body: JSON.stringify({ on: false }) })).ok);
+  check("staff take priority off", (await postJson<{ changed: boolean }>("/api/priority/" + pri.id, { on: false })).changed === true);
+  check("...and the ticket goes back to number order", (await placeOf(pri.id)).priority === false && ((await placeOf(pri.id)).place ?? 0) > ((await placeOf(reg.id)).place ?? 0));
+  check("a bad lane change is refused (400)", (await post("/api/priority/" + pri.id, { on: "yes" })).status === 400);
+  check("owner turns the priority lane off", (await post("/api/settings", { priorityOn: false })).ok);
+}
+
 check("manual reset", (await post("/api/reset")).ok);
 
 const joins = await Promise.all(Array.from({ length: 20 }, (_, i) => postJson<TicketJson>("/api/join", { name: "C" + i })));
@@ -647,8 +668,12 @@ const ws1 = await getJson<WinState>("/api/state");
 check("windows: staff state lists them, plan limit 5", ws1.activeWindows.length === 2 && ws1.windowLimit === 5, JSON.stringify(ws1.windows));
 const [room1, room2] = ws1.windows;
 check("windows: someone not the owner can't change them (403)", (await site(Q + "/api/windows", cookieB, { method: "POST", body: JSON.stringify({ windows: [] }) })).status === 403);
-check("windows: a limit header sent from outside is ignored (6 windows -> 402)",
-  (await saveWins(Array.from({ length: 6 }, (_, i) => ({ name: "W" + i })), { ...asPhone(), "X-Aqona-Windows": "100" })).status === 402);
+{
+  const six = await saveWins(Array.from({ length: 6 }, (_, i) => ({ name: "W" + i })), { ...asPhone(), "X-Aqona-Windows": "100" });
+  const sixBody = await six.json() as { next?: string | null; limit?: number };
+  check("windows: a limit header sent from outside is ignored (6 windows -> 402)", six.status === 402);
+  check("windows: the 402 on Pro names Max as the plan with more windows", sixBody.next === "max" && sixBody.limit === 5, JSON.stringify(sixBody));
+}
 const wt = await postJson<TicketJson>("/api/join", {});
 check("windows: Notify without a window -> 409 (pick again)", (await post("/api/buzz/" + wt.id)).status === 409);
 check("windows: Notify to Room 2", (await post("/api/buzz/" + wt.id, { window: room2!.id })).ok);
@@ -669,7 +694,11 @@ winSock.close();
 check("windows: on Free the limit is 1 and the rest are paused (kept)", ws2.windowLimit === 1 && ws2.activeWindows.length === 1 && ws2.windows.length === 3, JSON.stringify(ws2));
 const wt2 = await postJson<TicketJson>("/api/join", {});
 check("windows: on Free, Notify works without a window", (await post("/api/buzz/" + wt2.id)).ok);
-check("windows: on Free the owner can't add one (402) but can remove them", (await saveWins([...ws2.windows, { name: "Room 4" }])).status === 402 && (await saveWins([])).ok);
+{
+  const four = await saveWins([...ws2.windows, { name: "Room 4" }]);
+  const fourBody = await four.json() as { next?: string | null };
+  check("windows: on Free the owner can't add one (402, Pro has more) but can remove them", four.status === 402 && fourBody.next === "pro" && (await saveWins([])).ok, JSON.stringify(fourBody));
+}
 await setPlan("free");
 check("activity log on Free -> 402", (await site("/api/app/log?workspaceId=" + WS, cookieA)).status === 402);
 check("back on Free, the shop's colours stop showing", !(await pageText("")).includes("--accent:#0F766E"));
