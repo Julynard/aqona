@@ -177,6 +177,10 @@ await site("/api/app/onboard", cookieB, { method: "POST", body: JSON.stringify({
 Q = `/q/${onboardA.slug}`;
 COOKIE = cookieA;
 check("no Wi-Fi at onboarding: the poster has no Wi-Fi box data", (await pageText("/qr")).includes("const WIFI = null;"));
+// One QR for the whole place (D8 part 2b): with one counter there's nothing to pick, and no list on the print kit.
+const one = await site(Q + "/pick", "", { redirect: "manual" });
+check("pick page with one counter goes straight to its take-a-number page", one.status === 302 && one.headers.get("Location") === Q, `${one.status} ${one.headers.get("Location")}`);
+check("the print kit has no all-counters QR with one counter", (await pageText("/qr")).includes("const COUNTERS = 1;"));
 const signedInHome = await (await site("/", cookieA)).text();
 check("signed-in home page: placeholders filled", signedInHome.includes("Open dashboard") && !signedInHome.includes("__ORIGIN__"));
 check("onboarding twice is refused", (await site("/api/app/onboard", cookieA, { method: "POST", body: JSON.stringify({ businessName: "Again" }) })).status === 409);
@@ -684,6 +688,9 @@ check("back on Free, the shop's colours stop showing", !(await pageText("")).inc
   const j2 = await joinAt(Q2);
   const t2 = ((await j2.clone().json()) as TicketJson).id;
   check("Pro: a customer joins the second counter", j2.ok);
+  const pick = await (await site(Q2 + "/pick")).text();
+  check("pick page lists both counters, with their own addresses (public, from either counter)", pick.includes(`"href":"${Q}"`) && pick.includes(`"href":"${Q2}"`) && pick.includes('"waiting":1') && !pick.includes("__PICK__"));
+  check("the print kit offers the all-counters QR with several counters", /const COUNTERS = ([2-9]|10);/.test(await (await site(Q + "/qr", cookieA)).text()));
   await setPeriod(Date.now() - 33 * DAY, Date.now() - 3 * DAY);
   const grace = await meWs();
   check("plan ended 3 days ago: still Pro, in grace", grace.plan === "pro" && grace.billing.status === "grace", JSON.stringify(grace));
@@ -706,6 +713,7 @@ check("back on Free, the shop's colours stop showing", !(await pageText("")).inc
   check("paused counter's display screen says so", (await (await site(Q2 + "/display")).text()).includes("const PAUSED = true;"));
   check("first counter's display screen isn't paused", (await (await site(Q + "/display")).text()).includes("const PAUSED = false;"));
   check("paused counter's poster says so", (await (await site(Q2 + "/qr", cookieA)).text()).includes("const PAUSED = true;"));
+  check("the pick page marks the paused counter", new RegExp(`"href":"${Q2}","name":"[^"]+","waiting":\\d+,"waitMin":[^,]+,"paused":true`).test(await (await site(Q + "/pick")).text()));
   check("a customer already waiting at a paused counter can still be notified", (await site(Q2 + "/api/buzz/" + t2, cookieA, { method: "POST" })).ok);
   check("their ticket page still works", (await site(Q2 + "/t/" + t2)).status === 200);
   await setPlan("pro");

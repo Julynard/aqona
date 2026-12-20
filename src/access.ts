@@ -24,6 +24,7 @@ const RULES: { re: RegExp; method: "GET" | "POST"; need: Need }[] = [
   { re: new RegExp(`^/ws/t/${ID}$`), method: "GET", need: "public" },
   // The display screen for a TV at the counter (ticket numbers only, no names)
   { re: /^\/display$/, method: "GET", need: "public" },
+  { re: /^\/pick$/, method: "GET", need: "public" },
   { re: /^\/api\/display$/, method: "GET", need: "public" },
   { re: /^\/api\/promos$/, method: "GET", need: "public" },
   { re: /^\/ws\/display$/, method: "GET", need: "public" },

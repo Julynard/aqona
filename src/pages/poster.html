@@ -64,6 +64,8 @@
       <div class="seg" role="group" aria-labelledby="langLbl"><button type="button" data-click="setLang" data-v="fil" aria-pressed="false">Taglish</button><button type="button" data-click="setLang" data-v="en" aria-pressed="false">English</button></div></div>
     <div class="ctl"><div class="lbl" id="grpLbl">Words for</div>
       <div class="seg" role="group" aria-labelledby="grpLbl"><button type="button" data-click="setGroup" data-v="shop" aria-pressed="false">Shop or food</button><button type="button" data-click="setGroup" data-v="other" aria-pressed="false">Everything else</button></div></div>
+    <div class="ctl hide" id="targetCtl"><div class="lbl" id="tgtLbl">The QR opens</div>
+      <div class="seg" role="group" aria-labelledby="tgtLbl"><button type="button" data-click="setTarget" data-v="counter" aria-pressed="true">This counter</button><button type="button" data-click="setTarget" data-v="pick" aria-pressed="false" id="pickBtn">A list of all counters</button></div></div>
     <div class="ctl grow"><label for="extra">Extra line (optional) <span class="hint">e.g. the service: Barangay Clearance, Cedula</span></label>
       <input id="extra" maxlength="50" autocomplete="off" data-input="setExtra" placeholder="Para sa Barangay Clearance at Cedula"></div>
   </section>
@@ -94,6 +96,7 @@ const ACTIONS = {
   setGroup: (el) => { state.group = el.dataset.v === 'other' ? 'other' : 'shop'; changed(); },
   setExtra: (el) => { state.extra = cleanExtra(el.value); changed(); },
   download: (el) => download(el),
+  setTarget: (el) => { state.target = el.dataset.v === 'pick' && COUNTERS > 1 ? 'pick' : 'counter'; qr = qrMatrix(target()); changed(); },
 };
 for (const type of ['click', 'input']) document.addEventListener(type, e => {
   const el = e.target.closest && e.target.closest('[data-' + type + ']');
@@ -110,8 +113,12 @@ const WIFI = __WIFI__;
 const PAUSED = __PAUSED__;
 const JOIN = '__JOIN__';
 const LOGO = '__LOGO__';
+// How many counters this place has. With 2 or more, one QR can open a list of them all (D8 part 2b): the customer
+// picks the service and takes a number in that counter's own line.
+const COUNTERS = __COUNTERS__;
 const $ = (id) => document.getElementById(id);
-const state = { lang: LANG === 'fil' ? 'fil' : 'en', group: groupOfKind(KIND), extra: '' };
+const state = { lang: LANG === 'fil' ? 'fil' : 'en', group: groupOfKind(KIND), extra: '', target: 'counter' };
+const target = () => state.target === 'pick' ? JOIN + '/pick' : JOIN;
 
 
 /** A QR as n × n modules, from the same QR library the page always used (error correction H). */
@@ -127,7 +134,7 @@ let qr = null, wifiQr = null, logo = null;
 function data(){
   const w = wifiWords(state.lang);
   return {
-    name: $('qname').textContent.split(' · ')[0], words: wordsFor(state.group, state.lang), extra: state.extra, accent, qr, logo, join: JOIN,
+    name: $('qname').textContent.split(' · ')[0], words: wordsFor(state.group, state.lang), extra: state.extra, accent, qr, logo, join: target(),
     wifi: WIFI && wifiQr ? { qr: wifiQr, title: w.title, note: w.note, line1: w.network + ' ' + WIFI.ssid, line2: WIFI.pass ? w.password + ' ' + WIFI.pass : w.open } : null,
   };
 }
@@ -136,6 +143,7 @@ function drawPreviews(){
   const d = data(), dpr = Math.min(2, window.devicePixelRatio || 1);
   document.querySelectorAll('[data-click=setLang]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === state.lang)));
   document.querySelectorAll('[data-click=setGroup]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === state.group)));
+  document.querySelectorAll('[data-click=setTarget]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === state.target)));
   for (const card of document.querySelectorAll('[data-design]')) {
     const design = card.dataset.design, [bw, bh] = DESIGNS[design].base, c = card.querySelector('canvas');
     const scale = Math.min(222 / bw, 314 / bh);
@@ -154,7 +162,7 @@ async function download(btn){
   try {
     const blob = await makeFile(design, data(), kind);
     const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob); a.download = fileName(SLUG, design, kind);
+    a.href = URL.createObjectURL(blob); a.download = fileName(state.target === 'pick' ? SLUG + '-all' : SLUG, design, kind);
     document.body.append(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(a.href), 60000);
   } catch (e) { alertBox(e && e.message ? e.message : 'Could not make the file. Try again.'); }
@@ -180,7 +188,8 @@ async function start(){
   ]);
   if (LOGO) logo = await new Promise(r => { const i = new Image(); i.onload = () => r(i); i.onerror = () => r(null); i.src = LOGO; });
   if (!window.QRCode) { alertBox('The QR code tool did not load. Check the internet and reload.'); return; }
-  qr = qrMatrix(JOIN);
+  if (COUNTERS > 1) { $('targetCtl').classList.remove('hide'); $('pickBtn').textContent = 'A list of all ' + COUNTERS + ' counters'; }
+  qr = qrMatrix(target());
   if (WIFI) wifiQr = qrMatrix(WIFI.qr);
   drawPreviews();
   // Ready: the QR is made, so downloads and printing can start.

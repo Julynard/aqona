@@ -1,6 +1,6 @@
 # Aqona backlog
 
-Last updated: 2026-12-15.
+Last updated: 2026-12-20.
 
 Rule for now: **no new costs until Aqona earns money.** No domain and no paid services yet. Use free tiers and
 free options first. PayMongo (no monthly fee, a fee on each payment) comes in section B.
@@ -100,8 +100,10 @@ Status: `[ ]` to do · `[~]` in progress · `[x]` done · `(owner)` = a task onl
     "Teller 1", "Pickup"); each staff device picks its window and Notify, the ticket, the lock-screen alert and the TV
     say where to go. Free 1 window, Pro up to 5, Max up to 10 per counter. Spec:
     `docs/superpowers/specs/2026-12-14-serving-windows-design.md`. Replaces the 2026-11-21 design on `feat/counters`.
-  - [ ] Part 2b: one QR where the customer picks a service (Cedula, Clearance, Business Permit), each with its own numbers.
-    One QR per service already works (one counter each).
+  - [x] Part 2b: one QR where the customer picks a service (Cedula, Clearance, Business Permit), each with its own numbers.
+    Each service is a counter (so Free has 1, Pro up to 5, Max up to 10). `/q/<any counter>/pick` lists every counter of
+    the place with how many are waiting; tapping one opens its take-a-number page. The print kit's "The QR opens: A list
+    of all counters" makes the files with that QR. One counter: `/pick` goes straight to it.
   - [ ] Part 3: priority lane for seniors, PWDs and pregnant women (the law requires them; check the exact rules).
   - Still no names, phone numbers or ID numbers asked of the public.
 
