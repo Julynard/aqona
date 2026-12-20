@@ -20,17 +20,23 @@
   .controls{background:#fff;border:2px solid var(--ink);border-radius:10px;padding:16px 20px;display:flex;flex-wrap:wrap;align-items:flex-end;gap:24px}
   .ctl{display:flex;flex-direction:column;gap:6px}.ctl.grow{flex:1;min-width:240px}
   .ctl .lbl,.ctl label{font-size:13px;font-weight:700}.ctl .hint{font-weight:500;color:var(--mute)}
-  .seg{display:flex;border:2px solid var(--line);border-radius:999px;padding:3px;gap:3px}
+  .seg{display:flex;flex-wrap:wrap;border:2px solid var(--line);border-radius:999px;padding:3px;gap:3px}
   .seg button{font-weight:700;font-size:14px;min-height:38px;padding:0 14px;border:0;border-radius:999px;background:transparent;color:var(--ink);cursor:pointer}
   .seg button[aria-pressed=true]{background:var(--ink);color:#fff}
   .ctl input{font-size:15px;height:44px;border:2px solid var(--ink);border-radius:8px;padding:0 12px;color:var(--ink)}
-  .cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:18px}
-  .card{background:#fff;border:1px solid var(--line);border-radius:10px;padding:14px;display:flex;flex-direction:column;gap:10px}
-  .pv{height:330px;background:#E9EDF1;border-radius:8px;display:flex;align-items:center;justify-content:center}
+  /* One size at a time (A4 first): a big preview, and its downloads beside it */
+  .cards{display:block}
+  .card{background:#fff;border:1px solid var(--line);border-radius:10px;padding:18px;display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:22px;align-items:start}
+  .card .side{display:flex;flex-direction:column;gap:10px}
+  .more{flex-basis:100%}
+  .more summary{font-size:14px;font-weight:700;cursor:pointer;color:var(--ink);width:max-content}
+  .moreBody{display:flex;flex-wrap:wrap;align-items:flex-end;gap:24px;margin-top:14px}
+  .pv{height:min(560px,calc(100vh - 140px));background:#E9EDF1;border-radius:8px;display:flex;align-items:center;justify-content:center}
+  @media (max-width:760px){.card{grid-template-columns:1fr}.pv{height:auto;min-height:320px;padding:16px}}
   .pv canvas{box-shadow:0 2px 10px rgba(10,42,74,.18);max-width:100%}
   .pv canvas.round{border-radius:50%}
-  .card b{font-size:17px}.card .size{font-size:13px;color:var(--soft);line-height:1.4}
-  .dl{display:flex;gap:8px;margin-top:auto}
+  .card b{font-size:20px}.card .size{font-size:13px;color:var(--soft);line-height:1.4}
+  .dl{display:flex;gap:8px;margin-top:6px}
   .dl button{flex:1;font-weight:700;font-size:14px;min-height:44px;border:2px solid var(--ink);border-radius:8px;background:#fff;color:var(--ink);cursor:pointer}
   .dl button.pdf{background:var(--accent);color:#fff}
   .dl button:disabled{opacity:.6;cursor:wait}
@@ -60,25 +66,30 @@
   <div class="paused hide" id="paused"><b>This counter is paused.</b><div class="sub" style="margin:8px auto 0">It's over your plan's counter limit, so there's no QR to print. Please ask the owner.</div></div>
 
   <section class="controls" id="controls" aria-label="What the files say">
+    <div class="ctl"><div class="lbl" id="sizeLbl">Size</div>
+      <div class="seg" role="group" aria-labelledby="sizeLbl"><button type="button" data-click="setDesign" data-v="a4" aria-pressed="true">A4 poster</button><button type="button" data-click="setDesign" data-v="standee" aria-pressed="false">Standee</button><button type="button" data-click="setDesign" data-v="tarp" aria-pressed="false">Tarpaulin</button><button type="button" data-click="setDesign" data-v="sticker" aria-pressed="false">Sticker</button></div></div>
     <div class="ctl"><div class="lbl" id="langLbl">Words</div>
       <div class="seg" role="group" aria-labelledby="langLbl"><button type="button" data-click="setLang" data-v="fil" aria-pressed="false">Taglish</button><button type="button" data-click="setLang" data-v="en" aria-pressed="false">English</button></div></div>
-    <div class="ctl"><div class="lbl" id="grpLbl">Words for</div>
-      <div class="seg" role="group" aria-labelledby="grpLbl"><button type="button" data-click="setGroup" data-v="shop" aria-pressed="false">Shop or food</button><button type="button" data-click="setGroup" data-v="other" aria-pressed="false">Everything else</button></div></div>
     <div class="ctl hide" id="targetCtl"><div class="lbl" id="tgtLbl">The QR opens</div>
       <div class="seg" role="group" aria-labelledby="tgtLbl"><button type="button" data-click="setTarget" data-v="counter" aria-pressed="true">This counter</button><button type="button" data-click="setTarget" data-v="pick" aria-pressed="false" id="pickBtn">A list of all counters</button></div></div>
+    <!-- Less used: tucked away so the first look is just the size and the language -->
+    <details class="more"><summary>More options</summary><div class="moreBody">
+    <div class="ctl"><div class="lbl" id="grpLbl">Words for</div>
+      <div class="seg" role="group" aria-labelledby="grpLbl"><button type="button" data-click="setGroup" data-v="shop" aria-pressed="false">Shop or food</button><button type="button" data-click="setGroup" data-v="other" aria-pressed="false">Everything else</button></div></div>
     <div class="ctl grow"><label for="extra">Extra line (optional) <span class="hint">e.g. the service: Barangay Clearance, Cedula</span></label>
       <input id="extra" maxlength="50" autocomplete="off" data-input="setExtra" placeholder="Para sa Barangay Clearance at Cedula"></div>
+    </div></details>
   </section>
 
   <div class="cards" id="cards">
-    <article class="card" data-design="a4"><div class="pv"><canvas aria-label="A4 poster preview" role="img"></canvas></div><b>A4 poster</b><div class="size">210 × 297 mm · wall or counter. Any printer, or the print shop.</div>
-      <div class="dl"><button type="button" class="pdf" data-click="download" disabled data-kind="pdf">PDF</button><button type="button" data-click="download" disabled data-kind="png">PNG</button></div></article>
-    <article class="card" data-design="standee"><div class="pv"><canvas aria-label="Standee preview" role="img"></canvas></div><b>Standee / table tent</b><div class="size">A5 · 148 × 210 mm · an acrylic stand or a folded card on the counter.</div>
-      <div class="dl"><button type="button" class="pdf" data-click="download" disabled data-kind="pdf">PDF</button><button type="button" data-click="download" disabled data-kind="png">PNG</button></div></article>
-    <article class="card" data-design="tarp"><div class="pv"><canvas aria-label="Tarpaulin preview" role="img"></canvas></div><b>Tarpaulin</b><div class="size">2 × 3 ft · outside or by the door, readable from across the room.</div>
-      <div class="dl"><button type="button" class="pdf" data-click="download" disabled data-kind="pdf">PDF</button><button type="button" data-click="download" disabled data-kind="png">PNG</button></div></article>
-    <article class="card" data-design="sticker"><div class="pv"><canvas class="round" aria-label="Round sticker preview" role="img"></canvas></div><b>Round sticker</b><div class="size">4 in · doors, tables and the counter. Ask the print shop to cut it round.</div>
-      <div class="dl"><button type="button" class="pdf" data-click="download" disabled data-kind="pdf">PDF</button><button type="button" data-click="download" disabled data-kind="png">PNG</button></div></article>
+    <article class="card" data-design="a4"><div class="pv"><canvas aria-label="A4 poster preview" role="img"></canvas></div><div class="side"><b>A4 poster</b><div class="size">210 × 297 mm · wall or counter. Any printer, or the print shop.</div>
+      <div class="dl"><button type="button" class="pdf" data-click="download" disabled data-kind="pdf">PDF</button><button type="button" data-click="download" disabled data-kind="png">PNG</button></div></div></article>
+    <article class="card hide" data-design="standee"><div class="pv"><canvas aria-label="Standee preview" role="img"></canvas></div><div class="side"><b>Standee / table tent</b><div class="size">A5 · 148 × 210 mm · an acrylic stand or a folded card on the counter.</div>
+      <div class="dl"><button type="button" class="pdf" data-click="download" disabled data-kind="pdf">PDF</button><button type="button" data-click="download" disabled data-kind="png">PNG</button></div></div></article>
+    <article class="card hide" data-design="tarp"><div class="pv"><canvas aria-label="Tarpaulin preview" role="img"></canvas></div><div class="side"><b>Tarpaulin</b><div class="size">2 × 3 ft · outside or by the door, readable from across the room.</div>
+      <div class="dl"><button type="button" class="pdf" data-click="download" disabled data-kind="pdf">PDF</button><button type="button" data-click="download" disabled data-kind="png">PNG</button></div></div></article>
+    <article class="card hide" data-design="sticker"><div class="pv"><canvas class="round" aria-label="Round sticker preview" role="img"></canvas></div><div class="side"><b>Round sticker</b><div class="size">4 in · doors, tables and the counter. Ask the print shop to cut it round.</div>
+      <div class="dl"><button type="button" class="pdf" data-click="download" disabled data-kind="pdf">PDF</button><button type="button" data-click="download" disabled data-kind="png">PNG</button></div></div></article>
   </div>
 
   <div class="tip"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9V2h12v7"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
@@ -95,6 +106,7 @@ const ACTIONS = {
   setLang: (el) => { state.lang = el.dataset.v === 'fil' ? 'fil' : 'en'; changed(); },
   setGroup: (el) => { state.group = el.dataset.v === 'other' ? 'other' : 'shop'; changed(); },
   setExtra: (el) => { state.extra = cleanExtra(el.value); changed(); },
+  setDesign: (el) => { state.design = Object.hasOwn(DESIGNS, el.dataset.v) ? el.dataset.v : 'a4'; showDesign(); },
   download: (el) => download(el),
   setTarget: (el) => { state.target = el.dataset.v === 'pick' && COUNTERS > 1 ? 'pick' : 'counter'; qr = qrMatrix(target()); changed(); },
 };
@@ -117,7 +129,7 @@ const LOGO = '__LOGO__';
 // picks the service and takes a number in that counter's own line.
 const COUNTERS = __COUNTERS__;
 const $ = (id) => document.getElementById(id);
-const state = { lang: LANG === 'fil' ? 'fil' : 'en', group: groupOfKind(KIND), extra: '', target: 'counter' };
+const state = { lang: LANG === 'fil' ? 'fil' : 'en', group: groupOfKind(KIND), extra: '', target: 'counter', design: 'a4' };
 const target = () => state.target === 'pick' ? JOIN + '/pick' : JOIN;
 
 
@@ -139,14 +151,23 @@ function data(){
   };
 }
 
+// One size shows at a time (A4 first, so a new owner isn't faced with four files); the others are a tap away.
+function showDesign(){
+  document.querySelectorAll('[data-design]').forEach(c => c.classList.toggle('hide', c.dataset.design !== state.design));
+  document.querySelectorAll('[data-click=setDesign]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === state.design)));
+  document.querySelector('.printbtn').classList.toggle('hide', state.design !== 'a4' || PAUSED);
+  if (qr) drawPreviews();
+}
+
 function drawPreviews(){
   const d = data(), dpr = Math.min(2, window.devicePixelRatio || 1);
   document.querySelectorAll('[data-click=setLang]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === state.lang)));
   document.querySelectorAll('[data-click=setGroup]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === state.group)));
   document.querySelectorAll('[data-click=setTarget]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === state.target)));
-  for (const card of document.querySelectorAll('[data-design]')) {
-    const design = card.dataset.design, [bw, bh] = DESIGNS[design].base, c = card.querySelector('canvas');
-    const scale = Math.min(222 / bw, 314 / bh);
+  // Only the size on screen is drawn, as big as its box allows.
+  for (const card of document.querySelectorAll('[data-design]:not(.hide)')) {
+    const design = card.dataset.design, [bw, bh] = DESIGNS[design].base, c = card.querySelector('canvas'), box = card.querySelector('.pv');
+    const scale = Math.min((box.clientWidth - 32) / bw, (Math.max(box.clientHeight, 320) - 32) / bh);
     c.style.width = Math.round(bw * scale) + 'px'; c.style.height = Math.round(bh * scale) + 'px';
     c.width = Math.round(bw * scale * dpr); c.height = Math.round(bh * scale * dpr);
     drawDesign(c.getContext('2d'), design, d, scale * dpr);
@@ -154,6 +175,7 @@ function drawPreviews(){
 }
 let timer = 0;
 function changed(){ clearTimeout(timer); timer = setTimeout(drawPreviews, 150); }
+window.addEventListener('resize', () => { if (qr) changed(); });
 
 async function download(btn){
   const design = btn.closest('[data-design]').dataset.design, kind = btn.dataset.kind === 'png' ? 'png' : 'pdf';
