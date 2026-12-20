@@ -301,6 +301,27 @@ check("staff action from our own page still works", (await post("/api/done/" + z
 check("live connection for a ticket that isn't in the queue is refused", await new Socket("/ws/t/000000000000", "").opened.then(() => false, () => true));
 check("push address outside the browsers' push services is refused", !(await postJson<{ ok: boolean }>("/api/subscribe/" + zed.id, { endpoint: "https://evil.example/x", keys: { p256dh: "x", auth: "y" } })).ok);
 
+// ---------- priority lane (seniors, PWDs, pregnant): off by default, then ahead of the regular line ----------
+{
+  type Pri = TicketJson & { priority: boolean };
+  type View = { place: number | null; priority: boolean };
+  check("priority lane is off by default: a ticked box is ignored", (await postJson<Pri>("/api/join", { name: "Lola", priority: true })).priority === false);
+  check("the join page isn't told about it while off", !(await pageText("")).includes('"priorityOn":true'));
+  check("owner turns the priority lane on", (await post("/api/settings", { priorityOn: true })).ok);
+  check("...and the join page offers it", (await pageText("")).includes('"priorityOn":true'));
+  const reg = await postJson<Pri>("/api/join", { name: "Reg" });
+  const pri = await postJson<Pri>("/api/join", { name: "Lolo", priority: true });
+  const placeOf = async (id: string) => (await getJson<View>("/api/status/" + id));
+  check("a priority customer is first in line", pri.priority === true && (await placeOf(pri.id)).place === 1 && (await placeOf(pri.id)).priority === true);
+  check("...ahead of a regular customer who came earlier", ((await placeOf(reg.id)).place ?? 0) > 1);
+  check("the display lists the priority number first, marked", await (async () => { const d = (await (await fetch(B + Q + "/api/display")).json()) as { preparing: number[]; priority?: number[] }; return d.preparing[0] === pri.num && !!d.priority?.includes(pri.num); })());
+  check("a customer can't change a ticket's lane (signed out -> refused)", !(await fetch(B + Q + "/api/priority/" + pri.id, { method: "POST", headers: { "Content-Type": "application/json", Origin: B }, body: JSON.stringify({ on: false }) })).ok);
+  check("staff take priority off", (await postJson<{ changed: boolean }>("/api/priority/" + pri.id, { on: false })).changed === true);
+  check("...and the ticket goes back to number order", (await placeOf(pri.id)).priority === false && ((await placeOf(pri.id)).place ?? 0) > ((await placeOf(reg.id)).place ?? 0));
+  check("a bad lane change is refused (400)", (await post("/api/priority/" + pri.id, { on: "yes" })).status === 400);
+  check("owner turns the priority lane off", (await post("/api/settings", { priorityOn: false })).ok);
+}
+
 check("manual reset", (await post("/api/reset")).ok);
 
 const joins = await Promise.all(Array.from({ length: 20 }, (_, i) => postJson<TicketJson>("/api/join", { name: "C" + i })));

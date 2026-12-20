@@ -1,6 +1,6 @@
 # Aqona backlog
 
-Last updated: 2026-12-15.
+Last updated: 2026-12-20.
 
 Rule for now: **no new costs until Aqona earns money.** No domain and no paid services yet. Use free tiers and
 free options first. PayMongo (no monthly fee, a fee on each payment) comes in section B.
@@ -102,7 +102,11 @@ Status: `[ ]` to do · `[~]` in progress · `[x]` done · `(owner)` = a task onl
     `docs/superpowers/specs/2026-12-14-serving-windows-design.md`. Replaces the 2026-11-21 design on `feat/counters`.
   - [ ] Part 2b: one QR where the customer picks a service (Cedula, Clearance, Business Permit), each with its own numbers.
     One QR per service already works (one counter each).
-  - [ ] Part 3: priority lane for seniors, PWDs and pregnant women (the law requires them; check the exact rules).
+  - [x] Part 3: priority lane for seniors, PWDs and pregnant women. Off by default; the owner switches it on per counter
+    (Settings). Customers tick a box when they take a number and go ahead of everyone waiting who didn't (owner,
+    2026-12-20: option A, no ID check in the app; their own word, nothing kept but the tick). The ticket tells them to
+    have their ID ready; staff can take priority off (or give it) while a ticket waits; the TV marks priority numbers.
+    Still to check: the exact rules for offices that must have express lanes (RA 9994, RA 7277/10754).
   - Still no names, phone numbers or ID numbers asked of the public.
 
 ## Later, once there's money
