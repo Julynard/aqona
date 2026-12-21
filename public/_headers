@@ -18,6 +18,10 @@
 /modal.js
   Cache-Control: public, max-age=300
   X-Robots-Tag: noindex
+# Form messages after their field (the same pages, sign-in and checkout).
+/fields.js
+  Cache-Control: public, max-age=300
+  X-Robots-Tag: noindex
 
 # The lock-screen alert's pictures.
 /badge.png

@@ -45,12 +45,12 @@
     </div>
     <form id="cardForm" autocomplete="on" novalidate>
       <div style="display:flex;flex-direction:column;gap:12px">
-        <label>Card number<input id="num" inputmode="numeric" autocomplete="cc-number" placeholder="1234 5678 9012 3456" maxlength="23" required></label>
+        <label><span>Card number<span class="req" aria-hidden="true">*</span></span><input id="num" inputmode="numeric" autocomplete="cc-number" placeholder="1234 5678 9012 3456" maxlength="23" required></label>
         <div class="two">
-          <label>Expiry (MM/YY)<input id="exp" inputmode="numeric" autocomplete="cc-exp" placeholder="MM/YY" maxlength="7" required></label>
-          <label>CVC<input id="cvc" inputmode="numeric" autocomplete="cc-csc" placeholder="123" maxlength="4" required></label>
+          <label><span>Expiry (MM/YY)<span class="req" aria-hidden="true">*</span></span><input id="exp" inputmode="numeric" autocomplete="cc-exp" placeholder="MM/YY" maxlength="7" required></label>
+          <label><span>CVC<span class="req" aria-hidden="true">*</span></span><input id="cvc" inputmode="numeric" autocomplete="cc-csc" placeholder="123" maxlength="4" required></label>
         </div>
-        <label>Name on card<input id="name" autocomplete="cc-name" maxlength="100" required></label>
+        <label><span>Name on card<span class="req" aria-hidden="true">*</span></span><input id="name" autocomplete="cc-name" maxlength="100" required></label>
       </div>
     </form>
     <div class="note hide" id="mayaNote">You'll go to Maya to log in and approve the payment, then come back here.</div>
@@ -61,6 +61,7 @@
   </div>
 </main>
 <style>.hide{display:none}</style>
+<script nonce="__NONCE__" src="/fields.js"></script>
 <script nonce="__NONCE__">
 // Card details are sent from this page straight to PayMongo with the public key; they never reach Aqona.
 // Then the payment is attached to this subscription's first invoice. Aqona grants the plan only when PayMongo
@@ -102,19 +103,22 @@ async function paymongo(path, attributes){
   if (!r.ok) throw new Error((d.errors && d.errors[0] && d.errors[0].detail) || 'The payment didn\'t go through. Please try again.');
   return d.data;
 }
+// The card's details, or null when something is missing (each problem shows after its field).
 function cardDetails(){
   const num = $('num').value.replace(/\D/g, ''), exp = $('exp').value.replace(/\D/g, ''), cvc = $('cvc').value, name = $('name').value.trim();
-  if (num.length < 12) throw new Error('Enter your card number.');
-  if (exp.length !== 4 || +exp.slice(0, 2) < 1 || +exp.slice(0, 2) > 12) throw new Error('Enter the expiry as MM/YY.');
-  if (cvc.length < 3) throw new Error('Enter the 3 or 4 digits on the back of your card.');
-  if (!name) throw new Error('Enter the name on your card.');
+  const bad = [
+    ['num', num.length < 12, 'Enter your card number.'],
+    ['exp', exp.length !== 4 || +exp.slice(0, 2) < 1 || +exp.slice(0, 2) > 12, 'Enter the expiry as MM/YY.'],
+    ['cvc', cvc.length < 3, 'Enter the 3 or 4 digits on the back of your card.'],
+    ['name', !name, 'Enter the name on your card.'],
+  ].filter(([id, wrong, message]) => { aqField($(id), wrong ? message : ''); return wrong; });
+  if (bad.length) { $(bad[0][0]).focus(); return null; }
   return { type: 'card', details: { card_number: num, exp_month: +exp.slice(0, 2), exp_year: 2000 + +exp.slice(2), cvc }, billing: { name, email: SUB.email } };
 }
 $('pay').onclick = async () => {
   $('err').textContent = '';
-  let pmAttrs;
-  try { pmAttrs = method === 'card' ? cardDetails() : { type: 'paymaya', billing: { email: SUB.email } }; }
-  catch (e) { $('err').textContent = e.message; return; }
+  const pmAttrs = method === 'card' ? cardDetails() : { type: 'paymaya', billing: { email: SUB.email } };
+  if (!pmAttrs) return;
   $('pay').disabled = true; $('pay').textContent = 'Paying…';
   try {
     const pm = await paymongo('/v1/payment_methods', pmAttrs);

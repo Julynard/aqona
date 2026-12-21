@@ -26,7 +26,7 @@
   .note{font-size:13px;color:var(--mute)}
   button{font:inherit;cursor:pointer;border:2px solid var(--ink);border-radius:6px;padding:12px 16px;font-weight:800;font-size:15px;background:var(--ink);color:#fff;width:100%}
   button:disabled{opacity:.6;cursor:default}
-  .err{color:var(--danger);font-weight:700;font-size:14px;min-height:1em}
+  .err{color:var(--danger);font-weight:700;font-size:14px}.err:empty{display:none}.req{color:var(--danger)}
   .hide{display:none}
   .langbar{display:flex;justify-content:flex-end;margin-bottom:-6px}
   .langbar button{font:inherit;width:auto;font-size:12px;font-weight:800;padding:6px 10px;border:1.5px solid var(--ink);background:#fff;color:var(--ink);border-radius:0}
@@ -41,7 +41,8 @@
   <h1 id="head"></h1>
   <form id="form" novalidate>
     <div style="display:flex;flex-direction:column;gap:14px">
-      <fieldset id="reasons"><legend data-t="whatsWrong">What's wrong?</legend></fieldset>
+      <fieldset id="reasons"><legend><span data-t="whatsWrong">What's wrong?</span><span class="req" aria-hidden="true"> *</span></legend></fieldset>
+      <div class="err" id="reasonErr" role="alert"></div>
       <label class="details"><span data-t="details">Details (optional)</span><textarea id="details" maxlength="500"></textarea></label>
       <div class="note" data-t="privacy">Don't type your name, phone number or other personal details.</div>
       <div id="ts"></div>
@@ -124,6 +125,7 @@ function relabel(){
 function setLang(lang){
   if (lang !== 'en' && lang !== 'fil') return;
   LANG = lang;
+  if ($('reasonErr').textContent) $('reasonErr').textContent = t('pick');
   try { localStorage.setItem('aqonaLang', lang); } catch (e) {}
   relabel();
 }
@@ -136,10 +138,11 @@ function tsRender(){
     callback: t => { tsToken = t; }, 'expired-callback': () => { tsToken = ''; }, 'error-callback': () => { tsToken = ''; } });
 }
 tsRender();
+$('reasons').onchange = () => { $('reasonErr').textContent = ''; };
 $('form').onsubmit = async e => {
   e.preventDefault();
   const picked = document.querySelector('input[name=reason]:checked');
-  if (!picked) { $('err').textContent = t('pick'); return; }
+  if (!picked) { $('reasonErr').textContent = t('pick'); document.querySelector('input[name=reason]').focus(); return; }
   $('err').textContent = ''; $('send').disabled = true;
   try {
     const r = await fetch(BASE + '/api/report', { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-captcha-response': tsToken },
