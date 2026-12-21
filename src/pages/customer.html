@@ -217,13 +217,14 @@
         <div id="codePart" class="hide">
           <label for="joinCode"><span data-t="todaysCode">Today's code</span> <span data-t="askStaff">(ask the staff)</span></label>
           <input id="joinCode" inputmode="numeric" autocomplete="off" maxlength="6" placeholder="0000">
+          <div class="err" id="codeErr" role="alert" style="margin-top:6px"></div>
         </div>
       </div>
+      <div class="err" id="joinErr" role="alert" style="margin-top:10px"></div>
       <!-- Bot check: stays empty unless Cloudflare asks this phone for a tap. -->
       <div id="ts"></div>
       <button class="primary" id="joinBtn" style="margin-top:12px" data-click="join">Take a number</button>
       <button type="button" class="menuBtn hide" id="menuBtnJoin" data-click="openMenu"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 5.5c2.5-1.3 5.5-1.3 9 .8 3.5-2.1 6.5-2.1 9-.8v13c-2.5-1.3-5.5-1.3-9 .8-3.5-2.1-6.5-2.1-9-.8z"/><path d="M12 6.3v13"/></svg><span data-t="menuSee">See the menu</span><span class="n" id="menuNJoin"></span></button>
-      <div class="err" id="joinErr" role="alert" style="margin-top:10px"></div>
     </div>
     <div class="tear"><i></i></div>
     <div class="stub">
@@ -750,13 +751,19 @@ function nearbyError(code, where){
 // One random key per page: a double tap or a retry after a network error gets the same ticket back.
 const joinKey = [...crypto.getRandomValues(new Uint8Array(16))].map(b=>b.toString(16).padStart(2,'0')).join('');
 let joining = false, permP = null;
+// A wrong staff code shows under the code; anything else above the button.
+function joinErr(){
+  const key = joinErrKey || (QUEUE.paused ? 'errPaused' : null);
+  $('codeErr').textContent = key === 'errCode' ? t(key) : '';
+  $('joinErr').textContent = key && key !== 'errCode' ? t(key) : '';
+}
 async function join(){
   if (joining) return;
   joining = true;
   unlockSound();
   // ask for notification permission inside this same tap (browsers require a tap)
   if (!permP && pushSupported && Notification.permission==='default') permP = Notification.requestPermission();
-  $('joinBtn').disabled = true; $('joinBtn').textContent = t('taking'); $('joinErr').textContent = ''; joinErrKey = null;
+  $('joinBtn').disabled = true; $('joinBtn').textContent = t('taking'); joinErrKey = null; joinErr();
   try {
     const code = $('joinCode').value.trim();
     // Both start inside the tap, so the location prompt counts as the customer's own action.
@@ -772,7 +779,7 @@ async function join(){
   } catch(e) {
     // Errors are kept as word keys, so switching language rewrites them too.
     joinErrKey = e.message && Object.hasOwn(WORDS.en, e.message) ? e.message : 'errOffline';
-    $('joinErr').textContent = t(joinErrKey);
+    joinErr();
     $('joinBtn').disabled = false; $('joinBtn').textContent = t('takeBtn'); joining = false;
     tsReset();
     return;
@@ -1099,8 +1106,7 @@ function joinTexts(){
   const w = QUEUE.waiting || 0;
   $('ahead').textContent = w === 0 ? t('noneAhead') : t('ahead', { n: w });
   $('aheadWait').textContent = QUEUE.waitMin ? t('aboutMin', { n: QUEUE.waitMin }) : '';
-  if (QUEUE.paused) $('joinErr').textContent = t('errPaused');
-  else if (joinErrKey) $('joinErr').textContent = t(joinErrKey);
+  joinErr();
   $('joinBtn').textContent = joining ? t('taking') : t('takeBtn');
   document.title = t('takeBtn');
 }

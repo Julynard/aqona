@@ -249,7 +249,7 @@ try {
   await page("display, shop without promos", "/q/" + bare.slug + "/display", "", [
     ["two columns, no promo", "0", `!document.querySelector('.screen').classList.contains('promos') && ${q("#promoCol")}.classList.contains('hide')`],
   ], false, { w: 1920, h: 1080 });
-  await page("report form", Q + "/report", "", [["send without a reason says what's missing", `${q("#send")}.click()`, `${q("#err")}.textContent.includes("Pick")`]]);
+  await page("report form", Q + "/report", "", [["send without a reason says what's missing", `${q("#send")}.click()`, `${q("#reasonErr")}.textContent.includes("Pick") && ${q("#err")}.textContent === ''`]]);
   await page("counter page", Q + "/staff", owner, [
     // D9: the shop was made without a kind (Other), so the counter page says "place" and Settings shows Other.
     ["the counter page uses the place's word", "0", later(1500, `[...document.querySelectorAll('[data-word]')].every(e => e.textContent === 'place') && ${q("#placeKind")}.value === 'other'`)],
@@ -371,11 +371,15 @@ try {
   } else check("test checkout made (PAYMENT_PROVIDER=simulated, PAYMENT_TEST_EVERYONE=1)", false, JSON.stringify(checkout));
   await page("onboarding", "/app", newcomer, [
     ["Continue with Free goes to the shop step", `${q("[data-click=onbStep][data-step='2']")}.click()`, `!${q("#onboard")}.classList.contains('hide')`],
-    // D9: six kinds, Other picked; picking Clinic changes the heading.
-    ["the kinds of place show, Other picked", "0", `document.querySelectorAll('#kinds .kind').length === 6 && ${q("#kinds [data-kind=other]")}.getAttribute('aria-pressed') === 'true' && ${q("#nameHead")}.textContent === "What's your place called?"`],
-    ["picking Clinic changes the heading", `${q("#kinds [data-kind=clinic]")}.click()`, `${q("#nameHead")}.textContent === "What's your clinic called?" && ${q("#kinds [data-kind=other]")}.getAttribute('aria-pressed') === 'false'`],
+    // D9: six kinds under the name, Other picked.
+    ["the kinds of place show, Other picked", "0", `document.querySelectorAll('#kinds .kind').length === 6 && ${q("#kinds [data-kind=other]")}.getAttribute('aria-pressed') === 'true'`],
+    ["picking Clinic picks it", `${q("#kinds [data-kind=clinic]")}.click()`, `${q("#kinds [data-kind=clinic]")}.getAttribute('aria-pressed') === 'true' && ${q("#kinds [data-kind=other]")}.getAttribute('aria-pressed') === 'false'`],
     ["the Wi-Fi box opens when ticked (change event)", `${q("#obWifiOn")}.click()`, `!${q("#obWifiBox")}.classList.contains('hide')`],
     ["Wi-Fi password Show/Hide works", `${q("#obPassShow")}.click()`, `${q("#obPass")}.type === 'text'`],
+    ["Continue with nothing typed: each problem shows right after its field", `${q("#onboardBtn")}.click()`,
+      `${q("#biz")}.nextElementSibling.className === 'fe' && ${q("#obSsid")}.nextElementSibling.className === 'fe' && ${q("#obPass")}.closest('[data-f]').nextElementSibling.className === 'fe' && document.activeElement === ${q("#biz")} && ${q("#onboardMsg")}.textContent === ''`],
+    ["typing clears that field's message only", `${q("#biz")}.value = 'A'; ${q("#biz")}.dispatchEvent(new Event('input', { bubbles: true }))`, `document.querySelectorAll('#onboard .fe').length === 2`],
+    ["No password: the password's message and star go", `${q("#obOpen")}.click()`, `document.querySelectorAll('#onboard .fe').length === 1 && ${q("#obPassReq")}.classList.contains('hide')`],
   ]);
   await page("dashboard", "/app", owner, [["Billing tab opens", "location.hash = '#billing'", `!${q("#tab-billing")}.classList.contains('hide')`],
     ["the sidebar groups match the counter page", "0", `JSON.stringify([...document.querySelectorAll('#groups .gtitle')].map(e => e.textContent)) === '["Home","Setup","Insights","Settings"]' && !!${q("#groups [data-key=menu]")} && !!${q("#groups [data-key=promos]")}`]]);
@@ -422,7 +426,7 @@ try {
     ["the Invite staff button opens the pop-up", `window.confirm = window.prompt = window.alert = () => { window.__native = 1; }; ${q("#teamInviteBtn")}.click(); 0`,
       later(400, `${q("#invDlg")}.open && document.activeElement === ${q("#teamEmail")} && ${q("#invTitle")}.textContent === 'Invite staff' && getComputedStyle(${q("#teamDone")}).display === 'none'`)],
     ["a bad email shows the error inside the pop-up", `${q("#teamEmail")}.value = 'not-an-email'; ${q("#teamBtn")}.click(); 0`,
-      later(1200, `${q("#invDlg")}.open && !${q("#teamMsg")}.classList.contains('aqm-hide') && ${q("#teamMsg")}.textContent.trim().length > 0`)],
+      later(1200, `${q("#invDlg")}.open && !!${q("#teamEmail")}.nextElementSibling && ${q("#teamEmail")}.nextElementSibling.className === 'fe'`)],
     ["creating an invite shows its link", `${q("#teamEmail")}.value = 'pop-${run}@example.com'; ${q("#teamBtn")}.click(); 0`,
       later(2000, `${q("#invTitle")}.textContent === 'Invite ready' && ${q("#teamLink")}.value.includes('/invite/') && ${q("#teamDoneText")}.textContent.includes('pop-${run}@example.com') && getComputedStyle(${q("#teamInvite")}).display === 'none' && getComputedStyle(${q("#teamDone")}).display !== 'none'`)],
     ["the new invite is in the list behind", "0", `document.getElementById('teamList').textContent.includes('pop-${run}@example.com')`],

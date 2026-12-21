@@ -183,27 +183,27 @@
       <tbody id="subs"></tbody>
     </table></div>
     <div class="forms">
-      <form class="card pad" id="payForm">
+      <form class="card pad" id="payForm" novalidate>
         <h2>Record outside payment</h2>
         <div class="two">
           <label>Plan<select name="plan"><option value="pro">Pro</option><option value="max">Max</option></select></label>
           <label>Cycle<select name="cycle"><option value="month">Monthly</option><option value="year">Yearly</option><option value="custom">Custom</option></select></label>
         </div>
-        <label>Amount (₱, whole pesos)<input name="amount" inputmode="numeric" required></label>
+        <label><span>Amount (₱, whole pesos)<span class="req" aria-hidden="true">*</span></span><input name="amount" inputmode="numeric" pattern="\s*[0-9]+\s*" required data-need="Type the amount." data-bad="Use whole pesos, numbers only."></label>
         <div class="two">
-          <label>From (Manila time)<input type="datetime-local" name="from" required></label>
-          <label>To (Manila time)<input type="datetime-local" name="to" required></label>
+          <label><span>From (Manila time)<span class="req" aria-hidden="true">*</span></span><input type="datetime-local" name="from" required data-need="Pick a start."></label>
+          <label><span>To (Manila time)<span class="req" aria-hidden="true">*</span></span><input type="datetime-local" name="to" required data-need="Pick an end."></label>
         </div>
         <label>Reference (optional)<input name="reference" maxlength="100" placeholder="e.g. bank transfer no."></label>
         <label>Note (optional)<input name="note" maxlength="500"></label>
         <div class="err" role="alert"></div>
         <button class="btn ink" type="submit">Record payment</button>
       </form>
-      <form class="card pad" id="compForm">
+      <form class="card pad" id="compForm" novalidate>
         <h2>Give free time</h2>
         <div class="two">
           <label>Plan<select name="plan"><option value="pro">Pro</option><option value="max">Max</option></select></label>
-          <label>Days<input name="days" inputmode="numeric" value="30" required></label>
+          <label><span>Days<span class="req" aria-hidden="true">*</span></span><input name="days" inputmode="numeric" value="30" pattern="\s*[0-9]+\s*" required data-need="Type how many days." data-bad="Use a whole number."></label>
         </div>
         <label>Note (optional)<input name="note" maxlength="500" placeholder="e.g. pilot shop"></label>
         <div class="small">Starts after any paid time the shop already has.</div>
@@ -247,6 +247,7 @@
 </main>
 </div>
 <script nonce="__NONCE__" src="/modal.js"></script>
+<script nonce="__NONCE__" src="/fields.js"></script>
 <script nonce="__NONCE__">
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -397,8 +398,11 @@ async function submit(form, body){
   catch (e) { err.textContent = e.message; } finally { btn.disabled = false; }
 }
 $('payForm').onsubmit = e => { e.preventDefault(); const f = e.target;
+  if (!aqFields(f)) return;
+  if (f.to.value <= f.from.value) return aqFieldFocus(f.to, 'The end must be after the start.');
   submit(f, { kind: 'manual', plan: f.plan.value, cycle: f.cycle.value, amountPhp: Number(f.amount.value), startsAt: fromLocal(f.from.value), endsAt: fromLocal(f.to.value), reference: f.reference.value, note: f.note.value }); };
 $('compForm').onsubmit = e => { e.preventDefault(); const f = e.target;
+  if (!aqFields(f)) return;
   submit(f, { kind: 'comp', plan: f.plan.value, days: Number(f.days.value), note: f.note.value }); };
 
 // ---------- Payments and sign-ups ----------

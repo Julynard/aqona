@@ -235,7 +235,6 @@ export async function handleAppApi(request: Request, env: Env, auth: Auth, sessi
 
   if (p === "/api/app/onboard" && request.method === "POST") {
     const businessName = cleanName(body.businessName);
-    const yourName = cleanName(body.yourName);
     if (!businessName) return json({ error: "Please enter your business or queue name." }, 400);
     const kind = body.kind === undefined ? "other" : parseKind(body.kind);
     if (!kind) return json({ error: "Pick what kind of place it is." }, 400);
@@ -243,7 +242,6 @@ export async function handleAppApi(request: Request, env: Env, auth: Auth, sessi
     // Optional free Wi-Fi from the "Your shop" step: refused before anything is created.
     const wifi = onboardingWifi(body.wifi);
     if (!wifi.ok) return json({ error: wifi.error }, 400);
-    if (yourName && yourName !== session.user.name) await auth.api.updateUser({ body: { name: yourName }, headers: request.headers });
     const createOrganization = (auth.api as unknown as { createOrganization: CreateOrganization }).createOrganization;
     const org = await createOrganization({ body: { name: businessName, slug: `ws-${crypto.randomUUID()}` }, headers: request.headers });
     if (!org) return json({ error: "Could not create the workspace." }, 500);
@@ -252,6 +250,14 @@ export async function handleAppApi(request: Request, env: Env, auth: Auth, sessi
     // workspace"), so the owner goes on and sets the counter up again from the dashboard's Home.
     const q = await newQueue(env, org.id, businessName, wifi.wifi);
     return json({ workspaceId: org.id, slug: q ? q.slug : null });
+  }
+
+  // Your own name (Account).
+  if (p === "/api/app/name" && request.method === "POST") {
+    const name = cleanName(body.name);
+    if (!name) return json({ error: "Type your name." }, 400);
+    if (name !== session.user.name) await auth.api.updateUser({ body: { name }, headers: request.headers });
+    return json({ ok: true, name });
   }
 
   // What kind of place (D9), changed later in Settings. Owner only.

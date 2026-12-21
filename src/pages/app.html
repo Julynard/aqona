@@ -122,7 +122,6 @@
   .signedas{display:flex;align-items:center;gap:4px;min-width:0;font-size:14px;color:var(--soft)}
   .signedas .who{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
   .signedas b{color:var(--ink)}.signedas .linkbtn{min-height:44px;font-size:14px;flex:none}
-  #invMsg:empty{display:none}
   .onbhead{text-align:center}.onbhead .sub{margin-top:8px;font-size:16px}
   .plans{display:flex;flex-wrap:wrap;gap:20px;justify-content:center}
   .plancard{position:relative;width:280px;text-align:left;font:inherit;color:var(--ink);cursor:pointer;background:#fff;border:2px solid var(--ink);border-radius:8px;padding:22px;display:flex;flex-direction:column;gap:10px}
@@ -160,9 +159,7 @@
   .check{display:flex;align-items:center;gap:10px;font-size:15px;min-height:44px}.check input{width:22px;height:22px;margin:0;flex:none;accent-color:var(--accent)}
   .onbcard label.check{margin-top:2px}
   .obwifi{display:flex;flex-direction:column;gap:10px;padding:16px;background:#fff;border:2px solid var(--ink);border-radius:6px}
-  .obwifi .warn{padding:10px 12px;background:var(--hi);border:2px solid var(--ink);border-radius:6px;font-size:13px;font-weight:600;line-height:1.45}
-  .obwifi .note{font-size:13px;line-height:1.5;color:var(--soft)}
-  .counterbox{margin-top:8px;padding:14px 16px;background:#fff;border:2px dashed #9AA6B2;border-radius:6px;font-size:14px;line-height:1.5;overflow-wrap:anywhere}
+  .obwifi .warn{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;background:var(--hi);border:2px solid var(--ink);border-radius:6px;font-size:13px;font-weight:600;line-height:1.45}
   .linkbox{margin-top:6px;padding:14px 16px;background:var(--ground);border-radius:6px;display:flex;align-items:center;justify-content:space-between;gap:12px}
   .linkbox>span{font-size:14px;line-height:1.45}
   .invrow{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 12px;padding:12px 0;border-top:1px dashed #CBD0D6}
@@ -250,40 +247,34 @@
         <div class="notice hide" id="planNotice" role="alert"></div>
         <button class="btn acc" style="min-width:240px" data-click="onbStep" data-step="2">Continue with Free</button>
       </div>
-      <form id="onboard" class="onbcard paper hide" data-submit="onboard">
-        <div id="kindLbl" style="font-size:14px;font-weight:700">What kind of place is it?</div>
-        <div class="kinds" id="kinds" role="group" aria-labelledby="kindLbl"></div>
-        <h1 id="nameHead" style="margin-top:8px">What's your place called?</h1>
+      <form id="onboard" class="onbcard paper hide" data-submit="onboard" novalidate>
+        <h1>What's your place called?</h1>
         <div class="sub" style="margin:0;font-size:15px">Customers see this on their ticket.</div>
-        <label for="biz">Name</label>
-        <input id="biz" class="field" maxlength="60" required placeholder="Ana's Milk Tea" autocomplete="organization">
-        <label for="you">Owner name</label>
-        <input id="you" class="field" maxlength="60" placeholder="Ana Reyes" autocomplete="name">
-        <div class="counterbox">We'll make your first counter for you: <b>Counter 1</b>.<br>Its QR opens <b id="slugPreview"></b></div>
+        <label for="biz">Name<span class="req" aria-hidden="true">*</span></label>
+        <input id="biz" class="field" maxlength="60" required data-need="Type your place's name." placeholder="Ana's Milk Tea" autocomplete="organization">
+        <div id="kindLbl" style="font-size:14px;font-weight:700;margin-top:6px">What kind of place is it?</div>
+        <div class="kinds" id="kinds" role="group" aria-labelledby="kindLbl"></div>
         <label class="check"><input type="checkbox" id="obWifiOn" data-change="obWifi">We have free Wi-Fi for customers</label>
         <div id="obWifiBox" class="obwifi hide">
-          <div class="note">Customers without mobile data scan a small Wi-Fi code first, then join the queue. You can change this later in Settings.</div>
-          <div class="warn">Use a guest network, never your main one. Anyone who scans the code can see the password.</div>
-          <label for="obSsid">Wi-Fi name</label>
-          <input id="obSsid" class="field" maxlength="32" autocomplete="off" placeholder="AnasMilkTea-Guest">
-          <label for="obPass">Password</label>
-          <div class="row" style="flex-wrap:nowrap"><input id="obPass" class="field" type="password" maxlength="63" autocomplete="off" placeholder="At least 8 characters" style="flex:1;min-width:0">
+          <div class="warn"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/></svg><span>Use a guest network, never your main one. Anyone who scans the code can see the password.</span></div>
+          <label for="obSsid">Wi-Fi name<span class="req" aria-hidden="true">*</span></label>
+          <input id="obSsid" class="field" required data-need="Type the Wi-Fi name." maxlength="32" autocomplete="off" placeholder="AnasMilkTea-Guest">
+          <label for="obPass">Password<span id="obPassReq"><span class="req" aria-hidden="true">*</span></span></label>
+          <div class="row" data-f style="flex-wrap:nowrap"><input id="obPass" class="field" type="password" required data-need="Type the Wi-Fi password." minlength="8" data-bad="Wi-Fi passwords have at least 8 characters." maxlength="63" autocomplete="off" placeholder="At least 8 characters" style="flex:1;min-width:0">
             <button type="button" class="btn" id="obPassShow" data-click="toggleObPass">Show</button></div>
           <label class="check"><input type="checkbox" id="obOpen" data-change="obWifi">No password (open network)</label>
-          <label class="check"><input type="checkbox" id="obStable" checked data-change="obWifi">The password stays the same</label>
-          <div class="note" id="obWifiWhere"></div>
         </div>
-        <div class="row" style="justify-content:space-between;margin-top:6px"><button type="button" class="linkbtn" data-click="onbStep" data-step="1">Back</button>
-          <span class="row"><span class="msg bad" id="onboardMsg" role="alert"></span><button class="btn acc" id="onboardBtn">Continue</button></span></div>
+        <div class="msg bad" id="onboardMsg" role="alert" style="min-height:0"></div>
+        <div class="row" style="justify-content:space-between"><button type="button" class="linkbtn" data-click="onbStep" data-step="1">Back</button>
+          <button class="btn acc" id="onboardBtn">Continue</button></div>
       </form>
       <div id="onb3" class="onbcard hide">
         <h1>Who helps at the counter?</h1>
         <div class="sub" style="margin:0;font-size:15px">Staff notify customers and mark orders done. Only you can add or remove staff. Free includes 2.</div>
         <label for="invEmail">Their email</label>
-        <form class="row" style="flex-wrap:nowrap" data-submit="onbInvite">
-          <input id="invEmail" class="field" type="email" placeholder="name@example.com" autocomplete="off" style="flex:1">
+        <form class="row" data-f style="flex-wrap:nowrap" data-submit="onbInvite" novalidate>
+          <input id="invEmail" class="field" type="email" required data-need="Type their email first." placeholder="name@example.com" autocomplete="off" style="flex:1">
           <button class="btn ink" id="invBtn">Invite</button></form>
-        <div class="msg bad" id="invMsg" role="alert"></div>
         <div id="invList"></div>
         <div class="linkbox" id="linkBox"><span><b id="linkTitle">Or send the link yourself</b><br><span style="color:var(--soft)" id="linkNote">Paste it in Messenger or WhatsApp. Works for 7 days.</span></span>
           <button type="button" class="iconbtn" id="linkCopy" title="Copy invite link" aria-label="Copy invite link"></button></div>
@@ -299,6 +290,7 @@
 </div>
 
 <script nonce="__NONCE__" src="/modal.js"></script>
+<script nonce="__NONCE__" src="/fields.js"></script>
 <script nonce="__NONCE__">
 const ACTIONS = {
   signOut,
@@ -312,6 +304,7 @@ const ACTIONS = {
   payNow,
   setRenew: el => setRenew(el.dataset.on === '1'),
   startCheckout,
+  saveName: (el, e) => saveName(e),
   deleteAccount: (el, e) => deleteAccount(e),
 };
 // Buttons, fields and forms name the action they run (data-click, data-change, data-input, data-submit);
@@ -350,7 +343,6 @@ const applyWord = () => document.querySelectorAll('[data-word]').forEach(el => {
 function pickKind(k){
   KIND = KINDS.some(x => x[0] === k) ? k : 'other';
   document.querySelectorAll('#kinds .kind').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.kind === KIND)));
-  $('nameHead').textContent = "What's your " + W() + ' called?';
   applyWord();
 }
 // The counter someone opens to: the one the owner picked for them (staff), else the first.
@@ -372,13 +364,16 @@ async function api(path, opts = {}){
   return d;
 }
 
-async function load(){
-  me = await api('/me');
+function showWho(){
   const label = me.user.name || me.user.email;
   $('whoName').textContent = label;
   $('menuName').textContent = me.user.name || '';
-  setMenuEmail(me.user.email);
   $('avatar').textContent = label.split(/\s+/).map(w => w[0]).join('').slice(0, 2).toUpperCase();
+}
+async function load(){
+  me = await api('/me');
+  showWho();
+  setMenuEmail(me.user.email);
   // Onboarding keeps its step in the address (#setup-plan / #setup-shop / #setup-team), so a refresh stays on it.
   const step = location.hash.slice(1);
   // An admin with no shop and no invite belongs on the admin screen, not in shop set-up (#setup-… still opens it).
@@ -571,7 +566,6 @@ function showOnboarding(n = 1){
   // Onboarding top bar: who is signed in and Sign out, nothing else.
   $('acct').classList.add('hide'); $('signedAs').classList.remove('hide'); $('signedEmail').textContent = me.user.email;
   $('tab-home').classList.add('hide'); $('tab-account').classList.add('hide'); $('tab-billing').classList.add('hide');
-  $('you').value = me.user.name || '';
   renderInvited($('invitedBox'), ' Or set up your own below.');
   $('kinds').innerHTML = KINDS.map(k => '<button type="button" class="kind" data-click="pickKind" data-kind="' + k[0] + '" aria-pressed="false">' + esc(k[1]) + '</button>').join('');
   pickKind(KIND);
@@ -581,14 +575,7 @@ function showOnboarding(n = 1){
     $('planNotice').classList.toggle('hide', !paid);
   });
   $('linkCopy').innerHTML = COPY; $('linkCopy').onclick = copyInviteLink;
-  $('biz').oninput = showSlug; showSlug();
   onbStep(n);
-}
-// The address the first counter's QR will open (the server adds a short suffix if it's taken).
-function showSlug(){
-  const slug = $('biz').value.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
-    .replace(/['’]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 35).replace(/-+$/g, '');
-  $('slugPreview').textContent = location.host + '/q/' + (slug || 'your-place');
 }
 function onbStep(n){
   $('onb1').classList.toggle('hide', n !== 1); $('onboard').classList.toggle('hide', n !== 2); $('onb3').classList.toggle('hide', n !== 3);
@@ -599,22 +586,22 @@ function onbStep(n){
   if (n === 2) $('biz').focus();
   if (n === 3) $('invEmail').focus();
 }
-// Free Wi-Fi on the "Your place" step: off by default; the fields show only when ticked.
+// Free Wi-Fi on the "Your place" step: off by default; the fields show only when ticked. Whether the password changes
+// (so the code stays off the printed poster) is a choice in Settings; here it counts as staying the same.
 function obWifi(){
   const on = $('obWifiOn').checked, open = $('obOpen').checked;
   $('obWifiBox').classList.toggle('hide', !on);
-  $('obPass').disabled = open; $('obPassShow').disabled = open; $('obStable').disabled = open;
-  if (open) $('obStable').checked = true;
-  $('obWifiWhere').textContent = open || $('obStable').checked
-    ? 'The Wi-Fi code goes on your printed poster and the display screen.'
-    : 'Display screen only. A printed code would stop working when the password changes.';
+  $('obPass').disabled = open; $('obPassShow').disabled = open; $('obPassReq').classList.toggle('hide', open);
+  if (open) aqField($('obPass'), '');
 }
 async function onboard(e){
   if (e) e.preventDefault();
-  $('onboardBtn').disabled = true; $('onboardMsg').textContent = '';
-  const wifi = $('obWifiOn').checked ? { ssid: $('obSsid').value, pass: $('obPass').value, open: $('obOpen').checked, stable: $('obStable').checked } : null;
+  $('onboardMsg').textContent = '';
+  if (!aqFields($('onboard'))) return;
+  $('onboardBtn').disabled = true;
+  const wifi = $('obWifiOn').checked ? { ssid: $('obSsid').value, pass: $('obPass').value, open: $('obOpen').checked } : null;
   try {
-    newShop = await api('/onboard', { method: 'POST', body: JSON.stringify({ businessName: $('biz').value, yourName: $('you').value, wifi, kind: KIND }) });
+    newShop = await api('/onboard', { method: 'POST', body: JSON.stringify({ businessName: $('biz').value, wifi, kind: KIND }) });
     $('onboardBtn').disabled = false;
     onbStep(3);
   } catch(err) { $('onboardMsg').textContent = err.message; $('onboardBtn').disabled = false; }
@@ -625,13 +612,14 @@ async function onbInvite(e){
 }
 // Invites the email in the field; returns the invite, or null (the reason shows under the field).
 async function inviteTyped(){
-  $('invMsg').textContent = ''; $('invBtn').disabled = true; $('linkCopy').disabled = true;
+  if (!aqFields($('invEmail').form)) return null;
+  $('invBtn').disabled = true; $('linkCopy').disabled = true;
   let d = null;
   try {
     d = await api('/invites', { method: 'POST', body: JSON.stringify({ workspaceId: newShop.workspaceId, email: $('invEmail').value }) });
     $('invEmail').value = '';
     addInvite(d);
-  } catch(err) { $('invMsg').textContent = err.message; }
+  } catch(err) { aqField($('invEmail'), err.message); }
   $('invBtn').disabled = false; $('linkCopy').disabled = false;
   return d;
 }
@@ -642,7 +630,7 @@ async function copyInviteLink(){
   const note = 'Paste it in Messenger or WhatsApp. Works for 7 days.';
   if ($('invEmail').value.trim()) { const d = await inviteTyped(); if (d) copyText(d.link, $('linkNote'), note); return; }
   if (lastInvite) return copyText(lastInvite.link, $('linkNote'), note);
-  $('invMsg').textContent = 'Type their email first, then tap copy.'; $('invEmail').focus();
+  aqFieldFocus($('invEmail'), 'Type their email first, then tap copy.');
 }
 // One row per invite; the box below copies the newest invite's link (Free allows 2 staff, so at most 2 rows).
 function addInvite(d){
@@ -785,9 +773,10 @@ function render(){
     '<div><h1>Account</h1><div class="sub">Signed in with ' + esc(me.user.email) + '</div></div>' +
     '<div class="card">' +
       '<div class="sec"><h2>Your details</h2>' +
-        '<label for="accName">Name</label><input id="accName" class="field" readonly value="' + esc(me.user.name || '') + '">' +
+        '<form data-submit="saveName" novalidate style="display:flex;flex-direction:column;gap:inherit"><label for="accName">Name<span class="req" aria-hidden="true">*</span></label>' +
+        '<div class="row" data-f style="flex-wrap:nowrap"><input id="accName" class="field" style="flex:1;min-width:0" required maxlength="60" autocomplete="name" data-need="Type your name." value="' + esc(me.user.name || '') + '"><button class="btn" id="accSave">Save</button></div></form>' +
         '<label for="accEmail">Email</label><input id="accEmail" class="field" readonly value="' + esc(me.user.email) + '">' +
-        '<div class="sub" style="margin:0">These come from the account you signed in with.</div></div>' +
+        '<div class="sub" style="margin:0">Your email comes from the account you signed in with.</div></div>' +
       '<div class="sec"><h2>Your ' + WS_WORD() + 's</h2>' +
         me.workspaces.map(w => '<div class="row" style="justify-content:space-between"><span><b>' + esc(w.name) + '</b> <span class="sub" style="margin:0">· ' +
           (w.queues[0] ? esc(counterName(w.queues[0])) : 'No counter') + '</span></span><span class="role' + (w.role === 'owner' ? ' owner' : '') + '">' + (w.role === 'owner' ? 'Owner' : 'Staff') + '</span></div>').join('') +
@@ -798,10 +787,10 @@ function render(){
       owned.map(w => w.queues.map(qq => '<div class="riskrow"><b>Delete “' + esc(qq.name) + '”</b>' +
         '<div class="sub" style="margin:0">Removes its QR address, every ticket and all its settings. Printed QR codes stop working.</div>' +
         '<div><button class="btn danger" data-del="' + esc(qq.id) + '" data-name="' + esc(qq.name) + '">Delete this counter</button></div></div>').join('')).join('') +
-      '<form class="riskrow" data-submit="deleteAccount"><b>Delete my account</b>' +
+      '<form class="riskrow" data-submit="deleteAccount" novalidate><b>Delete my account</b>' +
         '<div class="sub" style="margin:0">Deletes your account, your ' + W() + ', every counter in it and all their data. This cannot be undone.</div>' +
-        '<label for="confirmDel">Type DELETE to confirm</label>' +
-        '<div class="row"><input id="confirmDel" class="field" style="max-width:220px" autocomplete="off"><button class="btn danger">Delete my account</button></div>' +
+        '<label for="confirmDel">Type DELETE to confirm<span class="req" aria-hidden="true">*</span></label>' +
+        '<div class="row" data-f><input id="confirmDel" class="field" required style="max-width:220px" autocomplete="off"><button class="btn danger">Delete my account</button></div>' +
         '<span class="msg bad" id="delMsg" role="alert"></span></form>' +
     '</div></details>';
 
@@ -822,9 +811,21 @@ async function deleteQueue(id, name){
   if (await aqConfirm({ tone: 'danger', icon: 'trash', kicker: 'Delete a counter', title: 'Delete "' + name + '"?', body: 'Its QR address, every ticket and all its settings are removed. Printed QR codes stop working.', strong: 'This cannot be undone.', primary: 'Delete counter', busyLabel: 'Deleting…',
     action: () => api('/queues/' + id, { method: 'DELETE' }) })) await load();
 }
+// The name staff and Aqona see for this person (never shown to customers).
+async function saveName(e){
+  e.preventDefault();
+  if (!aqFields(e.target)) return;
+  const btn = $('accSave'); btn.disabled = true;
+  try {
+    me.user.name = (await api('/name', { method: 'POST', body: JSON.stringify({ name: $('accName').value }) })).name;
+    $('accName').value = me.user.name; showWho();
+    btn.textContent = 'Saved'; setTimeout(() => { btn.textContent = 'Save'; }, 1500);
+  } catch(err) { aqField($('accName'), err.message); }
+  btn.disabled = false;
+}
 async function deleteAccount(e){
   e.preventDefault();
-  if ($('confirmDel').value.trim() !== 'DELETE') { $('delMsg').textContent = 'Type DELETE to confirm.'; return; }
+  if ($('confirmDel').value.trim() !== 'DELETE') { aqFieldFocus($('confirmDel'), 'Type DELETE, in capital letters.'); return; }
   try { await api('/account', { method: 'DELETE', body: JSON.stringify({ confirm: 'DELETE' }) }); location.href = '/'; }
   catch(err) { $('delMsg').textContent = err.message; }
 }

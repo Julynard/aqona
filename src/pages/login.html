@@ -32,6 +32,7 @@
   input{margin-top:8px;font:inherit;font-size:17px;color:var(--ink);height:54px;padding:0 14px;border:2px solid var(--ink);border-radius:4px;background:#fff;width:100%}
   input:focus-visible,button:focus-visible,a:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
   #code{font-family:Anton,Impact,sans-serif;font-size:40px;letter-spacing:.4em;text-align:center;height:72px;padding:0 0 0 .4em}
+  form .fe{margin-top:10px}
   .err{margin-top:10px;font-size:14px;font-weight:700;color:#B42318}.err:empty{display:none}
   .row{display:flex;justify-content:space-between;align-items:center;margin-top:14px;font-size:14px}
   .linkbtn{font:inherit;font-weight:700;min-height:44px;border:0;background:none;color:var(--ink);text-decoration:underline;padding:0;cursor:pointer}
@@ -51,19 +52,19 @@
     <div class="top">
       <div class="eyebrow"><span id="entrance">Staff entrance</span><span>Admit one</span></div>
 
-      <form id="stepEmail" data-submit="sendCode">
+      <form id="stepEmail" data-submit="sendCode" novalidate>
         <h1 id="title">Sign in or<br>sign up</h1>
         <p id="intro">For owners and staff. New here? We'll set it up next.</p>
         <button type="button" class="google hide" id="googleBtn" data-click="google"><svg width="20" height="20" viewBox="0 0 18 18" aria-hidden="true"><path fill="#4285F4" d="M17.64 9.2c0-.637-.057-1.251-.164-1.84H9v3.481h4.844a4.14 4.14 0 0 1-1.796 2.716v2.258h2.908c1.702-1.567 2.684-3.875 2.684-6.615z"/><path fill="#34A853" d="M9 18c2.43 0 4.467-.806 5.956-2.18l-2.908-2.259c-.806.54-1.837.86-3.048.86-2.344 0-4.328-1.584-5.036-3.711H.957v2.332A8.997 8.997 0 0 0 9 18z"/><path fill="#FBBC05" d="M3.964 10.71A5.41 5.41 0 0 1 3.682 9c0-.593.102-1.17.282-1.71V4.958H.957A8.996 8.996 0 0 0 0 9c0 1.452.348 2.827.957 4.042l3.007-2.332z"/><path fill="#EA4335" d="M9 3.58c1.321 0 2.508.454 3.44 1.345l2.582-2.58C13.463.891 11.426 0 9 0A8.997 8.997 0 0 0 .957 4.958L3.964 7.29C4.672 5.163 6.656 3.58 9 3.58z"/></svg>Continue with Google</button>
+        <div class="err" id="googleErr" role="alert"></div>
         <div id="emailPart" class="hide">
           <div class="or" id="orLine"><span></span>or use your email<span></span></div>
-          <label for="email">Email</label>
-          <input id="email" type="email" inputmode="email" autocomplete="email" required>
+          <label for="email">Email<span class="req" aria-hidden="true">*</span></label>
+          <input id="email" type="email" inputmode="email" autocomplete="email" required data-need="Type your email.">
           <div id="ts"></div>
           <button class="btn" id="sendBtn" style="margin-top:12px">Email me a code</button>
         </div>
         <p id="noMethods" class="hide"><b>Sign-in isn't open yet.</b> We're setting up sign-in for this site. Please check back soon.</p>
-        <div class="err" id="emailErr" role="alert"></div>
       </form>
 
       <div id="notAdmin" class="hide">
@@ -73,13 +74,12 @@
         <p style="margin-top:14px"><a href="/app" style="font-weight:700">Go to my counter instead</a></p>
       </div>
 
-      <form id="stepCode" class="hide" data-submit="checkCode">
+      <form id="stepCode" class="hide" data-submit="checkCode" novalidate>
         <h1 class="small">Check your email</h1>
         <p>We sent a 6-digit code to <b id="sentTo"></b>. It works for 10 minutes.</p>
-        <label for="code" style="margin-top:22px;display:block">6-digit code</label>
-        <input id="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" required>
+        <label for="code" style="margin-top:22px;display:block">6-digit code<span class="req" aria-hidden="true">*</span></label>
+        <input id="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="\s*[0-9]{6}\s*" required data-need="Type the code from the email." data-bad="The code has 6 digits.">
         <button class="btn" id="codeBtn" style="margin-top:12px">Continue</button>
-        <div class="err" id="codeErr" role="alert"></div>
         <div class="row">
           <button type="button" class="linkbtn" data-click="backToEmail">Use another email</button>
           <button type="button" class="linkbtn" id="resendBtn" data-click="resend" disabled>Resend in 1:00</button>
@@ -94,6 +94,7 @@
   </div>
   <div class="foot"><a href="/about">About</a><a href="/privacy">Privacy notice</a><a href="/">Home</a></div>
 </div>
+<script nonce="__NONCE__" src="/fields.js"></script>
 <script nonce="__NONCE__">
 const ACTIONS = {
   sendCode: (el, e) => sendCode(e),
@@ -157,7 +158,7 @@ renderTurnstile();
 const googleError = new URLSearchParams(location.search).get('error');
 if (googleError) {
   const other = METHODS.email ? ' Or use your email below.' : '';
-  $('emailErr').textContent = (googleError === 'access_denied'
+  $('googleErr').textContent = (googleError === 'access_denied'
     ? 'Google sign-in was cancelled. Tap Continue with Google to try again.'
     : 'Google sign-in didn\'t work. Please try again.') + other;
   const u = new URL(location.href);
@@ -166,12 +167,12 @@ if (googleError) {
 }
 
 async function google(){
-  $('emailErr').textContent = '';
+  $('googleErr').textContent = '';
   try {
     const r = await post('/sign-in/social', { provider: 'google', callbackURL: NEXT, errorCallbackURL: MODE.admin ? '/admin/login' : '/login?next=' + encodeURIComponent(NEXT) });
     const d = await r.json();
     if (d.url) location.href = d.url; else throw new Error();
-  } catch(e) { $('emailErr').textContent = 'Google sign-in is not available right now. Please try again.'; }
+  } catch(e) { $('googleErr').textContent = 'Google sign-in is not available right now. Please try again.'; }
 }
 
 let email = '', resendTimer = null;
@@ -184,13 +185,14 @@ async function requestCode(){
 }
 async function sendCode(e){
   e.preventDefault();
+  if (!aqFields(e.target)) return;
   email = $('email').value.trim();
-  $('emailErr').textContent = ''; $('sendBtn').disabled = true; $('sendBtn').textContent = 'Sending…';
+  $('sendBtn').disabled = true; $('sendBtn').textContent = 'Sending…';
   try { await requestCode(); }
-  catch(err) { $('emailErr').textContent = err.message; $('sendBtn').disabled = false; $('sendBtn').textContent = 'Email me a code'; return; }
+  catch(err) { aqField($('email'), err.message); $('sendBtn').disabled = false; $('sendBtn').textContent = 'Email me a code'; return; }
   $('sendBtn').disabled = false; $('sendBtn').textContent = 'Email me a code';
   $('sentTo').textContent = email;
-  show('stepEmail', false); show('stepCode', true); $('code').value = ''; $('code').focus();
+  show('stepEmail', false); show('stepCode', true); $('code').value = ''; aqField($('code'), ''); $('code').focus();
   startResendCountdown();
 }
 function startResendCountdown(){
@@ -204,20 +206,21 @@ function startResendCountdown(){
   tick(); resendTimer = setInterval(tick, 1000);
 }
 async function resend(){
-  $('codeErr').textContent = '';
-  try { await requestCode(); startResendCountdown(); } catch(err) { $('codeErr').textContent = err.message; }
+  aqField($('code'), '');
+  try { await requestCode(); startResendCountdown(); } catch(err) { aqField($('code'), err.message); }
 }
 function backToEmail(){ show('stepCode', false); show('stepEmail', true); $('email').focus(); }
 async function checkCode(e){
   e.preventDefault();
-  $('codeErr').textContent = ''; $('codeBtn').disabled = true; $('codeBtn').textContent = 'Checking…';
+  if (!aqFields(e.target)) return;
+  $('codeBtn').disabled = true; $('codeBtn').textContent = 'Checking…';
   try {
     const r = await post('/sign-in/email-otp', { email, otp: $('code').value.trim() });
     if (r.status === 429) throw new Error('Too many tries. Please wait a minute.');
     if (!r.ok) throw new Error('That code is wrong or has expired. Check it, or tap Resend code.');
     location.href = NEXT;
   } catch(err) {
-    $('codeErr').textContent = err.message && !/fetch/i.test(err.message) ? err.message : 'No connection. Please try again.';
+    aqField($('code'), err.message && !/fetch/i.test(err.message) ? err.message : 'No connection. Please try again.');
     $('codeBtn').disabled = false; $('codeBtn').textContent = 'Continue';
   }
 }

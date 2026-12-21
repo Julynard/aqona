@@ -171,7 +171,7 @@ check("onboarding with an unknown kind of place is refused (400), nothing made",
   ((await (await site("/api/app/me", cookieA)).json()) as { workspaces: unknown[] }).workspaces.length === 0, String(badKind.status));
 const badWifi = await site("/api/app/onboard", cookieA, { method: "POST", body: JSON.stringify({ businessName: `Smoke Shop ${run}`, wifi: { ssid: "Guest", pass: "short" } }) });
 check("onboarding with a too-short Wi-Fi password is refused (400)", badWifi.status === 400, String(badWifi.status));
-const onboardA = await (await site("/api/app/onboard", cookieA, { method: "POST", body: JSON.stringify({ businessName: `Smoke Shop ${run}`, yourName: "Ana" }) })).json() as { slug: string; workspaceId: string };
+const onboardA = await (await site("/api/app/onboard", cookieA, { method: "POST", body: JSON.stringify({ businessName: `Smoke Shop ${run}` }) })).json() as { slug: string; workspaceId: string };
 check("Start free creates a workspace and its queue", /^smoke-shop-/.test(onboardA.slug ?? ""), JSON.stringify(onboardA));
 await site("/api/app/onboard", cookieB, { method: "POST", body: JSON.stringify({ businessName: `Other Shop ${run}`, kind: "clinic" }) });
 Q = `/q/${onboardA.slug}`;
@@ -183,6 +183,9 @@ check("pick page with one counter goes straight to its take-a-number page", one.
 check("the print kit has no all-counters QR with one counter", (await pageText("/qr")).includes("const COUNTERS = 1;"));
 const signedInHome = await (await site("/", cookieA)).text();
 check("signed-in home page: placeholders filled", signedInHome.includes("Open dashboard") && !signedInHome.includes("__ORIGIN__"));
+check("Account: changing your own name", ((await (await site("/api/app/name", cookieA, { method: "POST", body: JSON.stringify({ name: " Ana " }) })).json()) as { name?: string }).name === "Ana" &&
+  ((await (await site("/api/app/me", cookieA)).json()) as { user: { name: string } }).user.name === "Ana");
+check("Account: an empty name is refused (400)", (await site("/api/app/name", cookieA, { method: "POST", body: JSON.stringify({ name: "  " }) })).status === 400);
 check("onboarding twice is refused", (await site("/api/app/onboard", cookieA, { method: "POST", body: JSON.stringify({ businessName: "Again" }) })).status === 409);
 const second = await site("/api/app/queues", cookieA, { method: "POST", body: JSON.stringify({ workspaceId: onboardA.workspaceId, name: "Counter 2" }) });
 check("Free plan: a second queue needs an upgrade (402)", second.status === 402, String(second.status));

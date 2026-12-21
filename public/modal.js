@@ -38,6 +38,7 @@
 .aqm input{font:inherit;font-size:16px;font-weight:600;min-height:48px;padding:0 12px;width:100%;box-sizing:border-box;border:2px solid #0A2A4A;border-radius:6px;background:#fff;color:#0A2A4A;outline:none}
 .aqm input:focus{border-color:#0B6FB8;box-shadow:0 0 0 3px rgba(11,111,184,.28)}
 .aqm input[readonly]{background:#F6F7F9}
+.aqm .aqm-fl.need::after{content:' *';color:#B42318}
 .aqm .aqm-hint{font-size:13px;font-weight:400;line-height:1.4;color:#4B5563}
 .aqm .aqm-e{display:flex;gap:8px;align-items:flex-start;padding:10px 12px;border-radius:6px;background:#FEE4E2;color:#912018;font-size:14px;font-weight:600;line-height:1.4}
 .aqm .aqm-btns{display:flex;justify-content:flex-end;gap:10px;margin-top:4px}
@@ -91,7 +92,7 @@
       if (o.strong) { const b = document.createElement('b'); b.textContent = (o.body ? ' ' : '') + o.strong; body.appendChild(b); }
       body.classList.toggle('aqm-hide', !o.body && !o.strong);
       q('.aqm-f').classList.toggle('aqm-hide', !field);
-      q('.aqm-fl').textContent = o.label || '';
+      q('.aqm-fl').textContent = o.label || ''; q('.aqm-fl').classList.toggle('need', kind === 'ask');
       q('.aqm-hint').textContent = o.hint || ''; q('.aqm-hint').classList.toggle('aqm-hide', !o.hint);
       input.value = o.value == null ? '' : String(o.value);
       input.placeholder = o.placeholder || '';
