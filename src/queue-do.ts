@@ -9,7 +9,7 @@ import { sendPush } from "./push.ts";
 import { latestInOrder } from "./push-order.ts";
 import type { VapidKeys } from "./push.ts";
 import { localDate, mergeDay } from "./reports.ts";
-import { ACTIONS_LOGGED, ACTOR_HEADER, decodeActor } from "./activity.ts";
+import { ACTIONS_LOGGED, ACTOR_HEADER, EVENT_DATES, decodeActor } from "./activity.ts";
 import { nextWindowsPlan, parseLimitHeader, WINDOWS_HEADER } from "./windows.ts";
 import { parseWordsHeader, WORDS_HEADER } from "./place-kind.ts";
 import type { EventKind, LogEvent } from "./activity.ts";
@@ -23,6 +23,9 @@ const MAX_BODY = 10_000;
 const MAX_SOCKETS_PER_TICKET = 3;
 const MAX_DISPLAY_SOCKETS = 10;
 const DAYS_KEPT = 400; // Reports go back about a year
+// A phone's page opening or closing reaches the staff screens at most once in this time. After a deploy a full
+// counter's 999 phones reconnect within seconds; the whole list for each of them was about 170 MB per staff screen.
+const PRESENCE_MS = 1000;
 
 const json = (obj: unknown, status = 200): Response => new Response(JSON.stringify(obj), { status, headers: { "Content-Type": "application/json" } });
 
@@ -46,6 +49,7 @@ export class QueueDO extends DurableObject<Env> {
   #alerts = latestInOrder(); // one lock-screen alert at a time per ticket, in Notify order (src/push-order.ts)
   deleted = false; // set by /internal/wipe: the queue was deleted and its storage cleared
   initialized: boolean; // false until /internal/init has saved this queue's state
+  #presenceTimer: ReturnType<typeof setTimeout> | null = null;
   off: boolean; // Aqona turned the shop off (set by /internal/off, cleared by /internal/on)
 
   constructor(ctx: DurableObjectState, env: Env) {
@@ -126,18 +130,25 @@ export class QueueDO extends DurableObject<Env> {
 
   #send(ws: WebSocket, msg: unknown): void { try { ws.send(JSON.stringify(msg)); } catch {} }
   #broadcastStaff(): void {
-    const sockets = this.ctx.getWebSockets("staff");
-    if (sockets.length) {
-      const msg = this.staffState();
-      for (const ws of sockets) this.#send(ws, msg);
-    }
+    this.#sendStaff();
     this.#broadcastDisplay(); // every change staff see can change what the TV shows
   }
-  #broadcastDisplay(): void {
-    const sockets = this.ctx.getWebSockets("display");
+  #sendStaff(): void {
+    if (this.#presenceTimer) { clearTimeout(this.#presenceTimer); this.#presenceTimer = null; } // this one covers it
+    this.#sendAll(this.ctx.getWebSockets("staff"), () => this.staffState());
+  }
+  /** Only whether a phone's page is open changed (the TV doesn't show that): soon, together with any others. */
+  #presenceChanged(): void {
+    this.#presenceTimer ??= setTimeout(() => { this.#presenceTimer = null; this.#sendStaff(); }, PRESENCE_MS);
+  }
+  /** The same message to several screens, written out once. */
+  #sendAll(sockets: WebSocket[], message: () => unknown): void {
     if (!sockets.length) return;
-    const msg = this.core.displayView();
-    for (const ws of sockets) this.#send(ws, msg);
+    const text = JSON.stringify(message());
+    for (const ws of sockets) try { ws.send(text); } catch {}
+  }
+  #broadcastDisplay(): void {
+    this.#sendAll(this.ctx.getWebSockets("display"), () => this.core.displayView());
   }
   #customerMsg(id: string) { return { type: "status", ...this.core.customerView(id, Date.now()) }; }
 
@@ -169,7 +180,8 @@ export class QueueDO extends DurableObject<Env> {
   #applyReset(clearedIds: string[] | null, actor = ""): void {
     if (!clearedIds) { this.#save(); return; }
     this.#log(actor ? "newday" : "autoreset", null, actor);
-    this.sql.exec("DELETE FROM events WHERE at < ?", Date.now() - DAYS_KEPT * 86_400_000);
+    // By date, not by `at`: the index starts with the date, so this doesn't read a year of events every day.
+    this.sql.exec("DELETE FROM events WHERE date < ?", new Date(Date.now() - DAYS_KEPT * 86_400_000).toISOString().slice(0, 10));
     this.#save();
     for (const id of clearedIds) {
       for (const ws of this.ctx.getWebSockets("t:" + id)) {
@@ -248,7 +260,7 @@ export class QueueDO extends DurableObject<Env> {
       // Over the limit: the oldest connections for this ticket make room (their page reconnects if still open).
       const mine = this.ctx.getWebSockets("t:" + id);
       for (const old of mine.slice(0, Math.max(0, mine.length - MAX_SOCKETS_PER_TICKET + 1))) try { old.close(1000, "replaced"); } catch {}
-      return this.#acceptSocket(request, "t:" + id, () => this.#customerMsg(id), () => this.#broadcastStaff());
+      return this.#acceptSocket(request, "t:" + id, () => this.#customerMsg(id), () => this.#presenceChanged());
     }
 
     if (p === "/api/state") return json(this.staffState());
@@ -267,7 +279,7 @@ export class QueueDO extends DurableObject<Env> {
     if (p === "/internal/log") {
       const date = url.searchParams.get("date") ?? localDate(now, this.core.meta.settings.timeZone);
       const events = this.sql.exec<{ at: number; kind: string; num: number | null; actor: string; place: string }>("SELECT at, kind, num, actor, place FROM events WHERE date = ? ORDER BY at DESC LIMIT 5000", date).toArray() as unknown as LogEvent[];
-      const dates = this.sql.exec<{ date: string }>("SELECT DISTINCT date FROM events ORDER BY date DESC LIMIT 90").toArray().map((r) => r.date);
+      const dates = this.sql.exec<{ date: string }>(EVENT_DATES).toArray().map((r) => r.date);
       return json({ events, dates, timeZone: this.core.meta.settings.timeZone });
     }
 
@@ -309,7 +321,7 @@ export class QueueDO extends DurableObject<Env> {
       if (this.core.tickets.has(id)) {
         const wasOnline = this.#isOnline(id);
         this.lastSeen.set(id, now);
-        if (!wasOnline) this.#broadcastStaff();
+        if (!wasOnline) this.#presenceChanged();
       }
       return json(this.core.customerView(id, now));
     }
@@ -494,7 +506,7 @@ export class QueueDO extends DurableObject<Env> {
 
   webSocketClose(ws: WebSocket): void {
     try { ws.close(1000, "closing"); } catch {}
-    if (this.ctx.getTags(ws).some((t) => t.startsWith("t:"))) this.#broadcastStaff();
+    if (this.ctx.getTags(ws).some((t) => t.startsWith("t:"))) this.#presenceChanged();
   }
 
   webSocketError(ws: WebSocket): void { this.webSocketClose(ws); }

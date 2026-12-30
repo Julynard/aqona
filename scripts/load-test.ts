@@ -15,17 +15,19 @@ let ipN = 0;
 const fakeIp = () => { ipN++; return `10.${(ipN >> 16) & 255}.${(ipN >> 8) & 255}.${ipN & 255}`; };
 const pct = (xs: number[], p: number) => { const s = [...xs].sort((a, b) => a - b); return s[Math.min(s.length - 1, Math.floor((p / 100) * s.length))] ?? 0; };
 
-/** A phone's live connection. Only reads what the server sends (unmasked text frames); counts messages. */
-function phone(path: string): Promise<{ got: () => number; close: () => void }> {
+/** A live connection (a phone, or a staff screen with its `cookie`). Only reads what the server sends (unmasked text frames); counts messages and bytes. */
+function phone(path: string, cookie = ""): Promise<{ got: () => number; bytes: () => number; close: () => void }> {
   return new Promise((resolve, reject) => {
     const u = new URL(B + path);
     const req = request({ host: u.hostname, port: u.port, path: u.pathname, headers: {
       Connection: "Upgrade", Upgrade: "websocket", "Sec-WebSocket-Version": "13",
       "Sec-WebSocket-Key": Buffer.from(String(Math.random())).toString("base64"), "CF-Connecting-IP": fakeIp(),
+      ...(cookie ? { Cookie: cookie, Origin: B } : {}),
     } });
-    req.on("upgrade", (_res, sock: Socket) => {
-      let n = 0, buf = Buffer.alloc(0);
-      sock.on("data", (d: Buffer) => {
+    req.on("upgrade", (_res, sock: Socket, head: Buffer) => {
+      let n = 0, size = 0, buf = Buffer.alloc(0);
+      const read = (d: Buffer) => {
+        size += d.length;
         buf = Buffer.concat([buf, d]);
         for (;;) {
           if (buf.length < 2) return;
@@ -36,9 +38,11 @@ function phone(path: string): Promise<{ got: () => number; close: () => void }> 
           if ((buf[0]! & 15) === 1) n++;
           buf = buf.subarray(off + len);
         }
-      });
+      };
+      sock.on("data", read);
+      if (head.length) read(head); // the first message can arrive together with the upgrade answer
       sock.on("error", () => {});
-      resolve({ got: () => n, close: () => sock.destroy() });
+      resolve({ got: () => n, bytes: () => size, close: () => sock.destroy() });
     });
     req.on("response", (r) => reject(new Error("no upgrade: " + r.statusCode)));
     req.on("error", reject);
@@ -61,17 +65,25 @@ async function counter(i: number) {
     for (const b of batch) if (b.id) ids.push(b.id); else refused.set(`${b.status} ${b.error ?? ""}`, (refused.get(`${b.status} ${b.error ?? ""}`) ?? 0) + 1);
   }
   const joinMs = performance.now() - t;
+  // One staff screen is open while every phone connects at once, as after a deploy: what it's sent is mobile data.
+  const staff = await phone(Q + "/ws/staff", owner);
+  await new Promise((r) => setTimeout(r, 300));
+  const before = { n: staff.got(), b: staff.bytes() };
   t = performance.now();
   const phones = [];
   for (let k = 0; k < ids.length; k += 100) phones.push(...await Promise.all(ids.slice(k, k + 100).map((id) => phone(Q + "/ws/t/" + id))));
   const connectMs = performance.now() - t;
-  return { Q, owner, ids, phones, joinMs, connectMs, refused };
+  await new Promise((r) => setTimeout(r, 2000));
+  const staffGot = { n: staff.got() - before.n, mb: (staff.bytes() - before.b) / 1e6 };
+  staff.close();
+  return { Q, owner, ids, phones, joinMs, connectMs, refused, staffGot };
 }
 
 console.log(`Load test: ${COUNTERS} counter(s) × ${PHONES} phones, ${ACTIONS} staff actions each, against ${B}`);
 const cs = [];
 for (let i = 0; i < COUNTERS; i++) cs.push(await counter(i));
 for (const [i, c] of cs.entries()) console.log(`counter ${i + 1}: ${c.ids.length} joined in ${(c.joinMs / 1000).toFixed(1)} s, ${c.phones.length} connected in ${(c.connectMs / 1000).toFixed(1)} s` +
+  `; the staff screen got ${c.staffGot.n} updates (${c.staffGot.mb.toFixed(1)} MB) meanwhile` +
   (c.refused.size ? ` (refused: ${[...c.refused].map(([k, n]) => `${n}× ${k}`).join(", ")})` : ""));
 await new Promise((r) => setTimeout(r, 2000)); // let the first status messages arrive
 

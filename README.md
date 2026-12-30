@@ -54,8 +54,9 @@ Then every time:
 
     npm run deploy                         # applies D1 migrations, then deploys
 
-The live site offers **Google sign-in only** until email sending is set up on `aqona.app`
-(`EMAIL_MODE` stays `"off"` in `wrangler.jsonc`). Google OAuth client: a Web application with the
+The live site offers Google sign-in and email codes. Codes aren't emailed until email sending is set up on
+`aqona.app`: with `EMAIL_MODE` `"log"` in `wrangler.jsonc` they are written to the Worker's logs, which only the
+account owner can read. Google OAuth client: a Web application with the
 authorized redirect `https://<your-worker-address>/api/auth/callback/google`
 (and `http://127.0.0.1:8787/api/auth/callback/google` for local testing).
 

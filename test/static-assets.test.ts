@@ -24,4 +24,5 @@ test("static files keep their headers", () => {
   assert.match(block("/*"), /Strict-Transport-Security: max-age=31536000/);
   assert.match(block("/sw.js"), /Service-Worker-Allowed: \//);
   assert.match(block("/sw.js"), /Cache-Control: no-cache/);
+  for (const f of ["modal.js", "fields.js", "print-kit.js"]) assert.match(block("/" + f), /Cache-Control: public, max-age=300[\s\S]*X-Robots-Tag: noindex/, f);
 });
