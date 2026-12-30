@@ -71,10 +71,10 @@
     <div class="ctl"><div class="lbl" id="langLbl">Words</div>
       <div class="seg" role="group" aria-labelledby="langLbl"><button type="button" data-click="setLang" data-v="fil" aria-pressed="false">Taglish</button><button type="button" data-click="setLang" data-v="en" aria-pressed="false">English</button></div></div>
     <div class="ctl hide" id="targetCtl"><div class="lbl" id="tgtLbl">The QR opens</div>
-      <div class="seg" role="group" aria-labelledby="tgtLbl"><button type="button" data-click="setTarget" data-v="counter" aria-pressed="true">This counter</button><button type="button" data-click="setTarget" data-v="pick" aria-pressed="false" id="pickBtn">A list of all counters</button></div></div>
+      <div class="seg" role="group" aria-labelledby="tgtLbl"><button type="button" data-click="setTarget" data-v="counter" aria-pressed="true">This counter</button><button type="button" data-click="setTarget" data-v="pick" aria-pressed="false" id="pickBtn">A list of all counters</button><button type="button" data-click="setTarget" data-v="park" aria-pressed="false" id="parkBtn" class="hide">The food park</button></div></div>
     <!-- Less used: tucked away so the first look is just the size and the language -->
     <details class="more"><summary>More options</summary><div class="moreBody">
-    <div class="ctl"><div class="lbl" id="grpLbl">Words for</div>
+    <div class="ctl" id="grpCtl"><div class="lbl" id="grpLbl">Words for</div>
       <div class="seg" role="group" aria-labelledby="grpLbl"><button type="button" data-click="setGroup" data-v="shop" aria-pressed="false">Shop or food</button><button type="button" data-click="setGroup" data-v="other" aria-pressed="false">Everything else</button></div></div>
     <div class="ctl grow"><label for="extra">Extra line (optional) <span class="hint">e.g. the service: Barangay Clearance, Cedula</span></label>
       <input id="extra" maxlength="50" autocomplete="off" data-input="setExtra" placeholder="Para sa Barangay Clearance at Cedula"></div>
@@ -108,7 +108,7 @@ const ACTIONS = {
   setExtra: (el) => { state.extra = cleanExtra(el.value); changed(); },
   setDesign: (el) => { state.design = Object.hasOwn(DESIGNS, el.dataset.v) ? el.dataset.v : 'a4'; showDesign(); },
   download: (el) => download(el),
-  setTarget: (el) => { state.target = el.dataset.v === 'pick' && COUNTERS > 1 ? 'pick' : 'counter'; qr = qrMatrix(target()); changed(); },
+  setTarget: (el) => { setTarget(el.dataset.v); changed(); },
 };
 for (const type of ['click', 'input']) document.addEventListener(type, e => {
   const el = e.target.closest && e.target.closest('[data-' + type + ']');
@@ -128,9 +128,19 @@ const LOGO = '__LOGO__';
 // How many counters this place has. With 2 or more, one QR can open a list of them all (D8 part 2b): the customer
 // picks the service and takes a number in that counter's own line.
 const COUNTERS = __COUNTERS__;
+// The place's food park (Max), or null: { name, url, slug, language }. Its QR opens the list of stalls.
+const PARK = __PARK__;
 const $ = (id) => document.getElementById(id);
 const state = { lang: LANG === 'fil' ? 'fil' : 'en', group: groupOfKind(KIND), extra: '', target: 'counter', design: 'a4' };
-const target = () => state.target === 'pick' ? JOIN + '/pick' : JOIN;
+const target = () => state.target === 'park' ? PARK.url : state.target === 'pick' ? JOIN + '/pick' : JOIN;
+function setTarget(v){
+  const was = state.target;
+  state.target = v === 'park' && PARK ? 'park' : v === 'pick' && COUNTERS > 1 ? 'pick' : 'counter';
+  // The park has its own language and its own words, so "Words for" doesn't apply to it.
+  if ((state.target === 'park') !== (was === 'park')) state.lang = (state.target === 'park' ? PARK.language : LANG) === 'fil' ? 'fil' : 'en';
+  $('grpCtl').classList.toggle('hide', state.target === 'park');
+  qr = qrMatrix(target());
+}
 
 
 /** A QR as n × n modules, from the same QR library the page always used (error correction H). */
@@ -144,10 +154,11 @@ const accent = (getComputedStyle(document.documentElement).getPropertyValue('--a
 let qr = null, wifiQr = null, logo = null;
 
 function data(){
-  const w = wifiWords(state.lang);
+  const w = wifiWords(state.lang), park = state.target === 'park';
   return {
-    name: $('qname').textContent.split(' · ')[0], words: wordsFor(state.group, state.lang), extra: state.extra, accent, qr, logo, join: target(),
-    wifi: WIFI && wifiQr ? { qr: wifiQr, title: w.title, note: w.note, line1: w.network + ' ' + WIFI.ssid, line2: WIFI.pass ? w.password + ' ' + WIFI.pass : w.open } : null,
+    name: park ? PARK.name : $('qname').textContent.split(' · ')[0], words: wordsFor(park ? 'park' : state.group, state.lang), extra: state.extra, accent, qr, logo, join: target(),
+    // This counter's Wi-Fi isn't the whole park's: it stays off the park's poster.
+    wifi: WIFI && wifiQr && !park ? { qr: wifiQr, title: w.title, note: w.note, line1: w.network + ' ' + WIFI.ssid, line2: WIFI.pass ? w.password + ' ' + WIFI.pass : w.open } : null,
   };
 }
 
@@ -184,7 +195,7 @@ async function download(btn){
   try {
     const blob = await makeFile(design, data(), kind);
     const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob); a.download = fileName(state.target === 'pick' ? SLUG + '-all' : SLUG, design, kind);
+    a.href = URL.createObjectURL(blob); a.download = fileName(state.target === 'park' ? PARK.slug : state.target === 'pick' ? SLUG + '-all' : SLUG, design, kind);
     document.body.append(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(a.href), 60000);
   } catch (e) { alertBox(e && e.message ? e.message : 'Could not make the file. Try again.'); }
@@ -210,8 +221,12 @@ async function start(){
   ]);
   if (LOGO) logo = await new Promise(r => { const i = new Image(); i.onload = () => r(i); i.onerror = () => r(null); i.src = LOGO; });
   if (!window.QRCode) { alertBox('The QR code tool did not load. Check the internet and reload.'); return; }
-  if (COUNTERS > 1) { $('targetCtl').classList.remove('hide'); $('pickBtn').textContent = 'A list of all ' + COUNTERS + ' counters'; }
-  qr = qrMatrix(target());
+  if (COUNTERS > 1 || PARK) {
+    $('targetCtl').classList.remove('hide');
+    $('pickBtn').textContent = 'A list of all ' + COUNTERS + ' counters'; $('pickBtn').classList.toggle('hide', COUNTERS < 2);
+    $('parkBtn').classList.toggle('hide', !PARK);
+  }
+  setTarget(location.hash === '#park' ? 'park' : 'counter'); // the Food park page opens the kit on the park
   if (WIFI) wifiQr = qrMatrix(WIFI.qr);
   drawPreviews();
   // Ready: the QR is made, so downloads and printing can start.

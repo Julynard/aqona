@@ -579,6 +579,30 @@ try {
   ], false, phone);
   const parkInfo = (await (await site("/api/app/park?workspaceId=" + parkShop.workspaceId, parkOwner)).json()) as { park: { url: string; inviteLink: string } };
   const invitePath = new URL(parkInfo.park.inviteLink).pathname, parkPath = new URL(parkInfo.park.url).pathname;
+  // The print kit opened from the Food park page: the park's name and words, and a QR that scans to the park's address.
+  {
+    const dl = mkdtempSync(join(tmpdir(), "aqona-park-"));
+    await send("Browser.setDownloadBehavior", { behavior: "allow", downloadPath: dl });
+    const kit = await open(PS + "/qr#park", parkOwner, { w: 1280, h: 900 });
+    await sleep(2000);
+    check("park print kit: opens on the park, with its name", (await kit.evalIn(`document.querySelector('[data-v=park]').getAttribute('aria-pressed') === 'true' && ${q("#grpCtl")}.classList.contains('hide') && ${q("#pickBtn")}.classList.contains('hide')`)) === true);
+    const slug = parkPath.slice(3), file = join(dl, `aqona-${slug}-a4.png`);
+    await kit.evalIn(`document.querySelector('[data-design=a4] [data-kind=png]').click(); 0`);
+    for (let i = 0; i < 60 && !existsSync(file); i++) await sleep(250);
+    const reader = await open(PS + "/staff", parkOwner);
+    const got = existsSync(file) ? await reader.evalIn(`(async () => { const lib = await loadQrLib(); const bytes = Uint8Array.from(atob(${JSON.stringify(readFileSync(file).toString("base64"))}), c => c.charCodeAt(0));
+      try { return await new lib.Html5Qrcode('qrScanBox', qrScanConfig(lib)).scanFile(new File([bytes], 'kit.png', { type: 'image/png' }), false); } catch (e) { return 'no code: ' + e; } })()`) : "no file";
+    check("park print kit: the A4 file's QR scans to the park's address", got === B + parkPath, String(got));
+    await kit.evalIn(`document.querySelector('[data-v=counter]').click(); 0`);
+    // This tab is behind the reader's, where Chrome runs timers once a second: look for up to 5 s.
+    let back = false;
+    for (let n = 0; n < 5 && !back; n++) { await sleep(1000); back = (await kit.evalIn(`!${q("#grpCtl")}.classList.contains('hide') && document.querySelector('[data-v=counter]').getAttribute('aria-pressed') === 'true'`)) === true; }
+    check("park print kit: back to this counter", back);
+    const bad = [...kit.problems(), ...((await kit.evalIn("window.__csp")) as string[])];
+    check("park print kit: no script errors or blocked scripts", bad.length === 0, bad.join(" | "));
+    await reader.close(); await kit.close();
+    rmSync(dl, { recursive: true, force: true });
+  }
   await page("food park invite, signed out", invitePath, "", [["asks to sign in, then comes back", "0", `${q("#actions a.btn")}.getAttribute('href') === '/login?next=' + encodeURIComponent(location.pathname)`]], false, phone);
   await page("food park invite", invitePath, bareOwner, [
     ["names the park as text and picks the counter", "0", `${q("#lead b")}.textContent.startsWith('<b>River</b> Park') && !!${q("input[name=counter]:checked")}`],

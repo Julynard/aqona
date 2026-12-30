@@ -9,7 +9,7 @@ import UNAVAILABLE_HTML from "./pages/unavailable.html";
 import NOTFOUND_HTML from "./pages/notfound.html";
 import PICK_HTML from "./pages/pick.html";
 import PARK_INVITE_HTML from "./pages/park-invite.html";
-import { listedIn, parkByToken, parkPage } from "./park.ts";
+import { listedIn, parkByToken, parkOf, parkPage } from "./park.ts";
 import { pickList } from "./pick.ts";
 import type { CounterInfo } from "./pick.ts";
 import { REPORT_REASONS, insertReport, parseReport } from "./moderation.ts";
@@ -399,7 +399,10 @@ async function queueRoute(request: Request, env: Env, row: QueueRow, forward: st
     const wifi = st ? wifiInfo({ ...st.settings }, true) : null;
     // Print kit (D8): the words follow the kind of place (D9) and the counter's language.
     const k = await env.DB.prepare(`select ${KIND_SQL} as kind from "organization" o where o.id = ?`).bind(row.workspace_id).first<{ kind: string | null }>();
+    // The place's food park (Max): its QR can be printed here too. A closed park (Max ended) isn't offered.
+    const park = access?.state.plan === "max" ? await parkOf(env.DB, row.workspace_id) : null;
     return html(fill(POSTER_HTML, { JOIN: origin + base, QUEUE_NAME: escHtml(info.queueName), BRAND_CSS: brandCss(b), LOGO: escHtml(b.logo), WIFI: safeJson(wifi), PAUSED: String(paused),
+      PARK: safeJson(park && { name: park.name, url: `${origin}/p/${park.slug}`, slug: park.slug, language: park.language }),
       KIND: safeJson(parseKind(k?.kind)), LANG: safeJson(info.language === "fil" ? "fil" : "en"), SLUG: safeJson(row.slug),
       COUNTERS: String((await queuesOf(env.DB, row.workspace_id)).length) }));
   }

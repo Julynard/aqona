@@ -215,6 +215,8 @@ const noToken = await post("/api/join", {}, { "CF-Connecting-IP": "10.9.9.1" });
 check("join without a Turnstile token -> 403 check", noToken.status === 403 && ((await noToken.json()) as { error: string }).error === "check");
 const sameIp = { "CF-Connecting-IP": "10.9.9.2", "x-captcha-response": TOKEN };
 const burst: number[] = [];
+// The local limit counts per clock minute: a rush across two minutes would get two allowances, so start early in one.
+if (Date.now() % 60_000 > 30_000) await new Promise((r) => setTimeout(r, 60_500 - Date.now() % 60_000));
 // Ten at a time, like a real rush (each join also asks Cloudflare's Turnstile, so one by one takes minutes).
 for (let i = 0; i < 6; i++) burst.push(...await Promise.all(Array.from({ length: 10 }, async (_, n) => (await post("/api/join", { key: "b".repeat(31) + n }, sameIp)).status)));
 burst.push((await post("/api/join", {}, sameIp)).status);
@@ -773,6 +775,7 @@ check("back on Free, the shop's colours stop showing", !(await pageText("")).inc
   const a = await parkGet(WS, cookieA), b = await parkGet(wsOfB, cookieB);
   const P = new URL(a.park!.url).pathname, token = a.park!.inviteLink.split("/").pop()!, mineA = a.mine[0]!.id, mineB = b.mine[0]!.id;
   check("the park's owner adds their own counter", (await parkPost("/add", { workspaceId: WS, queueId: mineA })).ok);
+  check("the print kit offers the park's QR", (await (await site(Q + "/qr", cookieA)).text()).includes(`"url":"${B}${P}"`));
   check("...but can't add another shop's counter (400)", (await parkPost("/add", { workspaceId: WS, queueId: mineB })).status === 400);
   check("...or accept the invite for them (403)", (await parkPost("/join", { token, queueId: mineB })).status === 403);
   check("a stall can't join with a wrong link (404)", (await parkPost("/join", { token: "0".repeat(24), queueId: mineB }, cookieB)).status === 404);
@@ -795,6 +798,7 @@ check("back on Free, the shop's colours stop showing", !(await pageText("")).inc
   await setMax(Date.now() - 10 * 86_400_000);
   const closed = await page();
   check("after grace the list is closed and names no stall", closed.status === 200 && closed.html.includes('"closed":true') && lines(closed.html) === 0);
+  check("...and the print kit no longer offers its QR", (await (await site(Q + "/qr", cookieA)).text()).includes("const PARK = null;"));
   check("...the stalls' own pages still work", (await site(Q)).status === 200);
   check("...and adding needs Max again (402)", (await parkPost("/add", { workspaceId: WS, queueId: mineA })).status === 402);
   await setMax(Date.now() + 86_400_000);
