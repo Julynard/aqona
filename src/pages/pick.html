@@ -58,12 +58,14 @@ for (const type of ['click', 'change', 'input', 'submit']) document.addEventList
   if (fn) fn(el, e);
 });
 // From the Worker: the place's name, its counters (address, name, people waiting, wait, paused), the language
-// customers see first, and "food" or "general" words (D9).
+// customers see first, and "food" or "general" words (D9). "park" = a food park's stalls; closed = its list is off.
 const PICK = __PICK__;
 const WORDS = {
   en: {
     title: 'What are you here for?',
     titleFood: 'Pick a counter',
+    titlePark: 'Pick a stall',
+    closed: 'This list is closed. Scan the QR at the stall.',
     sub: 'Tap one to take a number. Each has its own line and numbers.',
     waiting: '{n} waiting',
     waiting1: '1 waiting',
@@ -77,6 +79,8 @@ const WORDS = {
   fil: {
     title: 'Ano ang sadya mo?',
     titleFood: 'Pumili ng counter',
+    titlePark: 'Pumili ng stall',
+    closed: 'Sarado ang listahang ito. I-scan ang QR sa stall.',
     sub: 'I-tap ang isa para kumuha ng numero. May sariling pila at numero ang bawat isa.',
     waiting: '{n} naghihintay',
     waiting1: '1 naghihintay',
@@ -94,6 +98,7 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt
 const ARROW = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="M13 6l6 6-6 6"/></svg>';
 function meta(c){
   if (c.paused) return t('paused');
+  if (c.waiting === null) return ''; // that queue didn't answer just now
   const w = c.waiting ? (c.waiting === 1 ? t('waiting1') : t('waiting', c.waiting)) : t('noneWaiting');
   return w + (c.waiting && c.waitMin ? ' · ' + t('aboutMin', c.waitMin) : '');
 }
@@ -103,11 +108,11 @@ function render(){
   document.querySelectorAll('[data-t]').forEach(el => { el.textContent = t(el.dataset.t); });
   document.querySelectorAll('.langbar [data-lang]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.lang === LANG)));
   document.getElementById('place').textContent = PICK.place || '';
-  document.getElementById('title').textContent = t(PICK.words === 'food' ? 'titleFood' : 'title');
+  document.getElementById('title').textContent = t(PICK.words === 'park' ? 'titlePark' : PICK.words === 'food' ? 'titleFood' : 'title');
   const list = PICK.counters || [];
   document.getElementById('list').innerHTML = list.some(c => !c.paused)
     ? list.map(c => '<a class="line' + (c.paused ? ' paused' : '') + '" href="' + esc(c.href) + '"' + (c.paused ? ' aria-disabled="true" tabindex="-1"' : '') + '><span class="txt"><b>' + esc(c.name) + '</b><span class="meta">' + esc(meta(c)) + '</span></span><span class="go">' + ARROW + '</span></a>').join('')
-    : '<div class="empty">' + esc(t('none')) + '</div>';
+    : '<div class="empty">' + esc(t(PICK.closed ? 'closed' : 'none')) + '</div>';
 }
 function setLang(lang){
   if (lang !== 'en' && lang !== 'fil') return;

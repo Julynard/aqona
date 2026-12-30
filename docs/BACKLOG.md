@@ -71,7 +71,11 @@ Status: `[ ]` to do · `[~]` in progress · `[x]` done · `(owner)` = a task onl
 ## C. Max plan features (build when a shop asks)
 
 - [ ] **C1. Branches.** One owner, several shop locations.
-- [ ] **C2. Food-park QR.** One QR code for every stall in a food park.
+- [~] **C2. Food-park QR.** One QR code for every stall in a food park, each stall with its own Aqona account (any plan);
+  only the park's owner needs Max. Up to 30 stalls. Needs migration 0013. Spec:
+  `docs/superpowers/specs/2026-12-30-food-park-qr-design.md`.
+  - [x] Part 1: the owner's Food park tab, the invite link, the customers' list (`/p/<park>`), leaving from Settings.
+  - [ ] Part 2: the print kit with the park's QR; take "on its way" off the plan pages.
 - [ ] **C3. Priority support.** Max sells it, but there's no support channel yet.
 
 ## D. Trust and reach

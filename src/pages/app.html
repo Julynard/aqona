@@ -418,7 +418,7 @@ function renderShell(){
     group('Home', [link('home', 'Home', '#home'), link('counter', 'Counter', staffUrl + '#queue', '<span class="count" id="navCount">0</span>')]) +
     group('Setup', owner
       ? [link('team', 'Team', staffUrl + '#team'), link('display', 'Display screen', staffUrl + '#display'), link('qr', 'QR &amp; print kit', staffUrl + '#qr'),
-         link('menu', 'Menu', staffUrl + '#menu'), link('promos', 'Promos', staffUrl + '#promos'), link('branding', 'Branding', staffUrl + '#branding', pro)]
+         link('menu', 'Menu', staffUrl + '#menu'), link('promos', 'Promos', staffUrl + '#promos'), link('park', 'Food park', staffUrl + '#park'), link('branding', 'Branding', staffUrl + '#branding', pro)]
       : [link('display', 'Display screen', staffUrl + '#display'), link('qr', 'QR &amp; print kit', staffUrl + '#qr')]) +
     (owner ? group('Insights', [link('reports', 'Reports', staffUrl + '#reports', pro), link('log', 'Activity log', staffUrl + '#log', pro)]) +
       group('Settings', [link('settings', 'Settings', staffUrl + '#settings'), link('billing', 'Billing', '#billing')]) : '');

@@ -1,17 +1,39 @@
 // Opens every page in headless Chrome against a running `npm run dev` and fails on any script error or any
 // script the page's security policy blocked. Then clicks a few buttons on each page to prove they still work.
-//   node scripts/browser-check.ts [http://127.0.0.1:8787]
+//   node scripts/browser-check.ts [http://127.0.0.1:8787] [1|2|3|4]
+// The checks are in 4 parts that don't share a shop. Without a part number all of them run, three at a time (more
+// Chromes slow each other down), each in its own process. One after another they take about 9 minutes.
 // Uses Chrome's DevTools protocol over Node's built-in WebSocket (no extra packages).
 
-import { execFile, spawn } from "node:child_process";
-import { promisify } from "node:util";
+import { spawn } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { devLogin } from "./dev-login.ts";
+import { localExec as localSql, localRows } from "./local-db.ts";
 
 const B = process.argv[2] ?? "http://127.0.0.1:8787";
-const run = Date.now().toString(36);
+const PART = process.argv[3];
+if (!PART) {
+  const waiting = ["1", "2", "3", "4"];
+  let bad = 0;
+  const runParts = async () => {
+    for (let n = waiting.shift(); n; n = waiting.shift()) {
+      // Each part's lines are printed together when it ends, so they don't mix.
+      const c = spawn(process.execPath, [import.meta.filename, B, n], { stdio: ["ignore", "pipe", "inherit"] });
+      let out = "";
+      c.stdout.on("data", (d) => { out += d; });
+      const code = await new Promise<number>((done) => c.on("close", (x) => done(x ?? 1)));
+      console.log(`\n--- part ${n} ---\n${out.trimEnd()}`);
+      if (code) bad++;
+    }
+  };
+  await Promise.all([runParts(), runParts(), runParts()]);
+  console.log(bad ? `\n${bad} of 4 parts FAILED` : "\nALL 4 PARTS PASSED");
+  process.exit(bad ? 1 : 0);
+}
+const part = (n: string) => PART === n;
+const run = Date.now().toString(36) + "p" + PART;
 let fails = 0;
 const check = (name: string, ok: boolean, extra = "") => { console.log(`${ok ? "PASS" : "FAIL"} ${name}${ok || !extra ? "" : " — " + extra}`); if (!ok) fails++; };
 
@@ -25,16 +47,14 @@ const invite = (await (await site("/api/app/invites", owner, { method: "POST", b
 const checkout = (await (await site("/api/app/billing/checkout", owner, { method: "POST", body: JSON.stringify({ workspaceId: shop.workspaceId, plan: "pro", cycle: "month" }) })).json()) as { url?: string };
 const Q = "/q/" + shop.slug;
 const ticket = (await (await fetch(B + Q + "/api/join", { method: "POST", headers: { "Content-Type": "application/json", "CF-Connecting-IP": "10.7.7.7", "x-captcha-response": "XXXX.DUMMY.TOKEN.XXXX" }, body: "{}" })).json()) as { id: string };
-const admin = await devLogin("smoke-admin@aqona.test", B);
+// One sign-in code per email at a time, so only one part signs the shared admin in.
+const admin = part("4") ? await devLogin("smoke-admin@aqona.test", B) : "";
 // One menu photo (a 1×1 PNG) on the shop; a second shop with no menu.
 const PNG = Uint8Array.from(atob("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="), (c) => c.charCodeAt(0));
 const menuUp = await fetch(B + "/api/app/menu/photo?workspaceId=" + shop.workspaceId + "&w=1&h=1", { method: "PUT", headers: { "Content-Type": "image/png", Origin: B, Cookie: owner }, body: PNG });
 // One promo on the (Free) shop: the poster and its small copy.
 const promoForm = () => { const fd = new FormData(); fd.append("full", new Blob([PNG], { type: "image/png" }), "full"); fd.append("thumb", new Blob([PNG], { type: "image/png" }), "thumb"); return fd; };
 const promoUp = await fetch(B + "/api/app/promos/photo?workspaceId=" + shop.workspaceId + "&w=1&h=1", { method: "PUT", headers: { Origin: B, Cookie: owner }, body: promoForm() });
-// Async on purpose (see scripts/smoke.ts localSql): blocking Node can outlast the dev server's 15 s idle limit.
-const execFileAsync = promisify(execFile);
-const localSql = async (sql: string): Promise<void> => { await execFileAsync("npx", ["wrangler", "d1", "execute", "aqona", "--local", "--command", sql]); };
 const bareOwner = await devLogin(`browser-bare-${run}@example.com`, B);
 const bare = (await (await site("/api/app/onboard", bareOwner, { method: "POST", body: JSON.stringify({ businessName: `Bare Shop ${run}` }) })).json()) as { slug: string; workspaceId: string };
 const newcomer = await devLogin(`browser-new-${run}@example.com`, B); // signed up, no shop yet: sees onboarding
@@ -101,7 +121,9 @@ async function page(name: string, path: string, cookie = "", clicks: [string, st
   for (const [what, action, proof] of clicks) {
     await p.evalIn(action);
     await sleep(700);
-    const ok = (await p.evalIn(proof)) === true;
+    let ok = (await p.evalIn(proof)) === true;
+    // A busy computer can be slower than the check expects: look again for a few seconds before calling it a failure.
+    for (let i = 0; i < 5 && !ok; i++) { await sleep(1000); ok = (await p.evalIn(proof)) === true; }
     check(`${name}: ${what}`, ok, ok ? "" : String(await p.evalIn("(document.querySelector('#list') || document.body).innerText.replace(/\\s+/g, ' ').slice(0, 300)")));
   }
   if (attack) { await p.close(); return; } // the page was attacked on purpose: its blocked-script log is expected
@@ -116,6 +138,8 @@ const shown = (sel: string) => `!${q(sel)}.classList.contains('hide')`;
 const spreadOut = `typeof retryDelay === 'function' && typeof startPollingSoon === 'function' && (() => { const d = [...Array(300)].map(() => retryDelay(0)), big = [...Array(300)].map(() => retryDelay(9)); return Math.min(...d) >= 500 && Math.max(...d) <= 3500 && Math.max(...d) - Math.min(...d) > 1500 && Math.max(...big) <= 24500 && Math.min(...big) >= 7500; })()`;
 const later = (ms: number, cond: string) => `new Promise(r => setTimeout(() => r(${cond}), ${ms}))`;
 try {
+  // ---------- part 1: what customers and visitors see ----------
+  if (part("1")) {
   await page("home", "/");
   await page("about", "/about");
   // The policy is really on: injected markup with an inline handler must not run (and is reported).
@@ -250,6 +274,9 @@ try {
     ["two columns, no promo", "0", `!document.querySelector('.screen').classList.contains('promos') && ${q("#promoCol")}.classList.contains('hide')`],
   ], false, { w: 1920, h: 1080 });
   await page("report form", Q + "/report", "", [["send without a reason says what's missing", `${q("#send")}.click()`, `${q("#reasonErr")}.textContent.includes("Pick") && ${q("#err")}.textContent === ''`]]);
+  }
+  // ---------- part 2: the owner's counter page ----------
+  if (part("2")) {
   await page("counter page", Q + "/staff", owner, [
     // D9: the shop was made without a kind (Other), so the counter page says "place" and Settings shows Other.
     ["the counter page uses the place's word", "0", later(1500, `[...document.querySelectorAll('[data-word]')].every(e => e.textContent === 'place') && ${q("#placeKind")}.value === 'other'`)],
@@ -329,16 +356,18 @@ try {
       later(9000, `/Promo photos can't have QR codes/.test(${q("#promoMsg")}.textContent) && ${ptiles}.length === 1`)],
   ]);
   // A downgrade: 3 promos stored, Free shows 1.
-  const keys = (await execFileAsync("npx", ["wrangler", "d1", "execute", "aqona", "--local", "--json", "--command", `select key, thumb_key from promo_photo where workspace_id = '${shop.workspaceId.replace(/'/g, "")}'`], { encoding: "utf8" })).stdout;
-  const k0 = (JSON.parse(keys) as { results: { key: string; thumb_key: string }[] }[])[0]!.results[0]!;
-  for (const n of [1, 2]) await localSql(`insert into promo_photo (id, workspace_id, key, thumb_key, position, width, height, created_at) values ('${"b".repeat(11)}${n}', '${shop.workspaceId.replace(/'/g, "")}', '${k0.key}', '${k0.thumb_key}', ${n}, 1, 1, ${Date.now()})`);
+  const k0 = localRows<{ key: string; thumb_key: string }>("select key, thumb_key from promo_photo where workspace_id = ?", shop.workspaceId)[0]!;
+  for (const n of [1, 2]) localSql(`insert into promo_photo (id, workspace_id, key, thumb_key, position, width, height, created_at) values ('${"b".repeat(11)}${n}', '${shop.workspaceId.replace(/'/g, "")}', '${k0.key}', '${k0.thumb_key}', ${n}, 1, 1, ${Date.now()})`);
   await page("counter page: promos paused after a downgrade", Q + "/staff#promos", owner, [
     ["the owner sees all 3, 2 paused", "0", later(2500, `${ptiles}.length === 3 && ${q("#promoPaused")}.textContent === '2 promos are paused. Free shows up to 1.' && !${q("#promoPaused")}.classList.contains('hide')`)],
     ["paused promos are marked, delete and arrows still work", "0", `${ptiles}.filter(t => t.classList.contains('paused')).length === 2 && !${q("#promoGrid .mtile [data-click=promoDelete]")}.disabled && !${q("#promoGrid .mtile [data-click=promoLater]")}.disabled`],
     ["no adding while over the limit", "0", `${q("#promoFile")}.disabled`],
   ]);
-  await localSql(`delete from promo_photo where id like '${"b".repeat(11)}%'`);
+  localSql(`delete from promo_photo where id like '${"b".repeat(11)}%'`);
   await page("poster", Q + "/qr", owner);
+  }
+  // ---------- part 4: other shops, sign-up, dashboard, admin ----------
+  if (part("4")) {
   // Long words people really type (an email, a name, a counter name) must not make the counter page wider than a phone:
   // a too-wide page scrolls sideways and puts every pop-up off-centre.
   const wideOwner = await devLogin(`browser-wide-${run}@example.com`, B);
@@ -396,6 +425,13 @@ try {
     `${shown("#notAdmin")} && !${shown("#stepEmail")} && ${q("#signedAs")}.textContent.startsWith('browser-')`]]);
   // An admin with no shop who opens the owner dashboard is sent to the admin screen, not shop set-up.
   await page("admin opens /app", "/app", admin, [["lands on /admin", "0", later(2000, "location.pathname === '/admin'")]]);
+  // A shop Aqona turned off: the unavailable page (it checks back once a minute). Last here: it closes this part's shop.
+  await site(`/api/admin/shops/${shop.workspaceId}/block`, admin, { method: "POST", body: JSON.stringify({ reason: "browser check" }) });
+  await page("unavailable", Q);
+  await site(`/api/admin/shops/${shop.workspaceId}/unblock`, admin, { method: "POST", body: "{}" });
+  }
+  // ---------- part 3: Taglish, invites, print kit, windows, food park ----------
+  if (part("3")) {
   // Taglish (D2): the owner sets the counter to Taglish; customers see it first and can switch to English.
   const setCounterLang = (language: string) => site(Q + "/api/settings", owner, { method: "POST", body: JSON.stringify({ language }) });
   await setCounterLang("fil");
@@ -485,7 +521,7 @@ try {
   }
   // Serving windows (Pro): on the bare shop, two windows, one with HTML characters in its name.
   const W = "/q/" + bare.slug;
-  await localSql(`insert into "plan_period" (id, workspace_id, plan, cycle, starts_at, ends_at, amount_php, method, recorded_by, created_at) ` +
+  localSql(`insert into "plan_period" (id, workspace_id, plan, cycle, starts_at, ends_at, amount_php, method, recorded_by, created_at) ` +
     `values (lower(hex(randomblob(16))), '${bare.workspaceId}', 'pro', 'custom', ${Date.now() - 60_000}, ${Date.now() + 86_400_000}, 0, 'comp', 'browser-check', ${Date.now()})`);
   const winSaved = await site(W + "/api/windows", bareOwner, { method: "POST", body: JSON.stringify({ windows: [{ name: "<b>Room</b> 1" }, { name: "Room 2" }] }) });
   check("windows: saved on the Pro shop", winSaved.ok, String(winSaved.status));
@@ -523,10 +559,43 @@ try {
     ["shows the window next to the number, as text", "0", later(1500, `/<b>Room<\\/b> 1/.test(${q("#calling")}.textContent) && !${q("#calling")}.querySelector('b')`)],
     ["the top line says to go where it says", "0", `${q("#comeCounter")}.textContent === 'Go where it says next to your number'`],
   ]);
-  // A shop Aqona turned off: the unavailable page (it checks back once a minute).
-  await site(`/api/admin/shops/${shop.workspaceId}/block`, admin, { method: "POST", body: JSON.stringify({ reason: "browser check" }) });
-  await page("unavailable", Q);
-  await site(`/api/admin/shops/${shop.workspaceId}/unblock`, admin, { method: "POST", body: "{}" });
+  // Food park (Max): made in the owner's tab; another shop accepts the invite; customers see both and pick one.
+  const parkOwner = await devLogin(`browser-park-${run}@example.com`, B);
+  const parkShop = (await (await site("/api/app/onboard", parkOwner, { method: "POST", body: JSON.stringify({ businessName: `Park Grill ${run}` }) })).json()) as { slug: string; workspaceId: string };
+  const PS = "/q/" + parkShop.slug;
+  const phone = { w: 390, h: 844 }, fitsPhone = "document.documentElement.scrollWidth <= innerWidth";
+  await page("food park tab on Free", PS + "/staff#park", parkOwner, [
+    ["says it comes with Max", "0", later(1500, `/Comes with Max/.test(${q("#parkBody")}.textContent)`)],
+    ["See Max opens the Max box", `${q("#parkBody [data-key=max]")}.click(); 0`, `${q("#upg")}.open && ${q("#upgPlan")}.textContent === 'Max'`],
+  ]);
+  localSql(`insert into "plan_period" (id, workspace_id, plan, cycle, starts_at, ends_at, amount_php, method, recorded_by, created_at) ` +
+    `values (lower(hex(randomblob(16))), '${parkShop.workspaceId}', 'max', 'custom', ${Date.now() - 60_000}, ${Date.now() + 86_400_000}, 0, 'comp', 'browser-check', ${Date.now()})`);
+  await page("food park tab: make it", PS + "/staff#park", parkOwner, [
+    ["the button asks for a name", `${q("[data-click=editPark]")}.click(); 0`, later(500, `!!document.querySelector('dialog[open] input')`)],
+    ["it's made, with its address and invite link", `(() => { const d = document.querySelector('dialog[open]'); const f = d.querySelector('input'); f.value = '<b>River</b> Park ${run}'; f.dispatchEvent(new Event('input', { bubbles: true })); d.querySelector('.aqm-1').click(); })(); 0`,
+      later(2000, `!document.querySelector('dialog[open]') && /<b>River<\\/b> Park/.test(${q("#parkBody")}.textContent) && !!${q("[data-click=copyParkInvite]")} && ${q("#parkBody a")}.href.includes('/p/')`)],
+    ["the owner adds their own counter", `${q("[data-click=addParkCounter]")}.click(); 0`, later(2000, `document.querySelectorAll('[data-click=removeStall]').length === 1`)],
+    ["the tab fits a phone", "0", fitsPhone],
+  ], false, phone);
+  const parkInfo = (await (await site("/api/app/park?workspaceId=" + parkShop.workspaceId, parkOwner)).json()) as { park: { url: string; inviteLink: string } };
+  const invitePath = new URL(parkInfo.park.inviteLink).pathname, parkPath = new URL(parkInfo.park.url).pathname;
+  await page("food park invite, signed out", invitePath, "", [["asks to sign in, then comes back", "0", `${q("#actions a.btn")}.getAttribute('href') === '/login?next=' + encodeURIComponent(location.pathname)`]], false, phone);
+  await page("food park invite", invitePath, bareOwner, [
+    ["names the park as text and picks the counter", "0", `${q("#lead b")}.textContent.startsWith('<b>River</b> Park') && !!${q("input[name=counter]:checked")}`],
+    ["joining says it's listed", `${q("[data-click=join]")}.click(); 0`, later(1500, `${q("#title")}.textContent === "You're listed."`)],
+    ["it fits a phone", "0", fitsPhone],
+  ], false, phone);
+  await page("food park: the customers' list", parkPath, "", [
+    ["shows both stalls and Pick a stall", "0", `document.querySelectorAll('a.line').length === 2 && ${q("#title")}.textContent === 'Pick a stall' && ${q("#place")}.textContent.startsWith('<b>River</b>')`],
+    ["in Taglish too", "setLang('fil'); 0", `${q("#title")}.textContent === 'Pumili ng stall'`],
+    ["it fits a phone", "setLang('en'); 0", fitsPhone],
+    ["tapping a stall opens its own page", `document.querySelectorAll('a.line')[1].click(); 0`, later(2500, `location.pathname === '${W}' && !!${q("#joinBtn")}`)],
+  ], false, phone);
+  await page("Settings: leave the food park", W + "/staff#settings", bareOwner, [
+    ["says where the counter is listed", "0", later(1500, `${shown("#parkIn")} && /Listed in <b>River/.test(${q("#parkInRows")}.textContent)`)],
+    ["leaving takes it off", `${q("[data-click=leavePark]")}.click(); setTimeout(() => document.querySelector('dialog[open] .aqm-1').click(), 400); 0`, later(2500, `!${shown("#parkIn")}`)],
+  ]);
+  }
 } finally {
   ws.close();
   await new Promise((r) => { chrome.once("exit", r); chrome.kill(); });

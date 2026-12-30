@@ -8,6 +8,8 @@ import REPORT_HTML from "./pages/report.html";
 import UNAVAILABLE_HTML from "./pages/unavailable.html";
 import NOTFOUND_HTML from "./pages/notfound.html";
 import PICK_HTML from "./pages/pick.html";
+import PARK_INVITE_HTML from "./pages/park-invite.html";
+import { listedIn, parkByToken, parkPage } from "./park.ts";
 import { pickList } from "./pick.ts";
 import type { CounterInfo } from "./pick.ts";
 import { REPORT_REASONS, insertReport, parseReport } from "./moderation.ts";
@@ -161,6 +163,28 @@ async function handle(request: Request, env: Env, ctx: ExecutionContext): Promis
     const state = !inv || !names ? "missing" : inv.status === "canceled" ? "canceled" : inv.status === "accepted" ? "used" : !isLive(inv, Date.now()) ? "expired" : "ok";
     const info = { id: inv?.id ?? "", state, shop: names?.shop ?? "", inviter: names?.inviter ?? "", email: inv?.email ?? "", me: session?.user.email ?? null };
     return html(fill(INVITE_HTML, { INVITE: safeJson(info) }));
+  }
+
+  // A food park's list of stalls (its printed QR opens this).
+  if ((m = p.match(/^\/p\/([a-z0-9-]{1,40})\/?$/)) && request.method === "GET") {
+    const park = await parkPage(env, m[1]!);
+    if (!park || park.state === "off") return notFound("");
+    const b = pageBrand(park.state === "open" ? "max" : "free", await cachedBranding(env.DB, park.workspaceId));
+    return html(fill(PICK_HTML, { BRAND_CSS: brandCss(b), PICK: safeJson({
+      place: park.name, logo: b.logo || "", lang: park.language, words: "park", closed: park.state === "closed", counters: park.stalls,
+    }) }));
+  }
+  // A food park's invite link: a shop's owner picks which counter to list.
+  if ((m = p.match(/^\/park-invite\/([a-f0-9]{24})$/))) {
+    const park = await parkByToken(env.DB, m[1]!);
+    const session = await getSession(createAuth(env, request), request);
+    const open = !!park && (await shopAccess(env.DB, park.workspaceId)).state.plan === "max";
+    const shops = open && session ? (await env.DB.prepare('select o.id, o.name from "member" m join "organization" o on o.id = m."organizationId" where m."userId" = ? and m.role = \'owner\'').bind(session.user.id).all<{ id: string; name: string }>()).results : [];
+    const counters = (await Promise.all(shops.map(async (s) => {
+      const listed = await listedIn(env.DB, s.id);
+      return (await queuesOf(env.DB, s.id)).map((q) => ({ id: q.id, name: q.name, park: listed.get(q.id) ?? null }));
+    }))).flat();
+    return html(fill(PARK_INVITE_HTML, { INVITE: safeJson({ state: !park ? "missing" : open ? "ok" : "closed", token: m[1]!, park: park?.name ?? "", signedIn: !!session, counters }) }));
   }
 
   // Shop logos (Branding). Keys are random, so each one is cached for good; a new upload gets a new key.

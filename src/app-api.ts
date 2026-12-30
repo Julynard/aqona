@@ -10,6 +10,7 @@ import { shopAccess } from "./periods.ts";
 import { planBanner, planChip, staffPaused } from "./over-limit.ts";
 import { currentSubscription, renewalOf } from "./billing/rules.ts";
 import { setSubscription, subscriptionsOf } from "./billing/store.ts";
+import { handleParkApi } from "./park-api.ts";
 import { shopsOff } from "./moderation.ts";
 import { providerApi } from "./billing/providers.ts";
 import { providerFor } from "./billing-api.ts";
@@ -313,6 +314,7 @@ export async function handleAppApi(request: Request, env: Env, auth: Auth, sessi
   // ---------- team: invites and staff (owner only, checked on every call) ----------
   const origin = (env.PUBLIC_URL || new URL(request.url).origin).replace(/\/$/, "");
   const ownerOf = async (workspaceId: string): Promise<boolean> => !!workspaceId && allows("owner", await roleIn(env, session.user, workspaceId));
+  if (p === "/api/app/park" || p.startsWith("/api/app/park/")) return handleParkApi(request, env, p, body, origin, ownerOf);
   const teamOf = async (workspaceId: string) => {
     const now = Date.now();
     const [{ state, limits }, members, invites] = await Promise.all([shopAccess(env.DB, workspaceId, now), membersOf(env.DB, workspaceId), invitesOf(env.DB, workspaceId, now)]);

@@ -3,12 +3,11 @@
 //   npm run smoke -- http://host:port
 // It signs up throwaway accounts with email codes read from the LOCAL database, so it only works
 // against `wrangler dev` (EMAIL_MODE=console). Never point it at the live site.
-import { execFile, execFileSync } from "node:child_process";
-import { promisify } from "node:util";
 import { readFileSync } from "node:fs";
 import { createHmac } from "node:crypto";
 import { createServer } from "node:http";
 import { devLogin } from "./dev-login.ts";
+import { localExec, localRows } from "./local-db.ts";
 
 interface TicketJson { id: string; num: number; name: string; status: string }
 interface StateJson { type: "state"; tickets: { id: string; num: number; online: boolean }[] }
@@ -216,7 +215,9 @@ const noToken = await post("/api/join", {}, { "CF-Connecting-IP": "10.9.9.1" });
 check("join without a Turnstile token -> 403 check", noToken.status === 403 && ((await noToken.json()) as { error: string }).error === "check");
 const sameIp = { "CF-Connecting-IP": "10.9.9.2", "x-captcha-response": TOKEN };
 const burst: number[] = [];
-for (let i = 0; i < 61; i++) burst.push((await post("/api/join", { key: "b".repeat(31) + (i % 10) }, sameIp)).status);
+// Ten at a time, like a real rush (each join also asks Cloudflare's Turnstile, so one by one takes minutes).
+for (let i = 0; i < 6; i++) burst.push(...await Promise.all(Array.from({ length: 10 }, async (_, n) => (await post("/api/join", { key: "b".repeat(31) + n }, sameIp)).status)));
+burst.push((await post("/api/join", {}, sameIp)).status);
 const busy = await post("/api/join", {}, sameIp);
 check("a rush of 60 customers on one Wi-Fi all get a number", burst.slice(0, 60).every((s) => s === 200), burst.join(","));
 check("61+ joins a minute from one IP -> 429 busy", busy.status === 429 && ((await busy.json()) as { error: string }).error === "busy", burst.join(","));
@@ -445,14 +446,10 @@ staff.close();
 // ---------- branding (paid plans) ----------
 // A shop's plan comes from its paid periods; here they are written straight in the local database.
 // setPlan("pro") adds 30 days of free Pro from now; setPlan("free") voids every period of the shop (await both).
-// Async on purpose: a blocking call (execFileSync) freezes Node for ~2 s each, and several in a row went past the dev
-// server's 15 s idle limit; the server then closed pooled connections Node couldn't notice, and the next fetch failed
-// with "other side closed".
-const execFileAsync = promisify(execFile);
 // Customer pages keep a shop's plan, look, menu and promos for 30 s (src/shop-cache.ts). Any owner call that writes
 // empties that, so one (refused: no name) follows each direct change to the database.
 const localSql = async (sql: string): Promise<void> => {
-  await execFileAsync("npx", ["wrangler", "d1", "execute", "aqona", "--local", "--command", sql]);
+  localExec(sql);
   await site("/api/app/name", cookieA, { method: "POST", body: "{}" });
 };
 const WS_SQL = WS.replace(/'/g, "");
@@ -585,8 +582,7 @@ const MENU_URL = (await menuOf())[0]!.url; // kept for the turned-off checks bel
 await localSql(`update "menu_photo" set position = 2 where workspace_id = '${WS_SQL}'`);
 const gapPhoto = await putMenu(PNG);
 const gapId = ((await gapPhoto.json()) as { photo: { id: string } }).photo.id;
-const gapPos = (JSON.parse(execFileSync("npx", ["wrangler", "d1", "execute", "aqona", "--local", "--json", "--command",
-  `select position from menu_photo where id = '${gapId}'`], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] })) as { results: { position: number }[] }[])[0]!.results[0]!.position;
+const gapPos = localRows<{ position: number }>(`select position from menu_photo where id = '${gapId}'`)[0]!.position;
 check("after a gap, a new menu photo goes last", gapPos === 3 && (await menuOf()).at(-1)!.id === gapId, String(gapPos));
 await menuDelete(gapId);
 const otherSlug = ((await (await site("/api/app/me", cookieB)).json()) as { workspaces: { id: string; queues: { slug: string }[] }[] }).workspaces.find((w) => w.id !== WS)!.queues[0]!.slug;
@@ -757,6 +753,55 @@ check("back on Free, the shop's colours stop showing", !(await pageText("")).inc
   await setPlan("pro");
   check("paying again turns the counter back on", (await joinAt(Q2)).ok);
   await site("/api/app/queues/" + q2.id, cookieA, { method: "DELETE" });
+  await setPlan("free");
+}
+
+// ---------- food park (C2): one QR for the counters of several shops ----------
+{
+  type ParkJson = { max: boolean; park: { name: string; url: string; inviteLink: string; stalls: { id: string; name: string }[] } | null; mine: { id: string; name: string; park: string | null }[] };
+  const parkGet = async (ws: string, cookie: string) => (await (await site("/api/app/park?workspaceId=" + ws, cookie)).json()) as ParkJson;
+  const parkPost = (path: string, body: Record<string, unknown>, cookie = cookieA) => site("/api/app/park" + path, cookie, { method: "POST", body: JSON.stringify(body) });
+  const setMax = (endsAt: number) => localSql(`update "plan_period" set voided_at = ${Date.now()}, voided_by = 'smoke' where workspace_id = '${WS_SQL}' and voided_at is null; ` +
+    `insert into "plan_period" (id, workspace_id, plan, cycle, starts_at, ends_at, amount_php, method, recorded_by, created_at) ` +
+    `values (lower(hex(randomblob(16))), '${WS_SQL}', 'max', 'custom', ${endsAt - 30 * 86_400_000}, ${endsAt}, 0, 'comp', 'smoke', ${Date.now()})`);
+  const wsOfB = ((await (await site("/api/app/me", cookieB)).json()) as { workspaces: { id: string; role: string }[] }).workspaces.find((w) => w.role === "owner")!.id;
+  check("park on Free -> 402", (await parkPost("", { workspaceId: WS, name: "Smoke Park" })).status === 402);
+  await setMax(Date.now() + 86_400_000);
+  check("Max: the owner makes a park", (await parkPost("", { workspaceId: WS, name: `Smoke Park ${run}` })).ok);
+  check("park without a name -> 400", (await parkPost("", { workspaceId: WS, name: " " })).status === 400);
+  check("another shop's owner can't see or edit the park (403)", (await site("/api/app/park?workspaceId=" + WS, cookieB)).status === 403 && (await parkPost("", { workspaceId: WS, name: "Mine" }, cookieB)).status === 403);
+  const a = await parkGet(WS, cookieA), b = await parkGet(wsOfB, cookieB);
+  const P = new URL(a.park!.url).pathname, token = a.park!.inviteLink.split("/").pop()!, mineA = a.mine[0]!.id, mineB = b.mine[0]!.id;
+  check("the park's owner adds their own counter", (await parkPost("/add", { workspaceId: WS, queueId: mineA })).ok);
+  check("...but can't add another shop's counter (400)", (await parkPost("/add", { workspaceId: WS, queueId: mineB })).status === 400);
+  check("...or accept the invite for them (403)", (await parkPost("/join", { token, queueId: mineB })).status === 403);
+  check("a stall can't join with a wrong link (404)", (await parkPost("/join", { token: "0".repeat(24), queueId: mineB }, cookieB)).status === 404);
+  check("the invite page names the park and the stall owner's counters", (await (await site("/park-invite/" + token, cookieB)).text()).includes(mineB));
+  check("the invite page shows no counters when signed out", !(await (await site("/park-invite/" + token)).text()).includes(mineB));
+  check("a Free shop joins with the link", (await parkPost("/join", { token, queueId: mineB }, cookieB)).ok);
+  check("joining twice -> 409", (await parkPost("/join", { token, queueId: mineB }, cookieB)).status === 409);
+  check("the stall's owner sees where it's listed", (await parkGet(wsOfB, cookieB)).mine[0]!.park === `Smoke Park ${run}`);
+  const page = async () => { const r = await site(P); return { status: r.status, html: await r.text() }; };
+  const open = await page();
+  const lines = (html: string) => (html.match(/"href":"\/q\//g) ?? []).length;
+  check("the public park page lists both stalls", open.status === 200 && lines(open.html) === 2 && open.html.includes('"closed":false') && !open.html.includes("__PICK__"), String(lines(open.html)));
+  check("the park page isn't for search engines", (await site(P)).headers.get("X-Robots-Tag") === "noindex");
+  check("the park's owner can't open the stall's staff page (403)", (await site(`/q/${(open.html.match(/"href":"\/q\/([a-z0-9-]+)"/g) ?? []).map((x) => x.slice(11, -1)).find((x) => "/q/" + x !== Q)}/staff`, cookieA)).status === 403);
+  check("the order can change", (await parkPost("/order", { workspaceId: WS, ids: [mineB, mineA] })).ok && (await parkGet(WS, cookieA)).park!.stalls[0]!.id === mineB);
+  check("an order that misses a stall -> 409", (await parkPost("/order", { workspaceId: WS, ids: [mineA] })).status === 409);
+  check("a new link stops the old one", (await parkPost("/invite", { workspaceId: WS })).ok && (await (await site("/park-invite/" + token)).text()).includes('"state":"missing"'));
+  await setMax(Date.now() - 3 * 86_400_000);
+  check("Max ended 3 days ago: the park is still open (grace)", (await page()).html.includes('"closed":false'));
+  await setMax(Date.now() - 10 * 86_400_000);
+  const closed = await page();
+  check("after grace the list is closed and names no stall", closed.status === 200 && closed.html.includes('"closed":true') && lines(closed.html) === 0);
+  check("...the stalls' own pages still work", (await site(Q)).status === 200);
+  check("...and adding needs Max again (402)", (await parkPost("/add", { workspaceId: WS, queueId: mineA })).status === 402);
+  await setMax(Date.now() + 86_400_000);
+  check("with Max again the same stalls are back", lines((await page()).html) === 2);
+  check("a stall leaves on its own", (await parkPost("/leave", { queueId: mineB }, cookieB)).ok && lines((await page()).html) === 1);
+  check("the park's owner removes a stall", (await parkPost("/remove", { workspaceId: WS, queueId: mineA })).ok && lines((await page()).html) === 0);
+  check("an unknown park -> 404", (await site("/p/no-such-park-zz")).status === 404);
   await setPlan("free");
 }
 
@@ -1082,8 +1127,7 @@ else {
   const testNote = ((await (await site("/api/app/billing?workspaceId=" + WS, cookieA)).json()) as { payments: { method: string; note: string | null }[] }).payments.find((x) => x.method === "paymongo")?.note ?? "";
   check("a payment with a test key is marked as test mode", testNote.includes("test mode"), testNote);
   check("a renewal notice leaves auto-renew alone when it's on", (await send(event(`evt_c_${run}`, "subscription.invoice.created", invoice(`inv_2_${run}`, hookRef, "draft")))).body.result === "applied" && (await billing()).current?.status === "active");
-  const noticeAt = (JSON.parse(execFileSync("npx", ["wrangler", "d1", "execute", "aqona", "--local", "--json", "--command",
-    `select renewal_notice_at as n from billing_subscription where provider_ref = '${hookRef}'`], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] })) as { results: { n: number | null }[] }[])[0]!.results[0]!.n;
+  const noticeAt = localRows<{ n: number | null }>(`select renewal_notice_at as n from billing_subscription where provider_ref = '${hookRef}'`)[0]!.n;
   check("the renewal notice is remembered (a cancel after it stops PayMongo at once)", typeof noticeAt === "number" && noticeAt > 0, String(noticeAt));
   check("renewal failed: past due", (await send(event(`evt_d_${run}`, "subscription.invoice.payment_failed", invoice(`inv_2_${run}`, hookRef, "open")))).body.result === "applied" && (await billing()).current?.status === "past_due");
   check("renewal paid: active, next month added after the first", (await send(event(`evt_e_${run}`, "subscription.invoice.paid", invoice(`inv_2_${run}`)))).body.result === "applied" && await (async () => {
@@ -1252,11 +1296,9 @@ for (const [who, c] of [["A", cookieA], ["B", cookieB]] as const) {
 }
 check("deleting the account deletes its menu photos (404)", (await fetch(B + MENU_URL)).status === 404);
 // Payment records are kept for bookkeeping when a shop is deleted (the shop itself, queues and tickets are gone).
-const keptPeriods = (JSON.parse(execFileSync("npx", ["wrangler", "d1", "execute", "aqona", "--local", "--json", "--command",
-  `select count(*) as n from plan_period where workspace_id = '${WS_SQL}'`], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] })) as { results: { n: number }[] }[])[0]!.results[0]!.n;
+const keptPeriods = localRows<{ n: number }>(`select count(*) as n from plan_period where workspace_id = '${WS_SQL}'`)[0]!.n;
 check("deleting the account keeps the shop's payment records", keptPeriods > 0, String(keptPeriods));
-const leftRenewing = (JSON.parse(execFileSync("npx", ["wrangler", "d1", "execute", "aqona", "--local", "--json", "--command",
-  `select count(*) as n from billing_subscription where workspace_id = '${WS_SQL}'`], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] })) as { results: { n: number }[] }[])[0]!.results[0]!.n;
+const leftRenewing = localRows<{ n: number }>(`select count(*) as n from billing_subscription where workspace_id = '${WS_SQL}'`)[0]!.n;
 check("deleting the account removes its subscriptions", leftRenewing === 0, String(leftRenewing));
 
 console.log(fails ? `\n${fails} FAILED, ${passes} passed` : `\n${passes} checks, ALL PASSED`);
