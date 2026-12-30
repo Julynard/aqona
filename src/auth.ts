@@ -96,6 +96,19 @@ export interface SessionInfo {
   session: { id: string; activeOrganizationId?: string | null };
 }
 
+/**
+ * Hourly: sessions and sign-in codes past their time are deleted. Better Auth only removes one when it's used again,
+ * so a session left on an old phone would stay (with its network address) for good. Dates are ISO text.
+ */
+export async function deleteExpiredSignIns(db: D1Database, now = Date.now()): Promise<number> {
+  const at = new Date(now).toISOString();
+  const r = await db.batch([
+    db.prepare('delete from "session" where "expiresAt" < ?').bind(at),
+    db.prepare('delete from "verification" where "expiresAt" < ?').bind(at),
+  ]);
+  return r.reduce((n, x) => n + x.meta.changes, 0);
+}
+
 /** The signed-in person for this request, or null. */
 export async function getSession(auth: Auth, request: Request): Promise<SessionInfo | null> {
   const s = await auth.api.getSession({ headers: request.headers });

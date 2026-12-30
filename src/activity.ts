@@ -52,3 +52,11 @@ export function toCsv(rows: LogRow[], timeZone: string): string {
   const lines = rows.map((r) => [fmt.format(new Date(r.at)).replace(",", ""), r.counter, r.num == null ? "" : String(r.num).padStart(3, "0"), r.what, r.who].map(csvCell).join(","));
   return ["Time,Counter,Ticket,What,Who", ...lines].join("\r\n") + "\r\n";
 }
+
+/**
+ * The last 90 dates with activity, newest first. Steps from one date to the one before it through the index; "select
+ * distinct" would read every event of the year (over a million on a busy counter), and the queue waits meanwhile.
+ */
+export const EVENT_DATES = `WITH RECURSIVE d(date) AS (
+  SELECT max(date) FROM events UNION ALL SELECT (SELECT max(date) FROM events WHERE date < d.date) FROM d WHERE d.date IS NOT NULL
+) SELECT date FROM d WHERE date IS NOT NULL LIMIT 90`;

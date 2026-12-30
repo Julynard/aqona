@@ -44,6 +44,18 @@ Status: `[ ]` to do · `[~]` in progress · `[x]` done · `(owner)` = a task onl
 - [x] **A10. Ready for crowds.** 60 joins a minute per counter and IP (was 10, which refused real customers on one
   Wi-Fi); customer pages keep a shop's plan, look, menu and promos for 30 s instead of asking the database each time;
   double taps and two payments at once can't pass a limit or record something twice; tests run on GitHub for every PR.
+- [x] **A11. Scale check** (2026-12-30). A full counter's phones reconnecting (every deploy) sent each staff screen about
+  170 MB; now under 2 MB. The activity log no longer reads a whole year of events, slow lookups have indexes (migration
+  0014), expired sign-ins are deleted hourly, and the "pick a counter" page is kept 10 s.
+- [ ] **A12. Growing past the free plan.** In the order the limits are reached (Cloudflare's limits as of 2026-12-30):
+  1. Free plan: 100,000 database rows written a day in the queues. A join writes 6 (measured) and a whole visit about 24
+     (worked out), so about 4,000 customers a day over all shops. 100,000 requests a day comes next. Past either, new
+     customers are refused until 00:00 UTC. Workers Paid ($5 a month) lifts both.
+  2. Our own domain with a rate-limit rule, so one script can't use up the requests.
+  3. The admin's shop list loads every shop: needs pages and a search before a few thousand shops.
+  4. One accounts database (D1) handles one query at a time, about 1,000 a second at best, and 10 GB. Every staff tap
+     reads it about 6 times. Before that: keep a staff member's access for a few seconds, then split shops over
+     several databases. The queues already split by themselves (one object per counter).
 
 ## B. Ready to take money
 

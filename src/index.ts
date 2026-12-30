@@ -26,7 +26,7 @@ import DISPLAY_HTML from "./pages/display.html";
 import ADMIN_HTML from "./pages/admin.html";
 
 export { QueueDO } from "./queue-do.ts";
-import { createAuth, getSession, signInMethods } from "./auth.ts";
+import { createAuth, deleteExpiredSignIns, getSession, signInMethods } from "./auth.ts";
 import { handleAppApi } from "./app-api.ts";
 import { handleAdmin } from "./admin-api.ts";
 import { billingPage, handleBillingApi, paymongoWebhook } from "./billing-api.ts";
@@ -43,7 +43,7 @@ import { safeJson, fill, escHtml, safeNext, withPageNonce } from "./html.ts";
 import { guardJoin } from "./join-guard.ts";
 import { inviteById, isLive } from "./team.ts";
 import { LOGO_KEY, brandCss, brandingOf, pageBrand } from "./branding.ts";
-import { cachedAccess, cachedBranding, cachedMenu, cachedOff, cachedPromos, forgetShops } from "./shop-cache.ts";
+import { cachedAccess, cachedBranding, cachedMenu, cachedOff, cachedPromos, forgetShops, placeCounters } from "./shop-cache.ts";
 import { shopAccess } from "./periods.ts";
 import type { ShopAccess } from "./periods.ts";
 import { staffPaused } from "./over-limit.ts";
@@ -84,13 +84,13 @@ export default {
     }
   },
   // Hourly billing check: stop cancelled PayMongo auto-renews whose charge is near, settle unpaid checkouts
-  // (closed if PayMongo dropped them, applied if paid), and catch renewals whose notice was lost. See src/billing/events.ts.
+  // (closed if PayMongo dropped them, applied if paid), and catch renewals whose notice was lost (src/billing/events.ts). Expired sign-ins are deleted too.
   // Each part runs even if another fails.
   async scheduled(_controller: ScheduledController, env: Env): Promise<void> {
-    const jobs = { stopped: stopCancelledRenewals, checkouts: recheckCheckouts, renewals: recheckRenewals };
+    const jobs = { stopped: stopCancelledRenewals, checkouts: recheckCheckouts, renewals: recheckRenewals, "expired sign-ins": (e: Env) => deleteExpiredSignIns(e.DB) };
     for (const [name, job] of Object.entries(jobs)) {
-      try { const n = await job(env); if (n) console.log(`billing hourly: ${name} ${n}`); }
-      catch (e) { console.error(`billing hourly: ${name} failed`, e instanceof Error ? e.message : e); }
+      try { const n = await job(env); if (n) console.log(`hourly: ${name} ${n}`); }
+      catch (e) { console.error(`hourly: ${name} failed`, e instanceof Error ? e.message : e); }
     }
   },
 } satisfies ExportedHandler<Env>;
@@ -281,13 +281,13 @@ function unavailable(row: QueueRow, forward: string): Response {
 /** Thrown when the queue itself refuses because the shop is off. */
 class ShopOff extends Error {}
 
-/** Whether the visitor is one of Aqona's own people (only checked for a shop that's turned off). */
 // The menu on a customer page. If it can't be read (e.g. migration 0011 not applied yet), the page still opens, with no menu.
 async function menuForPage(db: D1Database, workspaceId: string): Promise<MenuPhoto[]> {
   try { return await cachedMenu(db, workspaceId); }
   catch (e) { console.error("menu: couldn't read the menu", e instanceof Error ? e.message : e); return []; }
 }
 
+/** Whether the visitor is one of Aqona's own people (only checked for a shop that's turned off). */
 async function isAdminViewer(env: Env, request: Request): Promise<boolean> {
   if (!hasSessionCookie(request)) return false;
   const session = await getSession(createAuth(env, request), request);
@@ -375,18 +375,23 @@ async function queueRoute(request: Request, env: Env, row: QueueRow, forward: st
   // One QR for the whole place (D8 part 2b): every counter of this place, each with its own line. With one counter
   // there's nothing to pick: straight to its take-a-number page.
   if (forward === "/pick") {
-    const rows = await queuesOf(env.DB, row.workspace_id);
+    // Each counter's own queue says its name and line: one request each (a place has at most 10), so kept a few seconds.
+    const { name, rows, infos } = await placeCounters.get(row.workspace_id, async () => {
+      const [rows, place] = await Promise.all([
+        queuesOf(env.DB, row.workspace_id),
+        env.DB.prepare('select name from "organization" where id = ?').bind(row.workspace_id).first<{ name: string }>(),
+      ]);
+      const infos = rows.length <= 1 ? [] : await Promise.all(rows.map(async (q) => {
+        const r = await env.QUEUE.get(env.QUEUE.idFromName(q.id)).fetch(new Request("https://queue/api/info")).catch(() => null);
+        return r?.ok ? ((await r.json()) as CounterInfo & { language?: string }) : null;
+      }));
+      return { name: place?.name ?? "", rows, infos };
+    });
     if (rows.length <= 1) return redirect(base);
-    // Each counter's own queue says its name and line (one request each; a place has at most 10 counters).
-    const infos = await Promise.all(rows.map(async (q) => {
-      const r = await env.QUEUE.get(env.QUEUE.idFromName(q.id)).fetch(new Request("https://queue/api/info")).catch(() => null);
-      return r?.ok ? ((await r.json()) as CounterInfo & { language?: string }) : null;
-    }));
-    const place = await env.DB.prepare('select name from "organization" where id = ?').bind(row.workspace_id).first<{ name: string }>();
     const b = await brand();
     const mine = infos[rows.findIndex((q) => q.id === row.id)];
     return html(fill(PICK_HTML, { BRAND_CSS: brandCss(b), PICK: safeJson({
-      place: place?.name ?? "", logo: b.logo || "", lang: mine?.language === "fil" ? "fil" : "en", words: wordsOfKind(row.kind),
+      place: name, logo: b.logo || "", lang: mine?.language === "fil" ? "fil" : "en", words: wordsOfKind(row.kind),
       counters: pickList(rows, infos, access?.paused ?? new Set()),
     }) }));
   }
