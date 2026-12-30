@@ -65,7 +65,7 @@ const SOON = "Coming soon: paid plans aren't on sale yet.";
 const PLAN_LINES = {
   free: `${counters(FREE_LIMITS)}, ${team(FREE_LIMITS)}, ${FREE_LIMITS.softTicketsPerDay} tickets a day included (the queue keeps going on busy days), display screen`,
   pro: `${counters(PRO_LIMITS)}, ${team(PRO_LIMITS)}, up to ${MAX_TICKETS_PER_DAY} tickets a day per counter, your branding, reports, activity log`,
-  max: `${counters(MAX_LIMITS)}, ${team(MAX_LIMITS)}, branches, one QR for a whole food park`,
+  max: `${counters(MAX_LIMITS)}, ${team(MAX_LIMITS)}, one QR for a whole food park, branches (coming soon)`,
 };
 
 /** JSON-LD for the home page, escaped for pasting inside <script type="application/ld+json">. */

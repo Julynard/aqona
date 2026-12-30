@@ -55,6 +55,18 @@ test("the pages show the prices in plans.ts", () => {
   for (const p of [PRICES.pro.year, PRICES.max.year]) assert.ok(STAFF.includes("₱" + p.toLocaleString("en-US")), String(p));
 });
 
+test("branches aren't built yet, so every plan list that names them says coming soon", () => {
+  const app = readFileSync("src/pages/app.html", "utf8");
+  assert.ok(HOME.includes("Several branches in one account (coming soon)"));
+  for (const [name, text] of Object.entries({ HOME, STAFF, app, llms: llmsTxt(O), jsonLd: homeJsonLd(O) })) {
+    // The billing page keeps a plain "Branches" and adds the words through its NOT_YET list.
+    const bare = text.replace(/'Branches'/g, "").match(/branches(?! in one account \(coming soon\)| \(coming soon\)| are coming soon).{0,40}/gi) ?? [];
+    assert.deepEqual(bare, [], name);
+  }
+  assert.match(STAFF, /NOT_YET = \['Branches'\]/);
+  assert.match(STAFF, /NOT_YET\.includes\(t\) \? ' <span class="soon">· coming soon/);
+});
+
 test("ticket limits on the pages match the code: soft 300 on Free, hard cap per counter on every plan", () => {
   assert.ok(HOME.includes(`${FREE_LIMITS.softTicketsPerDay} tickets a day included. Busy day? Your queue keeps going.`));
   assert.ok(HOME.includes(`Up to ${MAX_TICKETS_PER_DAY} tickets a day per counter`));

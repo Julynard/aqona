@@ -70,7 +70,8 @@ Status: `[ ]` to do · `[~]` in progress · `[x]` done · `(owner)` = a task onl
 
 ## C. Max plan features (build when a shop asks)
 
-- [ ] **C1. Branches.** One owner, several shop locations.
+- [ ] **C1. Branches.** One owner, several shop locations. The plan lists say "coming soon" until this ships
+  (`test/seo.test.ts` checks it).
 - [x] **C2. Food-park QR.** One QR code for every stall in a food park, each stall with its own Aqona account (any plan);
   only the park's owner needs Max. Up to 30 stalls. Needs migration 0013. Spec:
   `docs/superpowers/specs/2026-12-30-food-park-qr-design.md`.
