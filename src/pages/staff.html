@@ -712,7 +712,7 @@
   <div class="bodyx">
     <div class="price"><b id="upgPrice">₱299</b><span id="upgPer">/ month · or ₱2,990 a year</span></div>
     <ul class="ticks" id="upgTicks"></ul>
-    <div class="maxline" id="upgMax"><span>Need more than 5 counters or one QR for a whole food park? <b>Max · ₱999 a month</b> (or ₱9,990 a year): up to 10 counters, unlimited staff, branches and a food-park QR.</span>
+    <div class="maxline" id="upgMax"><span>Need more than 5 counters or one QR for a whole food park? <b>Max · ₱999 a month</b> (or ₱9,990 a year): up to 10 counters, unlimited staff and a food-park QR. Branches are coming soon.</span>
       <button class="btn" type="button" style="min-height:44px;font-size:13px;padding:0 14px" data-click="openUpgrade" data-key="max">See Max</button></div>
     <button class="linkbtn hide" type="button" id="upgBack" style="align-self:flex-start" data-click="openUpgrade" data-key="plan">Back to Pro (₱299 a month)</button>
     <div class="note hide" id="upgNote" role="status">Paid plans are coming soon. We'll tell you when you can switch; your counter and settings carry over.</div>
@@ -888,7 +888,7 @@ let KIOSK = false, kioskLock = null, kioskTimer = null; // kiosk mode (#kiosk)
 const TICK = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#166534" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>';
 const PLANS_INFO = {
   pro: { name: 'Pro', price: '₱299', year: '₱2,990', ticks: ['Up to 5 counters', 'Up to 5 windows per counter', 'Owner + 5 staff', 'Up to 999 tickets a day', 'Up to 3 promos', 'Your colours and logo', 'Reports', 'Activity log'] },
-  max: { name: 'Max', price: '₱999', year: '₱9,990', ticks: ['Up to 10 counters', 'Up to 10 windows per counter', 'Unlimited staff', 'One QR for a whole food park', 'Branches (on its way)', 'Priority support', 'Everything in Pro', 'Up to 999 tickets a day'] },
+  max: { name: 'Max', price: '₱999', year: '₱9,990', ticks: ['Up to 10 counters', 'Up to 10 windows per counter', 'Unlimited staff', 'One QR for a whole food park', 'Branches (coming soon)', 'Priority support', 'Everything in Pro', 'Up to 999 tickets a day'] },
 };
 const UPGRADES = {
   branding: { plan: 'pro', kick: 'Branding', title: 'Make every ticket yours.', body: LOCKED.branding[2], hl: 'Your colours and logo' },
@@ -897,7 +897,7 @@ const UPGRADES = {
   promos:   { plan: 'pro', kick: 'Promos', title: 'Show up to 3 promos.', body: 'Free shows 1 promo. Pro shows up to 3, taking turns under every ticket and on the display screen.', hl: 'Up to 3 promos' },
   team:     { plan: 'pro', kick: 'Team', title: 'Add more staff.', body: 'Free includes the owner and 2 staff. Pro gives you 5 staff, each with their own sign-in.', hl: 'Owner + 5 staff' },
   plan:     { plan: 'pro', kick: 'Pro plan', title: 'Grow past the Free limits.', body: 'More counters, more staff, no daily ticket limit, plus your own branding, reports and the activity log.', hl: '' },
-  max:      { plan: 'max', kick: 'Max plan', title: 'For busy shops and food parks.', body: 'Everything in Pro, plus room for up to 10 counters, unlimited staff, branches and one QR for a whole food park.', hl: '' },
+  max:      { plan: 'max', kick: 'Max plan', title: 'For busy shops and food parks.', body: 'Everything in Pro, plus room for up to 10 counters, unlimited staff and one QR for a whole food park. Branches are coming soon.', hl: '' },
   staff:    { plan: 'max', kick: 'Team', title: 'Your team is full: 5 of 5 staff.', body: 'Max has no staff limit, so every shift can have its own sign-in.', hl: 'Unlimited staff' },
   morecounters: { plan: 'pro', kick: 'Counters', title: 'Add more counters.', body: 'Free includes 1 counter. Pro gives you up to 5, each with its own line, QR code and display screen.', hl: 'Up to 5 counters' },
   windows: { plan: 'pro', kick: 'Windows', title: 'Serve one line from several windows.', body: 'Pro gives each counter up to 5 windows. The customer\'s phone and the TV say which window to go to.', hl: 'Up to 5 windows per counter' },
@@ -1339,10 +1339,10 @@ async function renderPlan(){
                     : ['Up to 5 counters', 'Up to 5 windows per counter', 'Owner + 5 staff', 'Up to 999 tickets a day', 'Display screen for a TV', 'Your colours and logo', 'Reports', 'Activity log'];
   // Paid features not built yet say so, until each one ships.
   const NOT_YET = ['Branches'];
-  $('ypTicks').innerHTML = ticks.map(t => '<li>' + TICK + '<span>' + esc(t) + (NOT_YET.includes(t) ? ' <span class="soon">· on its way</span>' : '') + '</span></li>').join('');
+  $('ypTicks').innerHTML = ticks.map(t => '<li>' + TICK + '<span>' + esc(t) + (NOT_YET.includes(t) ? ' <span class="soon">· coming soon</span>' : '') + '</span></li>').join('');
   $('ypNext').innerHTML = max
     ? '<div><b style="font-size:17px">You\'re on our biggest plan.</b><div class="muted" style="font-size:14px;margin-top:4px">Priority support: we answer Max shops first. Need more than 10 counters? Tell us.</div></div><a class="btn" href="mailto:hello@aqona.app">Message support</a>'
-    : '<div><b style="font-size:17px">Need more counters or a food park?</b><div class="muted" style="font-size:14px;margin-top:4px"><b style="color:var(--ink)">Max · ₱999 a month</b> (or ₱9,990 a year): up to 10 counters, unlimited staff, branches, one QR for a whole food park, priority support.</div></div><button class="btn ink" type="button" data-click="openUpgrade" data-key="max">See Max</button>';
+    : '<div><b style="font-size:17px">Need more counters or a food park?</b><div class="muted" style="font-size:14px;margin-top:4px"><b style="color:var(--ink)">Max · ₱999 a month</b> (or ₱9,990 a year): up to 10 counters, unlimited staff, one QR for a whole food park, priority support. Branches are coming soon.</div></div><button class="btn ink" type="button" data-click="openUpgrade" data-key="max">See Max</button>';
   const lim = ME_HERE && ME_HERE.limits ? ME_HERE.limits : { queues: max ? 10 : 5, people: max ? null : 6 };
   const counters = ME_HERE ? ME_HERE.queues.length : 1;
   let staff = null;
