@@ -43,17 +43,26 @@ async function workspacesOf(db: D1Database, userId: string): Promise<WorkspaceRo
   return r.results;
 }
 
+/** A person's own place: one per person, because "organization".slug is unique. Never shown. */
+const ownPlaceSlug = (userId: string): string => `ws-u-${userId}`;
+/** A place whose set-up stopped before its owner was added (it has no members) would keep its slug and lock the person out. */
+async function dropUnfinishedPlace(db: D1Database, slug: string, now = Date.now()): Promise<void> {
+  await db.prepare('delete from "organization" where slug = ? and "createdAt" < ? and not exists (select 1 from "member" where "organizationId" = "organization".id)')
+    .bind(slug, new Date(now - 60_000).toISOString()).run();
+}
+
 const stubFor = (env: Env, q: QueueRow) => env.QUEUE.get(env.QUEUE.idFromName(q.id));
 const queueCall = (env: Env, q: QueueRow, path: string, body: unknown) =>
   stubFor(env, q).fetch(new Request("https://queue" + path, { method: "POST", body: JSON.stringify(body ?? {}) }));
 
 /**
  * A new counter, set up and ready; null when its queue couldn't be set up (the counter is removed again, see makeQueue).
+ * "full" when the place already has `limit` counters.
  * `wifi`: free Wi-Fi typed during onboarding, already checked with onboardingWifi.
  */
-async function newQueue(env: Env, workspaceId: string, name: string, wifi: WifiSettings | null = null): Promise<QueueRow | null> {
+async function newQueue(env: Env, workspaceId: string, name: string, wifi: WifiSettings | null = null, limit = Infinity): Promise<QueueRow | "full" | null> {
   const slug = await uniqueSlug(name, (s) => slugTaken(env.DB, s), randomSuffix);
-  return makeQueue(env.DB, workspaceId, name, slug, (row) => queueCall(env, row, "/internal/init", { base: `/q/${slug}`, queueName: name, ...(wifi ? { wifi } : {}) }));
+  return makeQueue(env.DB, workspaceId, name, slug, (row) => queueCall(env, row, "/internal/init", { base: `/q/${slug}`, queueName: name, ...(wifi ? { wifi } : {}) }), Date.now(), limit);
 }
 const SETUP_FAILED = "We couldn't set up the counter. Please try again.";
 
@@ -243,13 +252,22 @@ export async function handleAppApi(request: Request, env: Env, auth: Auth, sessi
     const wifi = onboardingWifi(body.wifi);
     if (!wifi.ok) return json({ error: wifi.error }, 400);
     const createOrganization = (auth.api as unknown as { createOrganization: CreateOrganization }).createOrganization;
-    const org = await createOrganization({ body: { name: businessName, slug: `ws-${crypto.randomUUID()}` }, headers: request.headers });
+    // The place's internal slug comes from the person and is unique in D1, so sending the form twice at once makes one
+    // place, not two.
+    const slug = ownPlaceSlug(userId);
+    await dropUnfinishedPlace(env.DB, slug);
+    let org: { id: string } | null;
+    try { org = await createOrganization({ body: { name: businessName, slug }, headers: request.headers }); }
+    catch (e) {
+      if (await env.DB.prepare('select 1 as x from "organization" where slug = ?').bind(slug).first()) return json({ error: "You already have a workspace." }, 409);
+      throw e;
+    }
     if (!org) return json({ error: "Could not create the workspace." }, 500);
     await setPlaceKind(env.DB, org.id, kind);
     // A counter that couldn't be set up: the place is kept (sending the form again would say "You already have a
     // workspace"), so the owner goes on and sets the counter up again from the dashboard's Home.
     const q = await newQueue(env, org.id, businessName, wifi.wifi);
-    return json({ workspaceId: org.id, slug: q ? q.slug : null });
+    return json({ workspaceId: org.id, slug: q && q !== "full" ? q.slug : null });
   }
 
   // Your own name (Account).
@@ -281,11 +299,13 @@ export async function handleAppApi(request: Request, env: Env, auth: Auth, sessi
     const w = (await workspacesOf(env.DB, userId)).find((x) => x.id === workspaceId);
     if (!w || w.role !== "owner") return json({ error: "Only the owner can add queues." }, 403);
     const { state, limits } = await shopAccess(env.DB, w.id);
-    if ((await queuesOf(env.DB, w.id)).length >= limits.queues) {
+    const full402 = () => {
       const n = limits.queues;
       return json({ error: "upgrade", limit: "queues", message: `Your plan has ${n} counter${n === 1 ? "" : "s"}. More counters come with ${state.plan === "pro" ? "Max" : "Pro"}.` }, 402);
-    }
-    const q = await newQueue(env, w.id, name);
+    };
+    if ((await queuesOf(env.DB, w.id)).length >= limits.queues) return full402();
+    const q = await newQueue(env, w.id, name, null, limits.queues);
+    if (q === "full") return full402();
     if (!q) return json({ error: SETUP_FAILED }, 503);
     return json({ id: q.id, slug: q.slug });
   }
@@ -322,7 +342,9 @@ export async function handleAppApi(request: Request, env: Env, auth: Auth, sessi
     if (problem) return json({ error: problem }, t.seatsLeft === 0 && !problem.startsWith("Enter") ? 402 : 400);
     const counterId = typeof body.counterId === "string" && body.counterId ? body.counterId : null;
     if (counterId && !(await queuesOf(env.DB, workspaceId)).some((q) => q.id === counterId)) return json({ error: "No such counter." }, 400);
-    const inv = await createInvite(env.DB, workspaceId, email, userId, Date.now());
+    const inv = await createInvite(env.DB, workspaceId, email, userId, Date.now(), t.limits.people);
+    // Another invite got in between the check above and now (a double tap, or two tabs).
+    if (!inv) return json({ error: "Your team just changed. Reload and try again." }, 409);
     if (counterId) await setHomeCounter(env.DB, workspaceId, inviteKey(inv.id), counterId);
     return json({ id: inv.id, email: inv.email, link: inviteLink(inv.id), expiresAt: inv.expiresAt });
   }

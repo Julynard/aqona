@@ -7,7 +7,9 @@ import { planState } from "./plan-state.ts";
 import type { Cycle, Method, PaidPlan, PlanPeriod, PlanState } from "./plan-state.ts";
 import { overLimitUserIds, pausedQueueIds } from "./over-limit.ts";
 import { queuesOf } from "./queues.ts";
+import type { QueueRow } from "./queues.ts";
 import { membersOf } from "./team.ts";
+import type { MemberRow } from "./team.ts";
 
 export interface PeriodRow extends PlanPeriod {
   workspaceId: string; subscriptionId: string | null; reference: string | null; note: string | null;
@@ -59,11 +61,22 @@ export async function allPeriods(db: D1Database): Promise<PeriodRow[]> {
   return r.results;
 }
 
-export async function insertPeriod(db: D1Database, p: NewPeriod, now = Date.now()): Promise<{ id: string } | { error: "duplicate" }> {
+/**
+ * Saves a period. `seen`: the shop's periods its dates were worked out from; when another period was added or voided
+ * since, nothing is saved and the answer is "changed" (work the dates out again), so two payments at once can't both
+ * take the same paid time. Checked in the same statement as the insert.
+ */
+export async function insertPeriod(db: D1Database, p: NewPeriod, now?: number): Promise<{ id: string } | { error: "duplicate" }>;
+export async function insertPeriod(db: D1Database, p: NewPeriod, now: number, seen: readonly PlanPeriod[]): Promise<{ id: string } | { error: "duplicate" | "changed" }>;
+export async function insertPeriod(db: D1Database, p: NewPeriod, now = Date.now(), seen?: readonly PlanPeriod[]): Promise<{ id: string } | { error: "duplicate" | "changed" }> {
   const id = crypto.randomUUID();
+  const values = [id, p.workspaceId, p.plan, p.cycle, p.startsAt, p.endsAt, p.amountPhp, p.method, p.subscriptionId ?? null, p.reference, p.note, p.recordedBy, now];
+  const unchanged = seen ? ' where (select count(*) from "plan_period" where workspace_id = ?) = ? and (select count(*) from "plan_period" where workspace_id = ? and voided_at is not null) = ?' : "";
+  if (seen) values.push(p.workspaceId, seen.length, p.workspaceId, seen.filter((x) => x.voidedAt !== null).length);
   try {
-    await db.prepare('insert into "plan_period" (id, workspace_id, plan, cycle, starts_at, ends_at, amount_php, method, subscription_id, reference, note, recorded_by, created_at) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
-      .bind(id, p.workspaceId, p.plan, p.cycle, p.startsAt, p.endsAt, p.amountPhp, p.method, p.subscriptionId ?? null, p.reference, p.note, p.recordedBy, now).run();
+    const r = await db.prepare(`insert into "plan_period" (id, workspace_id, plan, cycle, starts_at, ends_at, amount_php, method, subscription_id, reference, note, recorded_by, created_at)
+      select ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?${unchanged}`).bind(...values).run();
+    if (seen && r.meta.changes === 0) return { error: "changed" };
   } catch (e) {
     if (/UNIQUE/i.test(String((e as Error)?.message ?? e))) return { error: "duplicate" };
     throw e;
@@ -80,9 +93,18 @@ export async function voidPeriod(db: D1Database, id: string, by: string, now = D
 
 export interface ShopAccess { state: PlanState; limits: Limits; paused: Set<string>; overLimit: Set<string> }
 
-/** A shop's plan right now, its limits, its paused counters and its staff over the limit. */
-export async function shopAccess(db: D1Database, workspaceId: string, now = Date.now()): Promise<ShopAccess> {
+/** The rows a shop's plan and limits are worked out from. */
+export interface ShopRows { periods: PeriodRow[]; queues: QueueRow[]; members: MemberRow[] }
+export async function shopRows(db: D1Database, workspaceId: string): Promise<ShopRows> {
   const [periods, queues, members] = await Promise.all([periodsOf(db, workspaceId), queuesOf(db, workspaceId), membersOf(db, workspaceId)]);
+  return { periods, queues, members };
+}
+
+/** A shop's plan right now, its limits, its paused counters and its staff over the limit. */
+export const shopAccess = async (db: D1Database, workspaceId: string, now = Date.now()): Promise<ShopAccess> =>
+  accessFrom(await shopRows(db, workspaceId), now);
+
+export function accessFrom({ periods, queues, members }: ShopRows, now: number): ShopAccess {
   const state = planState(periods, now);
   const limits = limitsFor(state.plan);
   return { state, limits, paused: pausedQueueIds(queues, limits.queues), overLimit: overLimitUserIds(members, limits.people) };

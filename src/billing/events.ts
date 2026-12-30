@@ -20,6 +20,28 @@ async function cancelOther(env: Env, o: Subscription, atPeriodEnd: boolean, now:
   await setSubscription(env.DB, o.id, atPeriodEnd ? { cancelAtPeriodEnd: true } : { status: "canceled", cancelAtPeriodEnd: false }, now);
 }
 
+/**
+ * Saves the paid time of one payment. Two different payments for a shop at the same moment (say a renewal and an
+ * upgrade): the second sees that the periods changed and works its dates out again, so it follows the first.
+ */
+async function recordPayment(env: Env, provider: Provider, sub: Subscription, ev: Extract<BillingEvent, { type: "payment.paid" }>, now: number) {
+  const db = env.DB;
+  for (let tries = 0; tries < 5; tries++) {
+    const periods = await periodsOf(db, sub.workspaceId);
+    // Also true when this first payment comes again after a failure partway, so the caller's next steps still run.
+    const first = isFirstPayment(periods, sub.id, ev.paymentId);
+    // The plan this renewal paid for, from the amount charged (PayMongo applies plan changes at the next cycle).
+    const { plan, cycle } = first ? sub : planForRenewal(sub, ev.amountPhp, provider === "paymongo" ? await knownPrices(db, provider) : []);
+    const r = await insertPeriod(db, {
+      workspaceId: sub.workspaceId, plan, cycle, ...periodForPayment(periods, { ...sub, plan, cycle }, ev.paidAt), amountPhp: ev.amountPhp, method: provider,
+      reference: ev.paymentId, note: provider === "paymongo" && !paymongoLive(env) ? PAYMONGO_TEST_NOTE : null, recordedBy: provider, subscriptionId: sub.id,
+    }, now, periods);
+    if (!("error" in r) || r.error === "duplicate") return { first, plan, cycle, r };
+  }
+  // Not marked as handled, so the provider's retry (or the hourly check) applies it.
+  throw new Error(`billing: the shop's paid time kept changing, payment ${ev.paymentId} not recorded yet`);
+}
+
 export async function applyBillingEvent(env: Env, provider: Provider, ev: BillingEvent, now = Date.now()): Promise<"applied" | "duplicate" | "unknown"> {
   const db = env.DB;
   if (await eventSeen(db, provider, ev.id)) return "duplicate";
@@ -29,15 +51,7 @@ export async function applyBillingEvent(env: Env, provider: Provider, ev: Billin
   let repeat = false;
   let charge: number | undefined;
   if (ev.type === "payment.paid") {
-    const periods = await periodsOf(db, sub.workspaceId);
-    // Also true when this first payment comes again after a failure partway, so the steps below still run.
-    const first = isFirstPayment(periods, sub.id, ev.paymentId);
-    // The plan this renewal paid for, from the amount charged (PayMongo applies plan changes at the next cycle).
-    const { plan, cycle } = first ? sub : planForRenewal(sub, ev.amountPhp, provider === "paymongo" ? await knownPrices(db, provider) : []);
-    const r = await insertPeriod(db, {
-      workspaceId: sub.workspaceId, plan, cycle, ...periodForPayment(periods, { ...sub, plan, cycle }, ev.paidAt), amountPhp: ev.amountPhp, method: provider,
-      reference: ev.paymentId, note: provider === "paymongo" && !paymongoLive(env) ? PAYMONGO_TEST_NOTE : null, recordedBy: provider, subscriptionId: sub.id,
-    }, now);
+    const { first, plan, cycle, r } = await recordPayment(env, provider, sub, ev, now);
     // The same payment twice (a repeat, two at once, or a retry after a failure partway): recorded once, but every
     // step below still runs (each is safe to repeat), so a retry finishes what the first try started.
     repeat = "error" in r;

@@ -81,22 +81,29 @@ export async function invitesForEmail(db: D1Database, email: string, now: number
   return r.results.filter((i) => isLive(i, now));
 }
 
-export async function createInvite(db: D1Database, workspaceId: string, email: string, inviterId: string, now: number): Promise<InviteRow> {
+/** Null when, by now, the email already has a live invite or no seat is left (checked in the same statement, so two invites at once can't pass the limit). */
+export async function createInvite(db: D1Database, workspaceId: string, email: string, inviterId: string, now: number, people: number | null): Promise<InviteRow | null> {
   const row: InviteRow = {
     id: newInviteId(), organizationId: workspaceId, email, role: "member", status: "pending",
     expiresAt: new Date(now + INVITE_DAYS * DAY_MS).toISOString(), createdAt: new Date(now).toISOString(), inviterId,
   };
-  await db.prepare('insert into "invitation" (id, "organizationId", email, role, status, "expiresAt", "createdAt", "inviterId") values (?, ?, ?, ?, ?, ?, ?, ?)')
-    .bind(row.id, row.organizationId, row.email, row.role, row.status, row.expiresAt, row.createdAt, row.inviterId).run();
-  return row;
+  // ?9 = now, ?10 = the plan's people limit (null = none). Expiry dates are ISO text, so they compare as text.
+  const r = await db.prepare(`insert into "invitation" (id, "organizationId", email, role, status, "expiresAt", "createdAt", "inviterId")
+    select ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8
+    where not exists (select 1 from "invitation" where "organizationId" = ?2 and lower(email) = ?3 and status = 'pending' and "expiresAt" > ?9)
+      and (?10 is null or (select count(*) from "member" where "organizationId" = ?2)
+        + (select count(*) from "invitation" where "organizationId" = ?2 and status = 'pending' and "expiresAt" > ?9) < ?10)`)
+    .bind(row.id, row.organizationId, row.email, row.role, row.status, row.expiresAt, row.createdAt, row.inviterId, row.createdAt, people).run();
+  return r.meta.changes === 1 ? row : null;
 }
 
 export async function setInviteStatus(db: D1Database, id: string, status: "accepted" | "canceled"): Promise<void> {
   await db.prepare('update "invitation" set status = ? where id = ?').bind(status, id).run();
 }
 
+/** Adds a staff member; someone already on the team stays there once (checked in the same statement: a double tap can't add them twice). */
 export async function addMember(db: D1Database, workspaceId: string, userId: string, now: number): Promise<void> {
-  await db.prepare('insert into "member" (id, "organizationId", "userId", role, "createdAt") values (?, ?, ?, ?, ?)')
+  await db.prepare('insert into "member" (id, "organizationId", "userId", role, "createdAt") select ?1, ?2, ?3, ?4, ?5 where not exists (select 1 from "member" where "organizationId" = ?2 and "userId" = ?3)')
     .bind(crypto.randomUUID(), workspaceId, userId, "member", new Date(now).toISOString()).run();
 }
 

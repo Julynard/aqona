@@ -12,6 +12,7 @@ export interface QueueRow { id: string; workspace_id: string; slug: string; name
 // A deleted queue may still be found here for up to CACHE_MS in other isolates; its Durable Object then answers 410.
 // The same goes for turning a shop off or on: other isolates see it within CACHE_MS.
 const CACHE_MS = 30_000;
+const CACHE_MAX = 5000;
 const cache = new Map<string, { row: QueueRow | null; at: number }>();
 
 export async function findQueueBySlug(db: D1Database, slug: string, now = Date.now()): Promise<QueueRow | null> {
@@ -25,6 +26,7 @@ export async function findQueueBySlug(db: D1Database, slug: string, now = Date.n
     .first<Omit<QueueRow, "blocked" | "kind"> & { blocked: number; kind: string | null }>();
   const row: QueueRow | null = found ? { ...found, blocked: !!found.blocked, kind: parseKind(found.kind) } : null;
   cache.set(slug, { row, at: now });
+  if (cache.size > CACHE_MAX) cache.delete(cache.keys().next().value!); // made-up addresses can't fill the memory
   return row;
 }
 
@@ -52,9 +54,13 @@ export async function queuesOf(db: D1Database, workspaceId: string): Promise<Que
   return r.results;
 }
 
-export async function createQueue(db: D1Database, workspaceId: string, name: string, slug: string, now = Date.now()): Promise<QueueRow> {
+/** Null when the place already has `limit` counters (checked in the same statement, so two adds at once can't pass it). */
+export async function createQueue(db: D1Database, workspaceId: string, name: string, slug: string, now = Date.now(), limit = Infinity): Promise<QueueRow | null> {
   const row: QueueRow = { id: crypto.randomUUID(), workspace_id: workspaceId, slug, name, created_at: now };
-  await db.prepare("insert into queue (id, workspace_id, slug, name, created_at) values (?, ?, ?, ?, ?)").bind(row.id, row.workspace_id, row.slug, row.name, row.created_at).run();
+  const capped = Number.isFinite(limit);
+  const r = await db.prepare(`insert into queue (id, workspace_id, slug, name, created_at) select ?, ?, ?, ?, ?${capped ? " where (select count(*) from queue where workspace_id = ?) < ?" : ""}`)
+    .bind(row.id, row.workspace_id, row.slug, row.name, row.created_at, ...(capped ? [workspaceId, limit] : [])).run();
+  if (capped && r.meta.changes === 0) return null;
   forgetSlug(slug);
   return row;
 }
@@ -63,10 +69,11 @@ export async function createQueue(db: D1Database, workspaceId: string, name: str
  * Make a counter: its row, then its queue's setup (`init`, the call to the queue's /internal/init). When the setup is
  * refused or the call fails, the row is removed again, so no counter is left whose pages only say "doesn't exist".
  * Nothing was printed yet, so the address isn't kept as used (unlike deleteQueueRow). A queue object that was set up
- * but whose answer was lost is never addressed again (its id is random).
+ * but whose answer was lost is never addressed again (its id is random). "full": the place already has `limit` counters.
  */
-export async function makeQueue(db: D1Database, workspaceId: string, name: string, slug: string, init: (row: QueueRow) => Promise<Response>, now = Date.now()): Promise<QueueRow | null> {
-  const row = await createQueue(db, workspaceId, name, slug, now);
+export async function makeQueue(db: D1Database, workspaceId: string, name: string, slug: string, init: (row: QueueRow) => Promise<Response>, now = Date.now(), limit = Infinity): Promise<QueueRow | "full" | null> {
+  const row = await createQueue(db, workspaceId, name, slug, now, limit);
+  if (!row) return "full";
   let problem: string;
   try {
     const res = await init(row);
