@@ -216,9 +216,10 @@ const noToken = await post("/api/join", {}, { "CF-Connecting-IP": "10.9.9.1" });
 check("join without a Turnstile token -> 403 check", noToken.status === 403 && ((await noToken.json()) as { error: string }).error === "check");
 const sameIp = { "CF-Connecting-IP": "10.9.9.2", "x-captcha-response": TOKEN };
 const burst: number[] = [];
-for (let i = 0; i < 11; i++) burst.push((await post("/api/join", { key: "b".repeat(31) + (i % 10) }, sameIp)).status);
+for (let i = 0; i < 61; i++) burst.push((await post("/api/join", { key: "b".repeat(31) + (i % 10) }, sameIp)).status);
 const busy = await post("/api/join", {}, sameIp);
-check("11+ joins a minute from one IP -> 429 busy", busy.status === 429 && ((await busy.json()) as { error: string }).error === "busy", burst.join(","));
+check("a rush of 60 customers on one Wi-Fi all get a number", burst.slice(0, 60).every((s) => s === 200), burst.join(","));
+check("61+ joins a minute from one IP -> 429 busy", busy.status === 429 && ((await busy.json()) as { error: string }).error === "busy", burst.join(","));
 
 // ---------- team: invites (B owns "Other Shop" and joins A's shop as staff) ----------
 const WS = onboardA.workspaceId;
@@ -448,7 +449,12 @@ staff.close();
 // server's 15 s idle limit; the server then closed pooled connections Node couldn't notice, and the next fetch failed
 // with "other side closed".
 const execFileAsync = promisify(execFile);
-const localSql = async (sql: string): Promise<void> => { await execFileAsync("npx", ["wrangler", "d1", "execute", "aqona", "--local", "--command", sql]); };
+// Customer pages keep a shop's plan, look, menu and promos for 30 s (src/shop-cache.ts). Any owner call that writes
+// empties that, so one (refused: no name) follows each direct change to the database.
+const localSql = async (sql: string): Promise<void> => {
+  await execFileAsync("npx", ["wrangler", "d1", "execute", "aqona", "--local", "--command", sql]);
+  await site("/api/app/name", cookieA, { method: "POST", body: "{}" });
+};
 const WS_SQL = WS.replace(/'/g, "");
 // ---------- kind of place (D9): words on the owner and staff pages ----------
 type KindWs = { id: string; role: string; kind: string; word: string };

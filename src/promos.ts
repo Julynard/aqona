@@ -3,7 +3,7 @@
 // card, both in the LOGOS R2 bucket under promo/<workspace>/. After a downgrade every promo stays saved;
 // customers and the TV see only the first ones the plan allows ("paused" on the owner page).
 
-import { PROMO_LIST, listPhotos, photoKeyRe } from "./photo-list.ts";
+import { PROMO_LIST, photoKeyRe } from "./photo-list.ts";
 import type { Photo } from "./photo-list.ts";
 import { limitsFor } from "./plans.ts";
 import type { Plan } from "./plans.ts";
@@ -26,8 +26,8 @@ export function pausedText(paused: number, plan: Plan, limit: number): string {
   return `${paused} ${paused === 1 ? "promo is" : "promos are"} paused. ${PLAN_NAMES[plan]} shows up to ${limit}.`;
 }
 
-/** The promos on a customer page or the TV. If they can't be read (e.g. migration 0012 not applied yet), the page still opens, with none. */
-export async function promosForPage(db: D1Database, workspaceId: string, plan: Plan): Promise<PublicPromo[]> {
-  try { return publicPromos(await listPhotos(db, PROMO_LIST, workspaceId), limitsFor(plan).promos); }
+/** The promos on a customer page or the TV (`read`: the shop's list). If they can't be read (e.g. migration 0012 not applied yet), the page still opens, with none. */
+export async function promosForPage(read: () => Promise<Photo[]>, plan: Plan): Promise<PublicPromo[]> {
+  try { return publicPromos(await read(), limitsFor(plan).promos); }
   catch (e) { console.error("promos: couldn't read the promos", e instanceof Error ? e.message : e); return []; }
 }

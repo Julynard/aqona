@@ -10,8 +10,8 @@ import NOTFOUND_HTML from "./pages/notfound.html";
 import PICK_HTML from "./pages/pick.html";
 import { pickList } from "./pick.ts";
 import type { CounterInfo } from "./pick.ts";
-import { REPORT_REASONS, insertReport, parseReport, shopsOff } from "./moderation.ts";
-import { MENU_KEY, listMenu, publicMenu, workspaceOfMenuKey } from "./menu.ts";
+import { REPORT_REASONS, insertReport, parseReport } from "./moderation.ts";
+import { MENU_KEY, publicMenu, workspaceOfMenuKey } from "./menu.ts";
 import { PROMO_KEY, promosForPage } from "./promos.ts";
 import type { MenuPhoto } from "./menu.ts";
 import HOME_HTML from "./pages/home.html";
@@ -41,6 +41,7 @@ import { safeJson, fill, escHtml, safeNext, withPageNonce } from "./html.ts";
 import { guardJoin } from "./join-guard.ts";
 import { inviteById, isLive } from "./team.ts";
 import { LOGO_KEY, brandCss, brandingOf, pageBrand } from "./branding.ts";
+import { cachedAccess, cachedBranding, cachedMenu, cachedOff, cachedPromos, forgetShops } from "./shop-cache.ts";
 import { shopAccess } from "./periods.ts";
 import type { ShopAccess } from "./periods.ts";
 import { staffPaused } from "./over-limit.ts";
@@ -72,7 +73,13 @@ export default {
     const path = new URL(request.url).pathname;
     // Every page's own <script> tags get this response's nonce; the policy then refuses any other script.
     const nonce = newNonce();
-    return withRobotsHeader(withSecurityHeaders(await withPageNonce(nonce, () => handle(request, env, ctx)), path, nonce), path);
+    try {
+      return withRobotsHeader(withSecurityHeaders(await withPageNonce(nonce, () => handle(request, env, ctx)), path, nonce), path);
+    } finally {
+      // An owner, admin or billing write may have changed what customers see: this instance reads the database again.
+      // (The billing status call is a GET, but it can record a payment.)
+      if ((request.method !== "GET" && /^\/api\/(app|admin|billing)\//.test(path)) || path === "/api/app/billing/status") forgetShops();
+    }
   },
   // Hourly billing check: stop cancelled PayMongo auto-renews whose charge is near, settle unpaid checkouts
   // (closed if PayMongo dropped them, applied if paid), and catch renewals whose notice was lost. See src/billing/events.ts.
@@ -169,7 +176,7 @@ async function handle(request: Request, env: Env, ctx: ExecutionContext): Promis
   // Menu photos and promo posters. Random keys, cached for good; a turned-off shop's photos are only for Aqona's admins.
   if ((p.startsWith("/menu/") && MENU_KEY.test(p.slice(1))) || (p.startsWith("/promo/") && PROMO_KEY.test(p.slice(1)))) {
     const key = p.slice(1);
-    const off = (await shopsOff(env.DB, [workspaceOfMenuKey(key)])).size > 0;
+    const off = await cachedOff(env.DB, workspaceOfMenuKey(key));
     if (off && !(await isAdminViewer(env, request))) return new Response("Not found", { status: 404 });
     const obj = await env.LOGOS.get(key);
     if (!obj) return new Response("Not found", { status: 404 });
@@ -207,7 +214,9 @@ async function handle(request: Request, env: Env, ctx: ExecutionContext): Promis
     let actor = "";
     // The shop's plan and what's over its limits, read once and only where it matters.
     const needsPlan = route.need !== "public" || ["/join", "/display", "/qr", "/pick", "/api/join", "/api/promos"].includes(route.forward) || route.forward.startsWith("/t/");
-    const access = needsPlan ? await shopAccess(env.DB, row.workspace_id) : null;
+    // Customers' pages read it through a 30 s cache; staff and owner calls always read the database.
+    const fresh = route.need !== "public";
+    const access = !needsPlan ? null : fresh ? await shopAccess(env.DB, row.workspace_id) : await cachedAccess(env.DB, row.workspace_id);
     if (route.need !== "public") {
       // Staff and owner actions, and the staff live connection, only from our own pages: another site can't
       // make a signed-in visitor's browser tap Notify, start a new day, or read the queue over a socket.
@@ -251,7 +260,7 @@ class ShopOff extends Error {}
 /** Whether the visitor is one of Aqona's own people (only checked for a shop that's turned off). */
 // The menu on a customer page. If it can't be read (e.g. migration 0011 not applied yet), the page still opens, with no menu.
 async function menuForPage(db: D1Database, workspaceId: string): Promise<MenuPhoto[]> {
-  try { return await listMenu(db, workspaceId); }
+  try { return await cachedMenu(db, workspaceId); }
   catch (e) { console.error("menu: couldn't read the menu", e instanceof Error ? e.message : e); return []; }
 }
 
@@ -323,7 +332,7 @@ async function queueRoute(request: Request, env: Env, row: QueueRow, forward: st
   };
   let m: RegExpMatchArray | null;
   // The shop's own colours and logo, on paid plans only (customer pages, poster, display screen).
-  const brand = async () => pageBrand(access?.state.plan ?? "free", await brandingOf(env.DB, row.workspace_id));
+  const brand = async () => pageBrand(access?.state.plan ?? "free", await (role ? brandingOf : cachedBranding)(env.DB, row.workspace_id));
   // Over the plan's counter limit: no new customers (people already waiting are still served).
   const paused = !!access?.paused.has(row.id);
 
@@ -333,11 +342,11 @@ async function queueRoute(request: Request, env: Env, row: QueueRow, forward: st
     const info = await internal<QueueInfo>("/api/info");
     if (!info) return notFound();
     const b = await brand();
-    return html(fill(DISPLAY_HTML, { JOIN: origin + base, BASE: base, QUEUE_NAME: escHtml(info.queueName || "Now calling"), BRAND_CSS: brandCss(b), LOGO: escHtml(b.logo), PAUSED: String(paused), LANG: safeJson(info.language === "fil" ? "fil" : "en"), PROMOS: safeJson(await promosForPage(env.DB, row.workspace_id, access?.state.plan ?? "free")) }));
+    return html(fill(DISPLAY_HTML, { JOIN: origin + base, BASE: base, QUEUE_NAME: escHtml(info.queueName || "Now calling"), BRAND_CSS: brandCss(b), LOGO: escHtml(b.logo), PAUSED: String(paused), LANG: safeJson(info.language === "fil" ? "fil" : "en"), PROMOS: safeJson(await promosForPage(() => cachedPromos(env.DB, row.workspace_id), access?.state.plan ?? "free")) }));
   }
   // The TV re-reads the shop's promos every 15 minutes (D1 only: the queue isn't woken).
   if (forward === "/api/promos") {
-    return send(JSON.stringify({ promos: await promosForPage(env.DB, row.workspace_id, access?.state.plan ?? "free") }), "application/json", { "Cache-Control": "no-store" });
+    return send(JSON.stringify({ promos: await promosForPage(() => cachedPromos(env.DB, row.workspace_id), access?.state.plan ?? "free") }), "application/json", { "Cache-Control": "no-store" });
   }
   // One QR for the whole place (D8 part 2b): every counter of this place, each with its own line. With one counter
   // there's nothing to pick: straight to its take-a-number page.
@@ -398,7 +407,7 @@ async function queueRoute(request: Request, env: Env, row: QueueRow, forward: st
       TICKET: safeJson(ticket), VIEW: safeJson(view), QUEUE: safeJson(info), NOTICE: safeJson(notice), BASE: safeJson(base),
       VAPID: env.VAPID_PUBLIC_KEY || "", MANIFEST: ticket ? `${base}/manifest/${ticket.id}.json` : "/manifest.json",
       TURNSTILE_SITE: env.TURNSTILE_SITE_KEY, MENU: safeJson(publicMenu(await menuForPage(env.DB, row.workspace_id))),
-      PROMOS: safeJson(await promosForPage(env.DB, row.workspace_id, access?.state.plan ?? "free")),
+      PROMOS: safeJson(await promosForPage(() => cachedPromos(env.DB, row.workspace_id), access?.state.plan ?? "free")),
       PLACE_WORDS: safeJson(wordsOfKind(row.kind)),
     }));
   }
@@ -433,7 +442,8 @@ async function queueRoute(request: Request, env: Env, row: QueueRow, forward: st
   if (admin) fwd.headers.set(ADMIN_HEADER, "1");
   // The plan's serving windows per counter, so the queue knows which windows are active; set here only.
   fwd.headers.delete(WINDOWS_HEADER);
-  if (access) fwd.headers.set(WINDOWS_HEADER, String(access.limits.windows));
+  // Only from a staff or owner call: a customer's cached plan could undo an upgrade for a moment.
+  if (access && role) fwd.headers.set(WINDOWS_HEADER, String(access.limits.windows));
   // The place's customer words ("Your order is ready" or "It's your turn"), for the lock-screen alert; set here only.
   fwd.headers.delete(WORDS_HEADER);
   if (row.kind !== undefined) fwd.headers.set(WORDS_HEADER, wordsOfKind(row.kind));

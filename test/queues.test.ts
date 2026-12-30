@@ -20,7 +20,7 @@ const usedUp = (ran: { sql: string }[]) => ran.some((r) => /deleted_slug/i.test(
 test("a counter whose queue is set up is kept", async () => {
   const { db, ran } = fakeDb();
   const row = await makeQueue(db, "ws1", "Ana's", "anas", async () => new Response("{}", { status: 200 }));
-  assert.ok(row);
+  assert.ok(row && row !== "full");
   assert.equal(row.slug, "anas");
   assert.ok(made(ran));
   assert.ok(!removed(ran, row.id));

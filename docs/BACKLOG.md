@@ -1,6 +1,6 @@
 # Aqona backlog
 
-Last updated: 2026-12-20.
+Last updated: 2026-12-30.
 
 Rule for now: **no new costs until Aqona earns money.** No domain and no paid services yet. Use free tiers and
 free options first. PayMongo (no monthly fee, a fee on each payment) comes in section B.
@@ -41,6 +41,9 @@ Status: `[ ]` to do · `[~]` in progress · `[x]` done · `(owner)` = a task onl
 - [x] **A9. Dead counters.** A counter whose queue setup failed was kept, and every page for it said "doesn't exist"
   (seen on `jls-shop`, made 2026-11-20). Now a failed setup removes the counter again; a shop left with no counter
   sets one up again from Home; old queue links get a real not-found page (staff links point to the dashboard).
+- [x] **A10. Ready for crowds.** 60 joins a minute per counter and IP (was 10, which refused real customers on one
+  Wi-Fi); customer pages keep a shop's plan, look, menu and promos for 30 s instead of asking the database each time;
+  double taps and two payments at once can't pass a limit or record something twice; tests run on GitHub for every PR.
 
 ## B. Ready to take money
 
