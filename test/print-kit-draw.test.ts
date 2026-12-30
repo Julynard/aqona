@@ -42,10 +42,10 @@ for (const k of [0.55, 0.75]) {
     assert.ok(L.qr.side >= 120, `QR side ${L.qr.side}`);
   });
   for (const design of ["a4", "standee", "tarp", "sticker"]) {
-    test(`${design}: every line of text stays on the page (font width ${k})`, () => {
+    for (const group of ["other", "park"]) test(`${design}, ${group} words: every line of text stays on the page (font width ${k})`, () => {
       const [W, H] = DESIGNS[design].base;
       const { ctx, ops } = fakeCtx(W, H, k);
-      drawDesign(ctx, design, data(), 1);
+      drawDesign(ctx, design, data({ words: wordsFor(group, "fil") }), 1);
       for (const o of ops.filter((x) => x.op === "text")) assert.ok(o.x >= -0.5 && o.x + o.w <= W + 0.5 && o.y >= 0 && o.y + o.h <= H, `${JSON.stringify(o.s)} at ${o.x.toFixed(1)}..${(o.x + o.w).toFixed(1)}`);
     });
   }

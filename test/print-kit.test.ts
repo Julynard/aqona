@@ -31,8 +31,9 @@ test("words, in English and Taglish", () => {
   assert.equal(wordsFor("other", "en").sticker, "Scan for a number");
   assert.equal(wordsFor("shop", "fil").sticker, "I-scan · Ibu-buzz ka namin");
   assert.equal(wordsFor("other", "fil").scan, "I-scan gamit ang camera ng phone");
+  assert.equal(wordsFor("park", "en").steps[1]![0], "Pick a stall");
   assert.equal(wordsFor("shop", "en").foot, "No app · No sign-up · No phone number");
-  for (const g of ["shop", "other"]) for (const l of ["en", "fil"]) {
+  for (const g of ["shop", "other", "park"]) for (const l of ["en", "fil"]) {
     const w = wordsFor(g, l);
     assert.equal(w.steps.length, 3);
     for (const v of [w.headline, w.subtitle, w.sticker, w.scan, w.foot, ...w.steps.flat()]) assert.ok(typeof v === "string" && v.trim(), `${g}/${l}`);

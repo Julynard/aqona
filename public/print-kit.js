@@ -31,11 +31,17 @@ const WORDS = {
     en: { headline: 'Take a number here', subtitle: "Scan, get your number, and wait anywhere. Your phone buzzes when it's your turn.", sticker: 'Scan for a number' },
     fil: { headline: 'Kumuha ng numero dito', subtitle: 'I-scan, kunin ang numero mo, at maghintay kahit saan. Magbu-buzz ang phone mo pag ikaw na.', sticker: 'Kumuha ng numero' },
   },
+  // A food park's QR (backlog C2) opens a list of stalls, each with its own line.
+  park: {
+    en: { headline: "Order at a stall. We'll buzz your phone.", subtitle: 'Scan, pick your stall and take a number, then sit down. We buzz you when your order is ready.', sticker: 'Scan · Pick a stall' },
+    fil: { headline: 'Order sa stall. Ibu-buzz namin ang phone mo.', subtitle: 'I-scan, piliin ang stall at kumuha ng numero, tapos umupo lang. Ibu-buzz ka namin pag ready na ang order mo.', sticker: 'I-scan · Pumili ng stall' },
+  },
 };
+const PARK_STEP = { en: ['Pick a stall', 'Then get a number'], fil: ['Pumili ng stall', 'Tapos kumuha ng numero'] };
 
 export function wordsFor(group, lang) {
-  const g = group === 'other' ? 'other' : 'shop', l = lang === 'fil' ? 'fil' : 'en';
-  return { ...WORDS[g][l], ...COMMON[l], steps: STEPS[l].map((s) => [...s]) };
+  const g = group === 'other' || group === 'park' ? group : 'shop', l = lang === 'fil' ? 'fil' : 'en';
+  return { ...WORDS[g][l], ...COMMON[l], steps: STEPS[l].map((s, i) => [...(g === 'park' && i === 1 ? PARK_STEP[l] : s)]) };
 }
 
 /** The owner's extra line: text only, no control characters, single spaces, at most 50 characters. */

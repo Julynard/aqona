@@ -888,7 +888,7 @@ let KIOSK = false, kioskLock = null, kioskTimer = null; // kiosk mode (#kiosk)
 const TICK = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#166534" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>';
 const PLANS_INFO = {
   pro: { name: 'Pro', price: '₱299', year: '₱2,990', ticks: ['Up to 5 counters', 'Up to 5 windows per counter', 'Owner + 5 staff', 'Up to 999 tickets a day', 'Up to 3 promos', 'Your colours and logo', 'Reports', 'Activity log'] },
-  max: { name: 'Max', price: '₱999', year: '₱9,990', ticks: ['Up to 10 counters', 'Up to 10 windows per counter', 'Unlimited staff', 'Branches and a food-park QR', 'Priority support', 'Everything in Pro', 'Up to 999 tickets a day'] },
+  max: { name: 'Max', price: '₱999', year: '₱9,990', ticks: ['Up to 10 counters', 'Up to 10 windows per counter', 'Unlimited staff', 'One QR for a whole food park', 'Branches (on its way)', 'Priority support', 'Everything in Pro', 'Up to 999 tickets a day'] },
 };
 const UPGRADES = {
   branding: { plan: 'pro', kick: 'Branding', title: 'Make every ticket yours.', body: LOCKED.branding[2], hl: 'Your colours and logo' },
@@ -1335,10 +1335,10 @@ async function renderPlan(){
   if (ME_HERE && ME_HERE.canPay) $('ypFoot').innerHTML = 'Change your plan, turn auto-renew on or off, and see payments in <a href="' + esc(billingUrl('')) + '" style="color:var(--ink);font-weight:700">Billing</a>.';
   $('ypPer').textContent = '/ month · or ' + p.year + ' a year';
   $('ypSub').textContent = shop + ' is on ' + p.name + '. Everything below is included; nothing is locked.';
-  const ticks = max ? ['Up to 10 counters', 'Up to 10 windows per counter', 'Unlimited staff', 'Up to 999 tickets a day', 'Branches and a food-park QR', 'Display screen for a TV', 'Your colours and logo', 'Reports', 'Activity log']
+  const ticks = max ? ['Up to 10 counters', 'Up to 10 windows per counter', 'Unlimited staff', 'Up to 999 tickets a day', 'One QR for a whole food park', 'Branches', 'Display screen for a TV', 'Your colours and logo', 'Reports', 'Activity log']
                     : ['Up to 5 counters', 'Up to 5 windows per counter', 'Owner + 5 staff', 'Up to 999 tickets a day', 'Display screen for a TV', 'Your colours and logo', 'Reports', 'Activity log'];
   // Paid features not built yet say so, until each one ships.
-  const NOT_YET = ['Branches and a food-park QR'];
+  const NOT_YET = ['Branches'];
   $('ypTicks').innerHTML = ticks.map(t => '<li>' + TICK + '<span>' + esc(t) + (NOT_YET.includes(t) ? ' <span class="soon">· on its way</span>' : '') + '</span></li>').join('');
   $('ypNext').innerHTML = max
     ? '<div><b style="font-size:17px">You\'re on our biggest plan.</b><div class="muted" style="font-size:14px;margin-top:4px">Priority support: we answer Max shops first. Need more than 10 counters? Tell us.</div></div><a class="btn" href="mailto:hello@aqona.app">Message support</a>'
@@ -1388,7 +1388,7 @@ function renderPark(){
     (max ? '' : '<div class="note" style="padding:12px 14px;background:var(--hi);border:2px solid var(--ink);border-radius:6px;font-size:14px;font-weight:600">Your Max plan ended, so customers see "This list is closed." Nothing is deleted: it opens again with Max. <button type="button" class="linkbtn" data-click="openUpgrade" data-key="max">See Max</button></div>') +
     card('<div class="row"><h2 style="flex:1;overflow-wrap:anywhere">' + esc(park.name) + '</h2>' + (max ? '<button type="button" class="btn" style="min-height:44px" data-click="editPark">Rename</button>' : '') + '</div>' +
       '<div class="muted" style="overflow-wrap:anywhere">Customers open <a href="' + esc(park.url) + '" target="_blank" rel="noopener" style="color:var(--ink);font-weight:700">' + esc(park.url) + '</a>. The address never changes.</div>' +
-      '<div><button type="button" class="btn" style="min-height:44px" data-click="copyParkUrl">Copy address</button></div>') +
+      '<div><button type="button" class="btn" style="min-height:44px" data-click="copyParkUrl">Copy address</button>' + (max ? ' <a class="btn acc" style="min-height:44px" href="' + esc(BASE) + '/qr#park" target="_blank" rel="noopener">Print the QR</a>' : '') + '</div>') +
     (max ? card('<h2>Invite stalls</h2><div class="muted">Send this link to stall owners. They sign in, pick their counter and accept. You see their stall\'s name only, never their queue or customers.</div>' +
       '<div class="row"><button type="button" class="btn acc" data-click="copyParkInvite">Copy invite link</button><button type="button" class="btn" data-click="newParkInvite">Make a new link</button></div>') : '') +
     card('<h2>Stalls <span class="muted" style="font-size:14px;font-weight:600">' + n + ' of ' + limit + '</span></h2>' +
