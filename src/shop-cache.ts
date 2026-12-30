@@ -14,6 +14,7 @@ import type { MenuPhoto } from "./menu.ts";
 import { PROMO_LIST, listPhotos } from "./photo-list.ts";
 import type { Photo } from "./photo-list.ts";
 import { shopsOff } from "./moderation.ts";
+import type { ParkPage } from "./park.ts";
 
 export const SHOP_CACHE_MS = 30_000;
 export const STALE_MS = 10 * 60_000;
@@ -55,6 +56,8 @@ const looks = new BriefCache<Branding>();
 const menus = new BriefCache<MenuPhoto[]>();
 const promos = new BriefCache<Photo[]>();
 const offs = new BriefCache<boolean>();
+/** Food-park pages by address (src/park.ts). */
+export const parkPages = new BriefCache<ParkPage | null>();
 
 /** The shop's plan and limits for a customer page. The rows may be 30 s old; the plan is worked out for `now`. */
 export const cachedAccess = async (db: D1Database, workspaceId: string, now = Date.now()): Promise<ShopAccess> =>
@@ -66,4 +69,4 @@ export const cachedPromos = (db: D1Database, workspaceId: string): Promise<Photo
 export const cachedOff = (db: D1Database, workspaceId: string): Promise<boolean> => offs.get(workspaceId, async () => (await shopsOff(db, [workspaceId])).size > 0);
 
 /** After any owner, admin or billing write: customer pages from this instance read D1 again. */
-export function forgetShops(): void { for (const c of [rows, looks, menus, promos, offs]) c.clear(); }
+export function forgetShops(): void { for (const c of [rows, looks, menus, promos, offs, parkPages]) c.clear(); }

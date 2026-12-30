@@ -45,19 +45,19 @@ export function periodProblem(p: NewPeriod): string | null {
   return null;
 }
 
-const COLUMNS = `id, workspace_id as workspaceId, plan, cycle, starts_at as startsAt, ends_at as endsAt, amount_php as amountPhp,
+export const PERIOD_COLUMNS = `id, workspace_id as workspaceId, plan, cycle, starts_at as startsAt, ends_at as endsAt, amount_php as amountPhp,
   method, subscription_id as subscriptionId, reference, note, recorded_by as recordedBy, created_at as createdAt,
   voided_at as voidedAt, voided_by as voidedBy`;
 
 /** Every period of a shop, voided ones included, newest start first. */
 export async function periodsOf(db: D1Database, workspaceId: string): Promise<PeriodRow[]> {
-  const r = await db.prepare(`select ${COLUMNS} from "plan_period" where workspace_id = ? order by starts_at desc, created_at desc`).bind(workspaceId).all<PeriodRow>();
+  const r = await db.prepare(`select ${PERIOD_COLUMNS} from "plan_period" where workspace_id = ? order by starts_at desc, created_at desc`).bind(workspaceId).all<PeriodRow>();
   return r.results;
 }
 
 /** Every period of every shop (admin screen), newest record first. */
 export async function allPeriods(db: D1Database): Promise<PeriodRow[]> {
-  const r = await db.prepare(`select ${COLUMNS} from "plan_period" order by created_at desc`).all<PeriodRow>();
+  const r = await db.prepare(`select ${PERIOD_COLUMNS} from "plan_period" order by created_at desc`).all<PeriodRow>();
   return r.results;
 }
 
